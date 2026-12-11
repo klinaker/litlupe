@@ -1,4 +1,4 @@
-import type { JSDoc, JSDocTag } from 'typescript';
+import type { CompilerLocation } from '../compiler-interface.js';
 
 export interface JsDocTagParsed {
 	tag: string;
@@ -12,14 +12,14 @@ export interface JsDocTagParsed {
 }
 
 export interface JsDocTag {
-	node?: JSDocTag;
+	node?: CompilerLocation;
 	comment?: string;
 	tag: string;
 	parsed: () => JsDocTagParsed;
 }
 
 export interface JsDoc {
-	node?: JSDoc;
+	node?: CompilerLocation;
 	description?: string;
 	tags?: JsDocTag[];
 }

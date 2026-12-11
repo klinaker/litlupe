@@ -1,160 +1,34 @@
 {
-	"name": "@jackolope/lit-analyzer",
-	"version": "1.0.0",
+	"name": "litlupe",
 	"private": true,
-	"description": "Monorepo for tools that analyze lit-html templates. Updated fork of the original lit-analyzer.",
-	"keywords": [
-		"components",
-		"javascript",
-		"lit",
-		"lit-element",
-		"lit-html",
-		"tagged",
-		"template",
-		"typescript",
-		"web",
-		"web components"
-	],
-	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
-	"bugs": {
-		"url": "https://github.com/JackRobards/lit-analyzer/issues"
-	},
+	"description": "LitLupe tools for Lit templates and Web Components",
 	"license": "MIT",
-	"author": "JackRobards",
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://twitter.com/runemehlsen",
-			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
-		},
-		{
-			"name": "Andreas Mehlsen",
-			"url": "https://twitter.com/andreasmehlsen",
-			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
-		},
-		{
-			"name": "Peter Burns",
-			"url": "https://twitter.com/rictic",
-			"img": "https://avatars3.githubusercontent.com/u/1659?s=460&v=4"
-		},
-		{
-			"name": "You?",
-			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
-			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
-		}
-	],
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/JackRobards/lit-analyzer.git"
+		"url": "https://github.com/klinaker/litlupe.git"
 	},
-	"workspaces": [
-		"packages/lit-analyzer",
-		"packages/ts-lit-plugin",
-		"packages/vscode-lit-plugin",
-		"packages/web-component-analyzer"
+	"os": [
+		"linux",
+		"darwin"
 	],
 	"scripts": {
-		"prepare": "husky",
-		"dev": "cd dev && TSS_DEBUG=5999 code . --disable-extension jackolope.lit-analyzer-plugin",
-		"dev:logs": "touch dev/lit-plugin.log && tail -f dev/lit-plugin.log",
-		"lint": "wireit",
-		"eslint": "wireit",
-		"build": "wireit",
-		"test": "wireit",
-		"test:headless": "wireit",
-		"test:headful": "wireit",
-		"test:normal": "wireit",
-		"test:packaged": "wireit",
-		"package": "wireit",
-		"release": "pnpm run build && pnpm changeset publish",
+		"build": "pnpm -r run build",
 		"format": "oxfmt",
-		"style:check": "oxlint --deny-warnings && oxfmt --check"
-	},
-	"wireit": {
-		"build": {
-			"dependencies": [
-				"./packages/lit-analyzer:build",
-				"./packages/ts-lit-plugin:build",
-				"./packages/vscode-lit-plugin:build",
-				"./packages/web-component-analyzer:build"
-			]
-		},
-		"test": {
-			"dependencies": [
-				"test:headless",
-				"test:headful"
-			]
-		},
-		"lint": {
-			"dependencies": [
-				"eslint",
-				"style:check"
-			]
-		},
-		"test:headless": {
-			"dependencies": [
-				"./packages/lit-analyzer:test",
-				"./packages/web-component-analyzer:test:all"
-			]
-		},
-		"test:headful": {
-			"dependencies": [
-				"./packages/vscode-lit-plugin:test"
-			]
-		},
-		"test:normal": {
-			"dependencies": [
-				"./packages/vscode-lit-plugin:test:normal"
-			]
-		},
-		"test:packaged": {
-			"dependencies": [
-				"./packages/vscode-lit-plugin:test:packaged"
-			]
-		},
-		"eslint": {
-			"dependencies": [
-				"./packages/lit-analyzer:eslint",
-				"./packages/ts-lit-plugin:eslint",
-				"./packages/vscode-lit-plugin:eslint",
-				"./packages/web-component-analyzer:eslint"
-			]
-		},
-		"package": {
-			"dependencies": [
-				"./packages/vscode-lit-plugin:package"
-			]
-		}
+		"lint": "oxlint && oxfmt --check",
+		"test": "pnpm build && pnpm -r run test",
+		"test:watch": "pnpm -r --parallel run test:watch",
+		"fallow:check": "fallow dead-code --fail-on-issues",
+		"check": "pnpm test && pnpm lint && pnpm fallow:check",
+		"test:packed": "bash scripts/test-packed.sh"
 	},
 	"devDependencies": {
-		"@changesets/changelog-github": "^0.6.0",
-		"@changesets/cli": "^2.30.0",
-		"@eslint/js": "^9.32.0",
 		"@stylistic/eslint-plugin": "catalog:",
-		"@vscode/test-electron": "^2.5.2",
-		"eslint": "^9.32.0",
-		"eslint-config-prettier": "^10.1.8",
-		"eslint-plugin-import": "^2.31.0",
-		"fs-extra": "^11.3.4",
-		"globals": "^17.4.0",
-		"husky": "^9.0.0",
-		"lint-staged": "^16.3.3",
+		"fallow": "catalog:",
 		"oxfmt": "catalog:",
-		"oxlint": "catalog:",
-		"typescript": "~5.8.3",
-		"typescript-eslint": "^8.58.2",
-		"wireit": "^0.14.12"
-	},
-	"lint-staged": {
-		"*.{ts,js,mts,mjs}": [
-			"eslint --fix",
-			"oxlint --fix --deny-warnings",
-			"oxfmt --write"
-		],
-		"*.{md,json,jsonc,html,yml,yaml}": "oxfmt --write"
+		"oxlint": "catalog:"
 	},
 	"engines": {
-		"node": ">=20"
+		"node": "^24 || ^26"
 	},
-	"packageManager": "pnpm@10.30.3"
+	"packageManager": "pnpm@12.29.0"
 }

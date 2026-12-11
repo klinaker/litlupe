@@ -1,19 +1,18 @@
-import type { Node } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
+import type { CompilerNode } from '../compiler-interface.js';
 import type {
 	AnalyzerDeclarationVisitContext,
 	ComponentFeatureCollection,
-} from '../flavors/analyzer-flavor';
-import type { ComponentDeclaration } from '../types/component-declaration';
+} from '../flavors/analyzer-flavor.js';
+import type { ComponentDeclaration } from '../types/component-declaration.js';
 
-import { getJsDoc } from '../util/js-doc-util';
-import { getSymbol, resolveDeclarations, getNodeName } from '../util/resolve-declarations';
-import { discoverFeatures } from './discover-features';
-import { discoverInheritance } from './discover-inheritance';
-import { excludeNode } from './flavor/exclude-node';
-import { refineDeclaration } from './flavor/refine-declaration';
-import { mergeFeatures } from './merge/merge-features';
+import { getJsDoc } from '../util/js-doc-util.js';
+import { getSymbol, resolveDeclarations, getNodeName } from '../util/resolve-declarations.js';
+import { discoverFeatures } from './discover-features.js';
+import { discoverInheritance } from './discover-inheritance.js';
+import { excludeNode } from './flavor/exclude-node.js';
+import { refineDeclaration } from './flavor/refine-declaration.js';
+import { mergeFeatures } from './merge/merge-features.js';
 
 /**
  * Discovers features on component declaration nodes
@@ -22,24 +21,21 @@ import { mergeFeatures } from './merge/merge-features';
  * @param options
  */
 export function analyzeComponentDeclaration(
-	initialDeclarationNodes: Node[],
+	initialDeclarationNodes: CompilerNode[],
 	baseContext: AnalyzerVisitContext,
-	options: { visitedNodes?: Set<Node> } = {},
+	options: { visitedNodes?: Set<CompilerNode> } = {},
 ): ComponentDeclaration | undefined {
+	const compiler = baseContext.compiler;
 	const mainDeclarationNode = initialDeclarationNodes[0];
 	if (mainDeclarationNode == null) {
 		return undefined;
 		//throw new Error("Couldn't find main declaration node");
 	}
 
-	// Check if there exists a cached declaration for this node.
-	// If a cached declaration was found, test if it should be invalidated (by looking at inherited declarations)
-	const cachedDeclaration = baseContext.cache.componentDeclarationCache.get(mainDeclarationNode);
-	if (
-		cachedDeclaration != null &&
-		!shouldInvalidateCachedDeclaration(cachedDeclaration, baseContext)
-	) {
-		return cachedDeclaration;
+	const cacheKey = JSON.stringify(compiler.location(mainDeclarationNode));
+	const cached = baseContext.cache.declarations.get(cacheKey);
+	if (cached != null) {
+		return cached;
 	}
 
 	options.visitedNodes = options.visitedNodes || new Set();
@@ -66,14 +62,17 @@ export function analyzeComponentDeclaration(
 	// Get symbol of main declaration node
 	const symbol = getSymbol(mainDeclarationNode, baseContext);
 
-	const sourceFile = mainDeclarationNode.getSourceFile();
+	const sourceFile = compiler.file(mainDeclarationNode);
 
 	const baseDeclaration: ComponentDeclaration = {
-		sourceFile,
-		node: mainDeclarationNode,
-		declarationNodes: new Set(declarationNodes),
-		symbol,
-		heritageClauses,
+		sourceFile: compiler.location(sourceFile),
+		node: compiler.location(mainDeclarationNode),
+		declarationNodes: new Set(declarationNodes.map((node) => compiler.location(node))),
+		symbol: symbol == null ? undefined : compiler.symbolInfo(symbol).name,
+		heritageClauses: heritageClauses.map((clause) => ({
+			...clause,
+			identifier: compiler.location(clause.identifier),
+		})),
 		kind: declarationKind || 'class',
 		events: [],
 		cssParts: [],
@@ -81,14 +80,14 @@ export function analyzeComponentDeclaration(
 		members: [],
 		methods: [],
 		slots: [],
-		jsDoc: getJsDoc(mainDeclarationNode, baseContext.ts),
+		jsDoc: getJsDoc(mainDeclarationNode, baseContext.compiler),
 	};
 
 	// Add the "get declaration" hook to the context
 	const context: AnalyzerDeclarationVisitContext = {
 		...baseContext,
 		declarationNode: mainDeclarationNode,
-		sourceFile: mainDeclarationNode.getSourceFile(),
+		sourceFile: compiler.file(mainDeclarationNode),
 		getDeclaration: () => baseDeclaration,
 	};
 
@@ -105,7 +104,7 @@ export function analyzeComponentDeclaration(
 			discoverFeatures(node, {
 				...context,
 				declarationNode: node,
-				sourceFile: node.getSourceFile(),
+				sourceFile: compiler.file(node),
 			}),
 		);
 	}
@@ -144,9 +143,9 @@ export function analyzeComponentDeclaration(
 
 	Object.assign(baseDeclaration, refinedDeclaration);
 
-	// Update the cache
-	baseContext.cache.componentDeclarationCache.set(mainDeclarationNode, baseDeclaration);
-
+	// This context lives for one analysis only. Preserve shared inherited metadata
+	// instead of serializing and cloning the entire inheritance graph on every hit.
+	baseContext.cache.declarations.set(cacheKey, baseDeclaration);
 	return baseDeclaration;
 }
 
@@ -155,7 +154,7 @@ export function analyzeComponentDeclaration(
  * @param node
  * @param context
  */
-function shouldExcludeNode(node: Node, context: AnalyzerVisitContext): boolean {
+function shouldExcludeNode(node: CompilerNode, context: AnalyzerVisitContext): boolean {
 	// Uses flavors to determine if the node should be excluded
 	if (excludeNode(node, context)) {
 		return true;
@@ -166,40 +165,6 @@ function shouldExcludeNode(node: Node, context: AnalyzerVisitContext): boolean {
 
 	if (name != null && context.config.excludedDeclarationNames?.includes(name)) {
 		return true;
-	}
-
-	return false;
-}
-
-/**
- * Returns if the declaration should be invalidated by testing
- *    if any of the inherited declarations in the tree has been invalidated
- * @param componentDeclaration
- * @param context
- */
-function shouldInvalidateCachedDeclaration(
-	componentDeclaration: ComponentDeclaration,
-	context: AnalyzerVisitContext,
-): boolean {
-	for (const heritageClause of componentDeclaration.heritageClauses) {
-		if (heritageClause.declaration != null) {
-			// This declaration shouldn't be invalidated if the existing "node.getSourceFile()" is equal to the "program.getSourceFile(...)" with the same file name,
-			const node = heritageClause.declaration.node;
-			const oldSourceFile = node.getSourceFile();
-			const newSourceFile = context.program.getSourceFile(oldSourceFile.fileName);
-
-			const foundInCache = (newSourceFile != null && newSourceFile === oldSourceFile) ?? false;
-
-			// Return "true" that the declaration should invalidate if it wasn't found in the cache
-			if (!foundInCache) {
-				return true;
-			}
-
-			// Test the inherited declarations recursively
-			if (shouldInvalidateCachedDeclaration(heritageClause.declaration, context)) {
-				return true;
-			}
-		}
 	}
 
 	return false;

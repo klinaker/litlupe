@@ -6,56 +6,51 @@ Each rule can have severity of `off`, `warning` or `error`. You can toggle rules
 
 ## Validating custom elements
 
-<!-- prettier-ignore -->
-| Rule    | Description | Severity normal | Severity strict |
-| :------ | ----------- | --------------- | --------------- |
-| [no-unknown-tag-name](#no-unknown-tag-name) | The existence of tag names are checked. Be aware that not all custom elements from libraries will be found out of the box. | off | warning |
-| [no-missing-import](#no-missing-import)     | When using custom elements in HTML it is checked if the element has been imported and is available in the current context. | off | warning |
-| [no-unclosed-tag](#no-unclosed-tag)         | Unclosed tags, and invalid self closing tags like custom elements tags, are checked. | warning | error |
-| [no-missing-element-type-definition](#no-missing-element-type-definition) | This rule will ensure that custom elements are registered on the `HTMLElementTagNameMap` Typescript interface. | off | off |
+| Rule                                                                      | Description                                                                                                                | Severity normal | Severity strict |
+| :------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
+| [no-unknown-tag-name](#no-unknown-tag-name)                               | The existence of tag names are checked. Be aware that not all custom elements from libraries will be found out of the box. | off             | warning         |
+| [no-missing-import](#no-missing-import)                                   | When using custom elements in HTML it is checked if the element has been imported and is available in the current context. | off             | warning         |
+| [no-unclosed-tag](#no-unclosed-tag)                                       | Unclosed tags, and invalid self closing tags like custom elements tags, are checked.                                       | warning         | error           |
+| [no-missing-element-type-definition](#no-missing-element-type-definition) | This rule will ensure that custom elements are registered on the `HTMLElementTagNameMap` Typescript interface.             | off             | off             |
 
 ## Validating binding names
 
-<!-- prettier-ignore -->
-| Rule    | Description | Severity normal | Severity strict |
-| :------ | ----------- | --------------- | --------------- |
-| [no-unknown-attribute](#no-unknown-attribute-no-unknown-property) | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template. | off | warning |
-| [no-unknown-property](#no-unknown-attribute-no-unknown-property) | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template. | off | warning |
-| [no-unknown-event](#no-unknown-event)       | When using event bindings it's checked that the event names are fired. | off | off |
-| [no-unknown-slot](#no-unknown-slot)         | Using the "@slot" jsdoc tag on your custom element class, you can tell which slots are accepted for a particular element. | off | warning |
-| [no-legacy-attribute](#no-legacy-attribute) | Disallows use of legacy Polymer binding syntax (e.g. `foo$=`). | off | warning |
+| Rule                                                              | Description                                                                                                               | Severity normal | Severity strict |
+| :---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
+| [no-unknown-attribute](#no-unknown-attribute-no-unknown-property) | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template.                 | off             | warning         |
+| [no-unknown-property](#no-unknown-attribute-no-unknown-property)  | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template.                 | off             | warning         |
+| [no-unknown-event](#no-unknown-event)                             | When using event bindings it's checked that the event names are fired.                                                    | off             | off             |
+| [no-unknown-slot](#no-unknown-slot)                               | Using the "@slot" jsdoc tag on your custom element class, you can tell which slots are accepted for a particular element. | off             | warning         |
+| [no-legacy-attribute](#no-legacy-attribute)                       | Disallows use of legacy Polymer binding syntax (e.g. `foo$=`).                                                            | off             | warning         |
 
 ## Validating binding types
 
-<!-- prettier-ignore -->
-| Rule    | Description | Severity normal | Severity strict |
-| :------ | ----------- | --------------- | --------------- |
-| [no-invalid-boolean-binding](#no-invalid-boolean-binding)       | Disallow boolean attribute bindings on non-boolean types. | error | error |
-| [no-expressionless-property-binding](#no-expressionless-property-binding) | Disallow property bindings without an expression. | error | error |
-| [no-noncallable-event-binding](#no-noncallable-event-binding)   | Disallow event listener bindings with a noncallable type. | error | error |
-| [no-boolean-in-attribute-binding](#no-boolean-in-attribute-binding) | Disallow attribute bindings with a boolean type. | error | error |
-| [no-complex-attribute-binding](#no-complex-attribute-binding)   | Disallow attribute bindings with a complex type. | error | error |
-| [no-nullable-attribute-binding](#no-nullable-attribute-binding) | Disallow attribute bindings with nullable types such as "null" or "undefined". This is not needed in newer versions of Lit, but can still be configured if desired. | off | off |
-| [no-incompatible-type-binding](#no-incompatible-type-binding)   | Disallow incompatible type in bindings. | error | error |
-| [no-invalid-directive-binding](#no-invalid-directive-binding)   | Disallow using built-in directives in unsupported bindings. | error | error |
-| [no-unintended-mixed-binding](#no-unintended-mixed-binding)     | Disallow mixed value bindings where a character `'`, `"`, `}` or `/` is unintentionally included in the binding. | warning | warning |
+| Rule                                                                      | Description                                                                                                                                                                                                                                        | Severity normal | Severity strict |
+| :------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
+| [no-invalid-boolean-binding](#no-invalid-boolean-binding)                 | Disallow boolean attribute bindings on non-boolean types.                                                                                                                                                                                          | error           | error           |
+| [no-expressionless-property-binding](#no-expressionless-property-binding) | Disallow property bindings without an expression.                                                                                                                                                                                                  | error           | error           |
+| [no-noncallable-event-binding](#no-noncallable-event-binding)             | Disallow event listener bindings with a noncallable type.                                                                                                                                                                                          | error           | error           |
+| [no-boolean-in-attribute-binding](#no-boolean-in-attribute-binding)       | Disallow attribute bindings with a boolean type.                                                                                                                                                                                                   | error           | error           |
+| [no-complex-attribute-binding](#no-complex-attribute-binding)             | Disallow attribute bindings with a complex type.                                                                                                                                                                                                   | error           | error           |
+| [no-nullable-attribute-binding](#no-nullable-attribute-binding)           | Disallow attribute bindings with nullable types such as "null" or "undefined". This rule is off by default in both normal and strict configurations. It is not needed in newer versions of Lit, but can still be configured explicitly if desired. | off             | off             |
+| [no-incompatible-type-binding](#no-incompatible-type-binding)             | Disallow incompatible type in bindings.                                                                                                                                                                                                            | error           | error           |
+| [no-invalid-directive-binding](#no-invalid-directive-binding)             | Disallow using built-in directives in unsupported bindings.                                                                                                                                                                                        | error           | error           |
+| [no-unintended-mixed-binding](#no-unintended-mixed-binding)               | Disallow mixed value bindings where a character `'`, `"`, `}` or `/` is unintentionally included in the binding.                                                                                                                                   | warning         | warning         |
 
 ## Validating LitElement
 
-<!-- prettier-ignore -->
-| Rule    | Description | Severity normal | Severity strict |
-| :------ | ----------- | --------------- | --------------- |
-| [no-incompatible-property-type](#no-incompatible-property-type) | When using the @property decorator in Typescript, the property option `type` is checked against the declared property Typescript type | warn | error |
-| [no-invalid-attribute-name](#no-invalid-attribute-name)         | When using the property option `attribute`, the value is checked to make sure it's a valid attribute name. | error | error |
-| [no-invalid-tag-name](#no-invalid-tag-name)                     | When defining a custom element the tag name is checked to make sure it's valid. | error | error |
-| [no-property-visibility-mismatch](#no-property-visibility-mismatch) | This rule will ensure public properties use `@property` and non-public properties use `@state`. | off | warn |
+| Rule                                                                | Description                                                                                                                                           | Severity normal | Severity strict |
+| :------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
+| [no-incompatible-property-type](#no-incompatible-property-type)     | When using the @property decorator in Typescript, the property option `type` is checked against the declared property Typescript type                 | warn            | error           |
+| [no-invalid-attribute-name](#no-invalid-attribute-name)             | When using the property option `attribute`, the value is checked to make sure it's a valid attribute name.                                            | error           | error           |
+| [no-invalid-tag-name](#no-invalid-tag-name)                         | When defining a custom element the tag name is checked to make sure it's valid.                                                                       | error           | error           |
+| [no-property-visibility-mismatch](#no-property-visibility-mismatch) | This rule will ensure public properties use `@property` and non-public properties use `@state`, `@internalProperty`, or `@property({ state: true })`. | off             | warn            |
 
 ## Validating CSS
 
-<!-- prettier-ignore -->
-| Rule    | Description | Severity normal | Severity strict |
-| :------ | ----------- | --------------- | --------------- |
-| [no-invalid-css](#no-invalid-css) | CSS within the tagged template literal `css` will be validated. | warning | error |
+| Rule                              | Description                                                     | Severity normal | Severity strict |
+| :-------------------------------- | --------------------------------------------------------------- | --------------- | --------------- |
+| [no-invalid-css](#no-invalid-css) | CSS within the tagged template literal `css` will be validated. | warning         | error           |
 
 ---
 
@@ -63,7 +58,7 @@ Each rule can have severity of `off`, `warning` or `error`. You can toggle rules
 
 ### Validating custom elements
 
-All web components in your code are analyzed using [web-component-analyzer](https://github.com/JackRobards/lit-analyzer/tree/main/packages/web-component-analyzer) which supports native custom elements and web components built with LitElement.
+All web components in your code are analyzed using [web-component-analyzer](https://github.com/klinaker/litlupe/tree/main/packages/web-component-analyzer) which supports native custom elements and web components built with LitElement.
 
 #### no-unknown-tag-name
 
@@ -98,6 +93,10 @@ html`<my-element></my-element>`;
 ```
 
 #### no-unclosed-tag
+
+For compatibility with clone-template helpers, a template used directly as an argument of a call whose callee text is exactly `createElement` can recover an explicit matching custom-element end tag when an attributed opening tag is missing `>`. For example, ``createElement(html`<my-element value="x" </my-element>`)`` recovers the end-tag location and suppresses attributes created by parse5 from that closing tag.
+
+This is recovery for malformed input; it does not make the HTML valid. It preserves useful analysis for existing helper templates and avoids cascading diagnostics from the consumed closing tag. Plain templates, parenthesized template arguments, qualified calls such as `document.createElement(...)`, aliases of the helper, missing or mismatched end tags, and genuinely self-closing custom elements do not receive this recovery. Matching tag names are case-insensitive. HTML whitespace is allowed before the closing `>`, but not between `</` and the tag name. Real attributes preceding the closing tag remain available for analysis, even when their name matches the element.
 
 Unclosed tags, and invalid self closing tags like custom elements tags, are checked.
 
@@ -148,9 +147,11 @@ declare global {
 
 ### Validating binding names
 
-Attributes, properties and events are picked up on custom elements using [web-component-analyzer](https://github.com/JackRobards/lit-analyzer/tree/main/packages/web-component-analyzer) which supports native custom elements and web components built with LitElement.
+Attributes, properties and events are picked up on custom elements using [web-component-analyzer](https://github.com/klinaker/litlupe/tree/main/packages/web-component-analyzer) which supports native custom elements and web components built with LitElement.
 
 #### no-unknown-attribute, no-unknown-property
+
+Static `observedAttributes` getters and array properties declare known attributes. Resolvable constant arrays and spreads are supported; dynamic values are ignored. Reading an attribute with `getAttribute()` does not declare it.
 
 You will get a warning whenever you use an unknown attribute or property. This check is made on both custom elements and built in elements.
 
@@ -276,6 +277,12 @@ html`<input .value="${text}" />`;
 
 #### no-noncallable-event-binding
 
+Callable aliases and intersections are accepted, including functions with control methods. A union may include `null` or `undefined` if it also contains a listener and every concrete alternative is a listener. For example, `(() => void) | undefined` is accepted, while `(() => void) | string` and standalone nullish values are rejected.
+
+Listener objects must have a required callable `handleEvent` member. Optional or nullable `handleEvent` members are rejected. Existing `any` and `unknown` bindings remain accepted.
+
+Generic handlers are accepted when their constraints establish callability. Instantiated generic listener members retain their argument types, including when returned by `guard` or exposed through a generic `DirectiveFn` alias or callable interface.
+
 It's a common mistake to incorrectly call the function when setting up an event handler binding instead of passing a reference to the function. This makes the function call whenever the code evaluates.
 
 The following examples are considered warnings:
@@ -312,6 +319,8 @@ html`<input ?disabled="${isDisabled}" />`;
 
 #### no-complex-attribute-binding
 
+Branded primitive values remain primitive attribute values. A property with a custom converter can receive primitive attribute input even when its property type is non-primitive. This does not permit arbitrary objects in attributes or suppress an explicitly enabled `no-nullable-attribute-binding` rule.
+
 Binding an object using an attribute binding would result in binding the string "[object Object]" to the attribute. In this case it's probably better to use a property binding instead.
 
 The following example is considered a warning:
@@ -347,6 +356,10 @@ html`<input value="${ifDefined(maybeNull === null ? undefined : maybeNull)}" />`
 ```
 
 #### no-incompatible-type-binding
+
+Generic custom-element parameters are inferred from bindings on each tag and reused for related members, including setter write types and callbacks. Native TypeScript types preserve branded and structural compatibility, including merged declarations. Shared and recursive type graphs terminate during inference, and nullable source unions retain all alternatives.
+
+The native `step` attribute accepts `"any"`. Lit's `nothing` sentinel removes the part in supported attribute and property bindings. Checker-dependent types and binding results refresh after language-service edits, including quick info and completions.
 
 Assignments in your HTML are type checked just like they would be in Typescript.
 
@@ -535,7 +548,7 @@ class MyElement extends LitElement {
 
 ### Validating CSS
 
-`lit-analyzer` uses [vscode-css-languageservice](https://github.com/microsoft/vscode-css-languageservice) to validate CSS.
+`litlupe` uses [vscode-css-languageservice](https://github.com/microsoft/vscode-css-languageservice) to validate CSS.
 
 #### no-invalid-css
 

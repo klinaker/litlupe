@@ -1,13 +1,12 @@
-import type { Node } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../analyzer-visit-context';
-import type { InheritanceResult } from '../flavors/analyzer-flavor';
+import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
+import type { CompilerNode } from '../compiler-interface.js';
+import type { InheritanceResult } from '../flavors/analyzer-flavor.js';
 import type {
 	ComponentDeclarationKind,
 	ComponentHeritageClause,
-} from '../types/component-declaration';
+} from '../types/component-declaration.js';
 
-import { visitInheritance } from './flavor/visit-inheritance';
+import { visitInheritance } from './flavor/visit-inheritance.js';
 
 /**
  * Uses flavors in order to discover inheritance from one of more nodes.
@@ -16,15 +15,17 @@ import { visitInheritance } from './flavor/visit-inheritance';
  * @param context
  */
 export function discoverInheritance(
-	startNode: Node | Node[],
-	visitedNodes: Set<Node>,
+	startNode: CompilerNode[],
+	visitedNodes: Set<CompilerNode>,
 	context: AnalyzerVisitContext,
 ): Required<InheritanceResult> {
 	const nodes = Array.isArray(startNode) ? startNode : [startNode];
 
 	let declarationKind: ComponentDeclarationKind | undefined = undefined;
-	const heritageClauses: ComponentHeritageClause[] = [];
-	const declarationNodes = new Set<Node>();
+	const heritageClauses: (Omit<ComponentHeritageClause, 'identifier'> & {
+		identifier: CompilerNode;
+	})[] = [];
+	const declarationNodes = new Set<CompilerNode>();
 
 	for (const node of nodes) {
 		visitedNodes.add(node);

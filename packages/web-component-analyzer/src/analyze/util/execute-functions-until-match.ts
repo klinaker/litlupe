@@ -1,4 +1,4 @@
-import type { AnalyzerVisitContext } from '../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
 
 /**
  * Executes functions in a function map until some function returns a non-undefined value.
@@ -8,7 +8,6 @@ import type { AnalyzerVisitContext } from '../analyzer-visit-context';
  * @param context
  */
 export function executeFunctionsUntilMatch<
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	T extends Partial<Record<K, any>>,
 	K extends keyof T,
 	ReturnValue extends ReturnType<NonNullable<T[K]>>,
@@ -20,6 +19,13 @@ export function executeFunctionsUntilMatch<
 	context: AnalyzerVisitContext,
 ): { value: NonNullable<ReturnValue>; shouldContinue?: boolean } | undefined {
 	keys = Array.isArray(keys) ? keys : [keys];
+	let shouldContinue = false;
+	const visitContext: AnalyzerVisitContext = {
+		...context,
+		emitContinue() {
+			shouldContinue = true;
+		},
+	};
 
 	for (const key of keys) {
 		// Loop through each function
@@ -31,13 +37,8 @@ export function executeFunctionsUntilMatch<
 			}
 
 			// Save a "continue" flag if necessary
-			let shouldContinue = false;
-			const result = func(arg, {
-				...context,
-				emitContinue() {
-					shouldContinue = true;
-				},
-			});
+			shouldContinue = false;
+			const result = func(arg, visitContext);
 
 			// Return a result if not undefined
 			if (result != null) {

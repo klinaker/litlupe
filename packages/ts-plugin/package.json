@@ -1,0 +1,67 @@
+{
+	"name": "@litlupe/ts-plugin",
+	"version": "1.0.0",
+	"description": "TypeScript plugin that adds type checking and code completion to lit-html",
+	"keywords": [
+		"components",
+		"javascript",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"litlupe",
+		"tagged",
+		"template",
+		"typescript",
+		"web",
+		"web components"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/klinaker/litlupe.git"
+	},
+	"files": [
+		"lib/",
+		"index.cjs",
+		"index.d.cts"
+	],
+	"os": [
+		"linux",
+		"darwin"
+	],
+	"type": "module",
+	"main": "./index.cjs",
+	"types": "./index.d.cts",
+	"exports": {
+		".": {
+			"types": "./index.d.cts",
+			"default": "./index.cjs"
+		}
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
+	"scripts": {
+		"build": "tsc --pretty",
+		"prepublishOnly": "pnpm build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"watch": "tsc --watch --pretty"
+	},
+	"dependencies": {
+		"@litlupe/analyzer": "workspace:^1.0.0",
+		"@litlupe/web-component-analyzer": "workspace:^1.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	},
+	"peerDependencies": {
+		"typescript": ">=6.0.0 <7"
+	},
+	"engines": {
+		"node": "^24 || ^26"
+	}
+}

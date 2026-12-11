@@ -1,5 +1,5 @@
-import type { JsDoc } from '../../types/js-doc';
-import type { ModifierKind } from '../../types/modifier-kind';
+import type { JsDoc } from '../../types/js-doc.js';
+import type { ModifierKind } from '../../types/modifier-kind.js';
 
 /**
  * Merges based on a name

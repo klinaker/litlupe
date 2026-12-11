@@ -1,6 +1,6 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { ComponentMethod } from '../../types/features/component-method';
-import type { AnalyzerFlavor } from '../analyzer-flavor';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { ComponentMethod } from '../../types/features/component-method.js';
+import type { AnalyzerFlavor } from '../analyzer-flavor.js';
 
 export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 	method: (method: ComponentMethod, context: AnalyzerVisitContext): ComponentMethod | undefined => {

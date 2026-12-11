@@ -1,22 +1,24 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { DefinitionNodeResult } from '../analyzer-flavor.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { DefinitionNodeResult } from '../analyzer-flavor';
-
-import { getLwcComponent } from './utils';
+import { getLwcComponent } from './utils.js';
 
 export function discoverDefinitions(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
-	const { ts } = context;
-	if (ts.isClassDeclaration(node)) {
+	const { compiler } = context;
+	if (compiler.is(node, 'ClassDeclaration')) {
 		const lwc = getLwcComponent(node, context);
 		if (lwc) {
 			return [
 				{
 					tagName: lwc.tagName,
-					tagNameNode: node.heritageClauses?.[0].types[0],
+					tagNameNode:
+						compiler.nodes(node, 'heritageClauses')[0] == null
+							? undefined
+							: compiler.nodes(compiler.nodes(node, 'heritageClauses')[0], 'types')[0],
 					declarationNode: node,
 				},
 			];

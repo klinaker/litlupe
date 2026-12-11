@@ -1,24 +1,16 @@
-import type * as tsModule from 'typescript';
-import type { Node, Program, TypeChecker } from 'typescript';
+import type { CompilerOperation } from './compiler-interface.js';
+import type { AnalyzerFlavor } from './flavors/analyzer-flavor.js';
+import type { AnalyzerConfig } from './types/analyzer-config.js';
+import type { ComponentDeclaration } from './types/component-declaration.js';
 
-import type { AnalyzerFlavor, ComponentFeatureCollection } from './flavors/analyzer-flavor';
-import type { AnalyzerConfig } from './types/analyzer-config';
-import type { ComponentDeclaration } from './types/component-declaration';
-
-/**
- * This context is used in the entire analyzer.
- * A new instance of this is created whenever the analyzer runs.
- */
+/** One analysis operation. Never share these working caches between operations. */
 export interface AnalyzerVisitContext {
-	checker: TypeChecker;
-	program: Program;
-	ts: typeof tsModule;
+	compiler: CompilerOperation;
 	config: AnalyzerConfig;
 	flavors: AnalyzerFlavor[];
 	emitContinue?(): void;
 	cache: {
-		featureCollection: WeakMap<Node, ComponentFeatureCollection>;
-		componentDeclarationCache: WeakMap<Node, ComponentDeclaration>;
-		general: Map<unknown, unknown>;
+		general: Map<string, boolean | string | undefined>;
+		declarations: Map<string, ComponentDeclaration>;
 	};
 }

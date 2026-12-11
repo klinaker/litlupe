@@ -1,5 +1,5 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { ComponentDeclaration } from '../../types/component-declaration';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { ComponentDeclaration } from '../../types/component-declaration.js';
 
 /**
  * Refines a component declaration by using jsdoc tags

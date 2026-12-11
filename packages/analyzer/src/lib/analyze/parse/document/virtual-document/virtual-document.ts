@@ -1,0 +1,43 @@
+import type { CompilerLocation } from '../../../compiler-interface.js';
+import type {
+	DocumentOffset,
+	DocumentRange,
+	Range,
+	SourceFilePosition,
+	SourceFileRange,
+} from '../../../types/range.js';
+
+export interface TemplateExpression extends CompilerLocation {
+	fullStart: number;
+	text: string;
+	length: number;
+}
+
+export interface VirtualDocument {
+	fileName: string;
+	location: SourceFileRange;
+	text: string;
+	getPartsAtDocumentRange(range?: DocumentRange): (TemplateExpression | string)[];
+	sfPositionToDocumentOffset(position: SourceFilePosition): DocumentOffset;
+	documentOffsetToSFPosition(offset: DocumentOffset): SourceFilePosition;
+}
+
+export function textPartsToRanges(parts: (TemplateExpression | string)[]): Range[] {
+	let offset = 0;
+
+	return parts
+		.map((p) => {
+			if (typeof p === 'string') {
+				const startOffset = offset;
+				offset += p.length;
+				return {
+					start: startOffset,
+					end: offset,
+				} as Range;
+			} else {
+				offset += p.text.length + 3;
+			}
+			return;
+		})
+		.filter((r): r is Range => r != null);
+}

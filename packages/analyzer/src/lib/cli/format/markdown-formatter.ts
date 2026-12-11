@@ -1,0 +1,48 @@
+import type { CompilerFileInfo as SourceFile } from '../../analyze/compiler-interface.js';
+import type { LitDiagnostic } from '../../analyze/types/lit-diagnostic.js';
+import type { AnalysisStats, DiagnosticFormatter } from './diagnostic-formatter.js';
+
+import { markdownHeader, markdownHighlight, markdownTable } from './markdown-util.js';
+import { lineAndCharacter } from './util.js';
+import { relativeFileName } from './util.js';
+
+export class MarkdownDiagnosticFormatter implements DiagnosticFormatter {
+	report(stats: AnalysisStats): string | undefined {
+		return `
+${markdownHeader(2, 'Summary')}
+${markdownTable([
+	['Files analyzed', 'Files with problems', 'Problems', 'Errors', 'Warnings'],
+	[stats.totalFiles, stats.filesWithProblems, stats.diagnostics, stats.errors, stats.warnings].map(
+		(v) => v.toString(),
+	),
+])}`;
+	}
+
+	diagnosticTextForFile(file: SourceFile, diagnostics: LitDiagnostic[]): string | undefined {
+		if (diagnostics.length === 0) {
+			return undefined;
+		}
+
+		return `
+${markdownHeader(2, `${relativeFileName(file.fileName)}`)}
+${markdownDiagnosticTable(file, diagnostics)}`;
+	}
+}
+
+function markdownDiagnosticTable(file: SourceFile, diagnostics: LitDiagnostic[]): string {
+	const headerRow: string[] = ['Line', 'Column', 'Type', 'Rule', 'Message'];
+
+	const rows: string[][] = diagnostics.map((diagnostic): string[] => {
+		const lineContext = lineAndCharacter(file.text, diagnostic.location.start);
+
+		return [
+			(lineContext.line + 1).toString(),
+			(lineContext.character + 1).toString(),
+			diagnostic.severity === 'error' ? markdownHighlight('error') : 'warning',
+			diagnostic.source || '',
+			diagnostic.message,
+		];
+	});
+
+	return markdownTable([headerRow, ...rows], { removeEmptyColumns: true });
+}

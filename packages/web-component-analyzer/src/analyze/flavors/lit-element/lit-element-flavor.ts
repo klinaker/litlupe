@@ -1,21 +1,19 @@
-import type { AnalyzerFlavor } from '../analyzer-flavor';
+import type { AnalyzerFlavor } from '../analyzer-flavor.js';
 
-import { discoverDefinitions } from './discover-definitions';
-import { discoverMembers } from './discover-members';
-import { excludeNode } from './exclude-node';
-import { refineFeature } from './refine-feature';
+import { discoverDefinitions } from './discover-definitions.js';
+import { discoverMembers } from './discover-members.js';
+import { excludeNode } from './exclude-node.js';
+import { refineFeature } from './refine-feature.js';
 
 /**
  * Flavors for analyzing LitElement related features: https://lit-element.polymer-project.org/
  */
-export class LitElementFlavor implements AnalyzerFlavor {
-	excludeNode = excludeNode;
-
-	discoverDefinitions = discoverDefinitions;
-
-	discoverFeatures = {
+export const litElementFlavor: AnalyzerFlavor = {
+	excludeNode,
+	discoverDefinitions,
+	definitionKinds: ['ClassDeclaration'],
+	discoverFeatures: {
 		member: discoverMembers,
-	};
-
-	refineFeature = refineFeature;
-}
+	},
+	refineFeature,
+};

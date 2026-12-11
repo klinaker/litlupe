@@ -1,40 +1,18 @@
-import * as tsModule from 'typescript';
+import type { AnalyzerVisitContext } from './analyzer-visit-context.js';
+import type { CompilerOperation } from './compiler-interface.js';
+import type { AnalyzerOptions } from './types/analyzer-options.js';
 
-import type { AnalyzerVisitContext } from './analyzer-visit-context';
-import type { AnalyzerOptions } from './types/analyzer-options';
+import { DEFAULT_FLAVORS } from './constants.js';
+import { ALL_COMPONENT_FEATURES } from './types/features/component-feature.js';
 
-import {
-	DEFAULT_COMPONENT_DECLARATION_CACHE,
-	DEFAULT_FEATURE_COLLECTION_CACHE,
-	DEFAULT_FLAVORS,
-} from './constants';
-import { ALL_COMPONENT_FEATURES } from './types/features/component-feature';
-
-/**
- * Creates an "analyzer visit context" based on some options
- * @param options
- */
-export function makeContextFromConfig(options: AnalyzerOptions): AnalyzerVisitContext {
-	if (options.program == null) {
-		throw new Error("A program is required when running 'analyzeSourceFile'");
-	}
-
-	// Assign defaults
-	const flavors = options.flavors || DEFAULT_FLAVORS;
-	const ts = options.ts || tsModule;
-	const checker = options.program.getTypeChecker();
-
-	// Create context
+export function makeContextFromConfig(
+	compiler: CompilerOperation,
+	options: AnalyzerOptions = {},
+): AnalyzerVisitContext {
 	return {
-		checker,
-		program: options.program,
-		ts,
-		flavors,
-		cache: {
-			featureCollection: DEFAULT_FEATURE_COLLECTION_CACHE,
-			componentDeclarationCache: DEFAULT_COMPONENT_DECLARATION_CACHE,
-			general: new Map(),
-		},
+		compiler,
+		flavors: options.flavors ?? DEFAULT_FLAVORS,
+		cache: { general: new Map(), declarations: new Map() },
 		config: {
 			...options.config,
 			analyzeDefaultLib: options.config?.analyzeDefaultLib ?? false,

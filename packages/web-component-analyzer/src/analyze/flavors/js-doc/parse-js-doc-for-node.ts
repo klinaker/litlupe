@@ -1,10 +1,9 @@
-import type { JSDocTag, Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode, CompilerLocation } from '../../compiler-interface.js';
+import type { JsDocTagParsed } from '../../types/js-doc.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { JsDocTagParsed } from '../../types/js-doc';
-
-import { arrayDefined } from '../../../util/array-util';
-import { getJsDoc } from '../../util/js-doc-util';
+import { arrayDefined } from '../../util/array-util.js';
+import { getJsDoc } from '../../util/js-doc-util.js';
 
 /**
  * Transforms jsdoc tags to a T array using a "transform"
@@ -14,12 +13,12 @@ import { getJsDoc } from '../../util/js-doc-util';
  * @param context
  */
 export function parseJsDocForNode<T>(
-	node: Node,
+	node: CompilerNode,
 	tagNames: string[],
-	transform: (tagNode: JSDocTag | undefined, parsed: JsDocTagParsed) => T | undefined,
+	transform: (tagNode: CompilerLocation | undefined, parsed: JsDocTagParsed) => T | undefined,
 	context: AnalyzerVisitContext,
 ): T[] | undefined {
-	const { tags } = getJsDoc(node, context.ts, tagNames) || {};
+	const { tags } = getJsDoc(node, context.compiler, tagNames) || {};
 
 	if (tags != null && tags.length > 0) {
 		context.emitContinue?.();

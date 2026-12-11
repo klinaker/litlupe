@@ -1,53 +1,57 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { DefinitionNodeResult } from '../analyzer-flavor.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { DefinitionNodeResult } from '../analyzer-flavor';
-
-import { getInterfaceKeys } from '../../util/ast-util';
-import { resolveNodeValue } from '../../util/resolve-node-value';
+import { getInterfaceKeys } from '../../util/ast-util.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
 
 /**
  * Visits custom element definitions.
  * @param node
- * @param ts
+ * @param compiler
  * @param checker
  */
 export function discoverDefinitions(
-	node: Node,
-	{ ts, checker }: AnalyzerVisitContext,
+	node: CompilerNode,
+	{ compiler }: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
 	// customElements.define("my-element", MyElement)
-	if (ts.isCallExpression(node)) {
+	if (compiler.is(node, 'CallExpression')) {
 		if (
-			ts.isPropertyAccessExpression(node.expression) &&
-			node.expression.name.escapedText === 'define'
+			compiler.is(compiler.node(node, 'expression')!, 'PropertyAccessExpression') &&
+			String(
+				compiler.value(compiler.node(compiler.node(node, 'expression')!, 'name')!, 'escapedText'),
+			) === 'define'
 		) {
-			let leftExpression: Node = node.expression.expression;
+			let leftExpression: CompilerNode = compiler.node(
+				compiler.node(node, 'expression')!,
+				'expression',
+			)!;
 
 			// Take "window.customElements" into account and return the "customElements" part
 			if (
-				ts.isPropertyAccessExpression(leftExpression) &&
-				ts.isIdentifier(leftExpression.expression) &&
-				leftExpression.expression.escapedText === 'window'
+				compiler.is(leftExpression, 'PropertyAccessExpression') &&
+				compiler.is(compiler.node(leftExpression, 'expression')!, 'Identifier') &&
+				String(compiler.value(compiler.node(leftExpression, 'expression')!, 'escapedText')) ===
+					'window'
 			) {
-				leftExpression = leftExpression.name;
+				leftExpression = compiler.node(leftExpression, 'name')!;
 			}
 
 			// Check if the "left expression" is called "customElements"
 			if (
-				ts.isIdentifier(leftExpression) &&
-				leftExpression.escapedText === 'customElements' &&
-				node.expression.name != null &&
-				ts.isIdentifier(node.expression.name)
+				compiler.is(leftExpression, 'Identifier') &&
+				String(compiler.value(leftExpression, 'escapedText')) === 'customElements' &&
+				compiler.node(compiler.node(node, 'expression')!, 'name')! != null &&
+				compiler.is(compiler.node(compiler.node(node, 'expression')!, 'name')!, 'Identifier')
 			) {
 				// Find the arguments of: define("my-element", MyElement)
-				const [unresolvedTagNameNode, identifierNode] = node.arguments;
+				const [unresolvedTagNameNode, identifierNode] = compiler.nodes(node, 'arguments');
 
 				// Resolve the tag name node
 				// ("my-element", MyElement)
 				const resolvedTagNameNode = resolveNodeValue(unresolvedTagNameNode, {
-					ts,
-					checker,
+					compiler,
 					strict: true,
 				});
 
@@ -60,7 +64,7 @@ export function discoverDefinitions(
 					const tagNameNode = resolvedTagNameNode.node;
 
 					// (___, MyElement)
-					if (ts.isIdentifier(identifierNode)) {
+					if (compiler.is(identifierNode, 'Identifier')) {
 						return [
 							{
 								tagName,
@@ -71,7 +75,10 @@ export function discoverDefinitions(
 					}
 
 					// (___, class { ... })
-					else if (ts.isClassLike(identifierNode) || ts.isInterfaceDeclaration(identifierNode)) {
+					else if (
+						compiler.is(identifierNode, 'ClassLike') ||
+						compiler.is(identifierNode, 'InterfaceDeclaration')
+					) {
 						return [
 							{
 								tagName,
@@ -89,10 +96,12 @@ export function discoverDefinitions(
 
 	// interface HTMLElementTagNameMap { "my-button": MyButton; }
 	if (
-		ts.isInterfaceDeclaration(node) &&
-		['HTMLElementTagNameMap', 'ElementTagNameMap'].includes(node.name.text)
+		compiler.is(node, 'InterfaceDeclaration') &&
+		['HTMLElementTagNameMap', 'ElementTagNameMap'].includes(
+			String(compiler.value(compiler.node(node, 'name')!, 'text')),
+		)
 	) {
-		const extensions = getInterfaceKeys(node, { ts, checker });
+		const extensions = getInterfaceKeys(node, { compiler });
 		return extensions.map(({ key, keyNode, identifier, declaration }) => ({
 			tagName: key,
 			tagNameNode: keyNode,

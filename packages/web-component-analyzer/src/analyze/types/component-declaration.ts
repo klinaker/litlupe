@@ -1,12 +1,11 @@
-import type { Node, SourceFile, Symbol } from 'typescript';
-
-import type { ComponentCssPart } from './features/component-css-part';
-import type { ComponentCssProperty } from './features/component-css-property';
-import type { ComponentEvent } from './features/component-event';
-import type { ComponentMember } from './features/component-member';
-import type { ComponentMethod } from './features/component-method';
-import type { ComponentSlot } from './features/component-slot';
-import type { JsDoc } from './js-doc';
+import type { CompilerLocation } from '../compiler-interface.js';
+import type { ComponentCssPart } from './features/component-css-part.js';
+import type { ComponentCssProperty } from './features/component-css-property.js';
+import type { ComponentEvent } from './features/component-event.js';
+import type { ComponentMember } from './features/component-member.js';
+import type { ComponentMethod } from './features/component-method.js';
+import type { ComponentSlot } from './features/component-slot.js';
+import type { JsDoc } from './js-doc.js';
 
 export interface ComponentFeatures {
 	members: ComponentMember[];
@@ -21,20 +20,20 @@ export type ComponentHeritageClauseKind = 'implements' | 'extends' | 'mixin';
 
 export interface ComponentHeritageClause {
 	kind: ComponentHeritageClauseKind;
-	identifier: Node;
+	identifier: CompilerLocation;
 	declaration: ComponentDeclaration | undefined;
 }
 
 export type ComponentDeclarationKind = 'mixin' | 'interface' | 'class';
 
 export interface ComponentDeclaration extends ComponentFeatures {
-	sourceFile: SourceFile;
-	node: Node;
-	declarationNodes: Set<Node>;
+	sourceFile: CompilerLocation;
+	node: CompilerLocation;
+	declarationNodes: Set<CompilerLocation>;
 
 	kind: ComponentDeclarationKind;
 	jsDoc?: JsDoc;
-	symbol?: Symbol;
+	symbol?: string;
 	deprecated?: boolean | string;
 	heritageClauses: ComponentHeritageClause[];
 }

@@ -1,11 +1,10 @@
-import type { Node } from 'typescript';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { ComponentMethod } from '../../types/features/component-method.js';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor.js';
 
-import type { ComponentMethod } from '../../types/features/component-method';
-import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
-
-import { getMemberVisibilityFromNode, hasModifier } from '../../util/ast-util';
-import { getJsDoc } from '../../util/js-doc-util';
-import { lazy } from '../../util/lazy';
+import { getMemberVisibilityFromNode, hasModifier } from '../../util/ast-util.js';
+import { typeGetter } from '../../util/compiler-util.js';
+import { getJsDoc } from '../../util/js-doc-util.js';
 
 /**
  * Discovers methods
@@ -13,23 +12,23 @@ import { lazy } from '../../util/lazy';
  * @param context
  */
 export function discoverMethods(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMethod[] | undefined {
-	const { ts } = context;
+	const { compiler } = context;
 
 	// Never pick up method declaration not declared directly on the declaration node being traversed
-	if (node.parent !== context.declarationNode) {
+	if (compiler.parent(node)! !== context.declarationNode) {
 		return undefined;
 	}
 
 	// class { myMethod () {} }
 	if (
-		(ts.isMethodDeclaration(node) || ts.isMethodSignature(node)) &&
-		!hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)
+		(compiler.is(node, 'MethodDeclaration') || compiler.is(node, 'MethodSignature')) &&
+		!hasModifier(node, 'StaticKeyword', compiler)
 	) {
 		// Outscope static methods for now
-		const name = node.name.getText();
+		const name = compiler.text(compiler.node(node, 'name')!);
 
 		if (!context.config.analyzeDefaultLib && isHTMLElementMethodName(name)) {
 			return undefined;
@@ -40,11 +39,11 @@ export function discoverMethods(
 
 		return [
 			{
-				jsDoc: getJsDoc(node, ts),
+				jsDoc: getJsDoc(node, compiler),
 				name,
-				node: node,
-				visibility: getMemberVisibilityFromNode(node, ts),
-				type: lazy(() => context.checker.getTypeAtLocation(node)),
+				node: compiler.location(node),
+				visibility: getMemberVisibilityFromNode(node, compiler),
+				type: typeGetter(compiler.location(node)),
 			},
 		];
 	}

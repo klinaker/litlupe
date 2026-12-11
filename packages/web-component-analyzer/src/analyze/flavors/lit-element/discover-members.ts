@@ -1,31 +1,23 @@
-import type {
-	GetAccessorDeclaration,
-	Node,
-	PropertyDeclaration,
-	PropertySignature,
-	ReturnStatement,
-	SetAccessorDeclaration,
-} from 'typescript';
-
-import type { ComponentMember } from '../../types/features/component-member';
-import type { LitElementPropertyConfig } from '../../types/features/lit-element-property-config';
-import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { ComponentMember } from '../../types/features/component-member.js';
+import type { LitElementPropertyConfig } from '../../types/features/lit-element-property-config.js';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor.js';
 
 import {
 	getMemberVisibilityFromNode,
 	getModifiersFromNode,
 	getNodeSourceFileLang,
 	hasModifier,
-} from '../../util/ast-util';
-import { getJsDoc, getJsDocType } from '../../util/js-doc-util';
-import { lazy } from '../../util/lazy';
-import { resolveNodeValue } from '../../util/resolve-node-value';
-import { camelToDashCase, isNamePrivate } from '../../util/text-util';
+} from '../../util/ast-util.js';
+import { specTypeGetter, typeGetter, resolveLocation } from '../../util/compiler-util.js';
+import { getJsDoc, getJsDocType } from '../../util/js-doc-util.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
+import { camelToDashCase, isNamePrivate } from '../../util/text-util.js';
 import {
 	getLitElementPropertyDecoratorConfig,
 	getLitPropertyOptions,
 	getLitPropertyType,
-} from './parse-lit-property-configuration';
+} from './parse-lit-property-configuration.js';
 
 /**
  * Parses lit-related declaration members.
@@ -34,23 +26,23 @@ import {
  * @param context
  */
 export function discoverMembers(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
-	const { ts } = context;
+	const { compiler } = context;
 
 	// Never pick up members not declared directly on the declaration node being traversed
-	if (node.parent !== context.declarationNode) {
+	if (compiler.parent(node)! !== context.declarationNode) {
 		return undefined;
 	}
 
 	// static get properties() { return { myProp: {type: String} } }
-	if (ts.isGetAccessor(node) && hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)) {
-		const name = node.name.getText();
-		if (name === 'properties' && node.body != null) {
-			const returnStatement = node.body.statements.find<ReturnStatement>(
-				ts.isReturnStatement.bind(ts),
-			);
+	if (compiler.is(node, 'GetAccessor') && hasModifier(node, 'StaticKeyword', compiler)) {
+		const name = compiler.text(compiler.node(node, 'name')!);
+		if (name === 'properties' && compiler.node(node, 'body')! != null) {
+			const returnStatement = compiler
+				.nodes(compiler.node(node, 'body')!, 'statements')
+				.find((node) => compiler.is(node, 'ReturnStatement'));
 			if (returnStatement != null) {
 				return parseStaticProperties(returnStatement, context);
 			}
@@ -59,10 +51,10 @@ export function discoverMembers(
 
 	// @property({type: String}) myProp = "hello";
 	else if (
-		ts.isSetAccessor(node) ||
-		ts.isGetAccessor(node) ||
-		ts.isPropertyDeclaration(node) ||
-		ts.isPropertySignature(node)
+		compiler.is(node, 'SetAccessor') ||
+		compiler.is(node, 'GetAccessor') ||
+		compiler.is(node, 'PropertyDeclaration') ||
+		compiler.is(node, 'PropertySignature')
 	) {
 		return parsePropertyDecorator(node, context);
 	}
@@ -76,31 +68,36 @@ export function discoverMembers(
  * @param context
  */
 function parsePropertyDecorator(
-	node: SetAccessorDeclaration | GetAccessorDeclaration | PropertyDeclaration | PropertySignature,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
-	const { ts, checker } = context;
+	const { compiler } = context;
 
 	// Parse the content of a possible lit "@property" decorator.
 	const litConfig = getLitElementPropertyDecoratorConfig(node, context);
 
 	if (litConfig != null) {
-		const propName = node.name.getText();
+		const propName = compiler.text(compiler.node(node, 'name')!);
 
 		// Get the attribute based on the configuration
 		const attrName = getLitAttributeName(propName, litConfig, context);
 
 		// Find the default value for this property
-		const initializer = 'initializer' in node ? node.initializer : undefined;
+		const initializer = compiler.node(node, 'initializer');
 		const resolvedDefaultValue =
 			initializer != null ? resolveNodeValue(initializer, context) : undefined;
-		const def = resolvedDefaultValue != null ? resolvedDefaultValue.value : initializer?.getText();
+		const def =
+			resolvedDefaultValue != null
+				? resolvedDefaultValue.value
+				: initializer == null
+					? undefined
+					: compiler.text(initializer);
 
 		// Find our if the property/attribute is required
 		//const required = ("initializer" in node && isPropertyRequired(node, context.checker)) || undefined;
 		const required = undefined;
 
-		const jsDoc = getJsDoc(node, ts);
+		const jsDoc = getJsDoc(node, compiler);
 
 		// Emit a property with "attrName"
 		return [
@@ -109,23 +106,20 @@ function parsePropertyDecorator(
 				kind: 'property',
 				propName,
 				attrName,
-				type: lazy(() => {
-					const propType = checker.getTypeAtLocation(node);
-					const inJavascriptFile = getNodeSourceFileLang(node) === 'js';
-					return inJavascriptFile &&
-						typeof litConfig.type === 'object' &&
-						litConfig.type.kind === 'ANY'
-						? litConfig.type
-						: propType;
-				}),
-				node,
+				type:
+					getNodeSourceFileLang(node, compiler) === 'js' &&
+					typeof litConfig.type === 'object' &&
+					litConfig.type.kind === 'any'
+						? specTypeGetter(litConfig.type)
+						: typeGetter(compiler.location(node)),
+				node: compiler.location(node),
 				default: def,
 				required,
 				jsDoc,
 				meta: litConfig,
-				visibility: getMemberVisibilityFromNode(node, ts),
+				visibility: getMemberVisibilityFromNode(node, compiler),
 				reflect: litConfig.reflect ? 'both' : attrName != null ? 'to-property' : undefined,
-				modifiers: getModifiersFromNode(node, ts),
+				modifiers: getModifiersFromNode(node, compiler),
 			},
 		];
 	}
@@ -138,10 +132,11 @@ function parsePropertyDecorator(
  * @param context
  */
 function inPolymerFlavorContext(context: AnalyzerDeclarationVisitContext): boolean {
+	const compiler = context.compiler;
 	const declaration = context.getDeclaration();
 
 	// TODO: find a better way to construct a cache key
-	const cacheKey = `isPolymerFlavorContext:${context.sourceFile?.fileName || 'unknown'}`;
+	const cacheKey = `isPolymerFlavorContext:${compiler.fileInfo(context.sourceFile).fileName || 'unknown'}`;
 
 	if (context.cache.general.has(cacheKey)) {
 		return context.cache.general.get(cacheKey) as boolean;
@@ -159,7 +154,9 @@ function inPolymerFlavorContext(context: AnalyzerDeclarationVisitContext): boole
 		context
 			.getDeclaration()
 			.heritageClauses.some((c) =>
-				['PolymerElement', 'Polymer.Element'].includes(c.identifier.getText()),
+				['PolymerElement', 'Polymer.Element'].includes(
+					compiler.text(resolveLocation(c.identifier, compiler)!),
+				),
 			)
 	) {
 		result = true;
@@ -204,22 +201,28 @@ function getLitAttributeName(
  * @param context
  */
 function parseStaticProperties(
-	returnStatement: ReturnStatement,
+	returnStatement: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] {
-	const { ts } = context;
+	const { compiler } = context;
 
 	const memberResults: ComponentMember[] = [];
 
 	if (
-		returnStatement.expression != null &&
-		ts.isObjectLiteralExpression(returnStatement.expression)
+		compiler.node(returnStatement, 'expression')! != null &&
+		compiler.is(compiler.node(returnStatement, 'expression')!, 'ObjectLiteralExpression')
 	) {
 		// Each property in the object literal expression corresponds to a class field.
-		for (const propNode of returnStatement.expression.properties) {
+		for (const propNode of compiler.nodes(
+			compiler.node(returnStatement, 'expression')!,
+			'properties',
+		)) {
 			// Get propName
 			const propName =
-				propNode.name != null && ts.isIdentifier(propNode.name) ? propNode.name.text : undefined;
+				compiler.node(propNode, 'name')! != null &&
+				compiler.is(compiler.node(propNode, 'name')!, 'Identifier')
+					? String(compiler.value(compiler.node(propNode, 'name')!, 'text'))
+					: undefined;
 			if (propName == null) {
 				continue;
 			}
@@ -227,14 +230,16 @@ function parseStaticProperties(
 			// Parse the lit property config for this property
 			// Treat non-object-literal-expressions like the "type" (to support Polymer specific syntax)
 			let litConfig: LitElementPropertyConfig = {};
-			if (ts.isPropertyAssignment(propNode)) {
+			if (compiler.is(propNode, 'PropertyAssignment')) {
 				if (
 					inPolymerFlavorContext(context) &&
-					!ts.isObjectLiteralExpression(propNode.initializer)
+					!compiler.is(compiler.node(propNode, 'initializer')!, 'ObjectLiteralExpression')
 				) {
-					litConfig = { type: getLitPropertyType(ts, propNode.initializer) };
+					litConfig = {
+						type: getLitPropertyType(compiler, compiler.node(propNode, 'initializer')!),
+					};
 				} else {
-					const resolved = resolveNodeValue(propNode.initializer, context);
+					const resolved = resolveNodeValue(compiler.node(propNode, 'initializer')!, context);
 
 					if (resolved) {
 						litConfig = getLitPropertyOptions(resolved.node, resolved.value, context, litConfig);
@@ -246,7 +251,7 @@ function parseStaticProperties(
 			const attrName = getLitAttributeName(propName, litConfig, context);
 
 			// Get more metadata
-			const jsDoc = getJsDoc(propNode, ts);
+			const jsDoc = getJsDoc(propNode, compiler);
 
 			const emitAttribute = litConfig.attribute !== false;
 
@@ -254,16 +259,14 @@ function parseStaticProperties(
 			memberResults.push({
 				priority: 'high',
 				kind: 'property',
-				type: lazy(() => {
-					return (
-						(jsDoc && getJsDocType(jsDoc, context)) ||
-						(typeof litConfig.type === 'object' && litConfig.type) || { kind: 'ANY' }
-					);
-				}),
+				type: specTypeGetter(
+					(jsDoc && getJsDocType(jsDoc)) ||
+						(typeof litConfig.type === 'object' && litConfig.type) || { kind: 'any' },
+				),
 				propName: propName,
 				attrName: emitAttribute ? attrName : undefined,
 				jsDoc,
-				node: propNode,
+				node: compiler.location(propNode),
 				meta: litConfig,
 				default: litConfig.default,
 				reflect: litConfig.reflect ? 'both' : attrName != null ? 'to-property' : undefined,

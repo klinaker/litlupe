@@ -1,47 +1,35 @@
-import type { Node, ClassDeclaration } from 'typescript';
-
 import { existsSync, readFileSync } from 'fs';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
 
-import { getDecorators } from '../../util/ast-util';
-import { camelToDashCase } from '../../util/text-util';
-import { parseJsDocForNode } from '../js-doc/parse-js-doc-for-node';
+import { getDecorators } from '../../util/ast-util.js';
+import { camelToDashCase } from '../../util/text-util.js';
+import { parseJsDocForNode } from '../js-doc/parse-js-doc-for-node.js';
 
 // Discover TS nodes
 // https://ts-ast-viewer.com/#
 
 type ComponentRef = { tagName: string };
 
-const LWCCACHE = Symbol('LWC Component');
-
-interface LwcClassDeclaration extends ClassDeclaration {
-	[LWCCACHE]: ComponentRef | undefined;
-}
-
 export function getLwcComponent(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): ComponentRef | undefined {
-	const { ts } = context;
-	if (ts.isClassDeclaration(node)) {
-		if ((node as LwcClassDeclaration)[LWCCACHE]) {
-			return (node as LwcClassDeclaration)[LWCCACHE];
-		}
-		const r = _isLwcComponent(node, context);
-		(node as LwcClassDeclaration)[LWCCACHE] = r;
-		return r;
-	}
-	return undefined;
+	return _isLwcComponent(node, context);
 }
 
-function _isLwcComponent(node: Node, context: AnalyzerVisitContext): ComponentRef | undefined {
+function _isLwcComponent(
+	node: CompilerNode,
+	context: AnalyzerVisitContext,
+): ComponentRef | undefined {
+	const compiler = context.compiler;
 	// Return right away if the node is not a class declaration
-	if (!context.ts.isClassDeclaration(node)) {
+	if (!compiler.is(node, 'ClassDeclaration')) {
 		return undefined;
 	}
 
-	const jsName = node.getSourceFile().fileName;
+	const jsName = compiler.fileInfo(compiler.file(node)).fileName;
 
 	const splitjsName = jsName.split('/');
 	if (splitjsName.length < 3) {
@@ -55,9 +43,10 @@ function _isLwcComponent(node: Node, context: AnalyzerVisitContext): ComponentRe
 	// The class is a default export and there is a template (.html) starting with <template>
 	// Moreover the JS file name should match the directory name, minus the extension (js|ts)
 	//    https://lwc.dev/guide/reference#html-file
-	const flags = context.ts.getCombinedModifierFlags(node);
+	const modifiers = compiler.modifiers(node);
 	if (
-		flags & context.ts.ModifierFlags.ExportDefault &&
+		modifiers.includes('Export') &&
+		modifiers.includes('Default') &&
 		(jsName.endsWith('.js') || jsName.endsWith('.ts'))
 	) {
 		const fileName = splitjsName[splitjsName.length - 1];
@@ -99,15 +88,17 @@ function _isLwcComponent(node: Node, context: AnalyzerVisitContext): ComponentRe
 
 // Check if the Class inherits from lighning
 // For now, we just check one level
-function inheritFromLightning(node: ClassDeclaration, context: AnalyzerVisitContext): boolean {
-	const { checker } = context;
-	if (node.heritageClauses) {
-		for (const clause of node.heritageClauses) {
+function inheritFromLightning(node: CompilerNode, context: AnalyzerVisitContext): boolean {
+	const { compiler } = context;
+	if (compiler.nodes(node, 'heritageClauses')) {
+		for (const clause of compiler.nodes(node, 'heritageClauses')) {
 			// OK we are getting strange results here with the token beeing 87 (ElseKeyword), 89 (ExportKeyword)
 			// Not sure why for now, so we skip checking the keyword as 'LightningElement' is dicriminant enough
-			if (clause.token == context.ts.SyntaxKind.ExtendsKeyword) {
-				const symbol = checker.getSymbolAtLocation(clause.types[0].expression);
-				if (symbol?.escapedName === 'LightningElement') {
+			if (compiler.value(clause, 'token') == 'ExtendsKeyword') {
+				const symbol = compiler.symbolAt(
+					compiler.node(compiler.nodes(clause, 'types')[0], 'expression')!,
+				);
+				if (symbol != null && compiler.symbolInfo(symbol).name === 'LightningElement') {
 					return true;
 				}
 			}
@@ -116,40 +107,25 @@ function inheritFromLightning(node: ClassDeclaration, context: AnalyzerVisitCont
 	return false;
 }
 
-// In case we need to debug the nodes
-// export function print(node: Node, context: AnalyzerVisitContext): void {
-// 	const {ts} = context;
-// 	// eslint-disable-next-line no-console
-// 	console.log(`\n========== Syntax tree for ${ts.SyntaxKind[node.kind]}`);
-// 	let indent = 1;
-// 	function _print(node: Node) {
-// 	// eslint-disable-next-line no-console
-// 	console.log(new Array(indent + 1).join('   ') + ts.SyntaxKind[node.kind]);
-// 		indent++;
-// 		ts.forEachChild(node, _print);
-// 		indent--;
-// 	}
-// 	_print(node);
-// 	// eslint-disable-next-line no-console
-// 	console.log(`======================\n`);
-// }
-
 /**
  * Checks if the element has an lwc property decorator (@api).
  * @param node
  * @param context
  */
-export function hasLwcApiPropertyDecorator(node: Node, context: AnalyzerVisitContext): boolean {
-	const { ts } = context;
+export function hasLwcApiPropertyDecorator(
+	node: CompilerNode,
+	context: AnalyzerVisitContext,
+): boolean {
+	const { compiler } = context;
 
 	// Find a decorator with "api" name.
 	for (const decorator of getDecorators(node, context)) {
-		const expression = decorator.expression;
+		const expression = compiler.node(decorator, 'expression')!;
 
 		// We find the first decorator calling specific identifier name (@api)
 		// Note that this is not a call expression, so we just check that the decorator is an identifier
-		if (ts.isIdentifier(expression)) {
-			const kind = expression.text;
+		if (compiler.is(expression, 'Identifier')) {
+			const kind = String(compiler.value(expression, 'text'));
 			if (kind === 'api') {
 				return true;
 			}

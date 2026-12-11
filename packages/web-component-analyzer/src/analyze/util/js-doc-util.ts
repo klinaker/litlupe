@@ -1,41 +1,47 @@
-import type { SimpleType, SimpleTypeStringLiteral } from 'ts-simple-type';
-import type * as tsModule from 'typescript';
-import type { JSDoc, JSDocParameterTag, JSDocTypeTag, Node, Program } from 'typescript';
+import type { CompilerNode, CompilerOperation, CompilerTypeSpec } from '../compiler-interface.js';
+import type { JsDoc, JsDocTag, JsDocTagParsed } from '../types/js-doc.js';
 
-import type { JsDoc, JsDocTag, JsDocTagParsed } from '../types/js-doc';
+import { arrayDefined } from './array-util.js';
+import { getLeadingCommentForNode } from './ast-util.js';
+import { lazy } from './lazy.js';
 
-import { arrayDefined } from '../../util/array-util';
-import { getLeadingCommentForNode } from './ast-util';
-import { lazy } from './lazy';
-import { getLibTypeWithName } from './type-util';
+// Keep delayed parsing outside compiler traversal scopes: their lexical parents
+// can otherwise retain the closed operation and its Program through cached docs.
+function lazyParseJsDocTag(comment: string): () => JsDocTagParsed {
+	return lazy(() => parseJsDocTagString(comment));
+}
 
 /**
  * Returns typescript jsdoc node for a given node
  * @param node
- * @param ts
+ * @param compiler
  */
-function getJSDocNode(node: Node, ts: typeof tsModule): JSDoc | undefined {
-	const parent = ts.getJSDocTags(node)?.[0]?.parent;
-	if (parent != null && ts.isJSDoc(parent)) {
+function getJSDocNode(node: CompilerNode, compiler: CompilerOperation): CompilerNode | undefined {
+	const tag = compiler.jsDocTags(node)[0];
+	const parent = tag == null ? undefined : compiler.parent(tag);
+	if (parent != null && compiler.is(parent, 'JSDoc')) {
 		return parent;
 	}
 
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	return ((node as any).jsDoc as Node[])?.find((n): n is JSDoc => ts.isJSDoc(n));
+	return compiler.nodes(node, 'jsDoc').find((node) => compiler.is(node, 'JSDoc'));
 }
 
 /**
  * Returns jsdoc for a given node.
  * @param node
- * @param ts
+ * @param compiler
  * @param tagNames
  */
-export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): JsDoc | undefined {
-	const jsDocNode = getJSDocNode(node, ts);
+export function getJsDoc(
+	node: CompilerNode,
+	compiler: CompilerOperation,
+	tagNames?: string[],
+): JsDoc | undefined {
+	const jsDocNode = getJSDocNode(node, compiler);
 
 	// If we couldn't find jsdoc, find and parse the jsdoc string ourselves
 	if (jsDocNode == null) {
-		const leadingComment = getLeadingCommentForNode(node, ts);
+		const leadingComment = getLeadingCommentForNode(node, compiler);
 
 		if (leadingComment != null) {
 			const jsDoc = parseJsDocString(leadingComment);
@@ -57,14 +63,19 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
 	// Parse all jsdoc tags
 	// Typescript removes some information after parsing jsdoc tags, so unfortunately we will have to parse.
 	return {
-		description: jsDocNode.comment == null ? undefined : unescapeJSDoc(String(jsDocNode.comment)),
-		node: jsDocNode,
+		description:
+			compiler.value(jsDocNode, 'comment') == null
+				? undefined
+				: unescapeJSDoc(String(compiler.value(jsDocNode, 'comment'))),
+		node: compiler.location(jsDocNode),
 		tags:
-			jsDocNode.tags == null
+			compiler.nodes(jsDocNode, 'tags') == null
 				? []
 				: arrayDefined(
-						jsDocNode.tags.map((node) => {
-							const tag = String(node.tagName.escapedText);
+						compiler.nodes(jsDocNode, 'tags').map((node) => {
+							const tag = String(
+								String(compiler.value(compiler.node(node, 'tagName')!, 'escapedText')),
+							);
 
 							// Filter by tag name
 							if (
@@ -79,11 +90,13 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
 							// We can't just use what typescript parsed because it doesn't include things like optional jsdoc: name notation [...]
 							// Therefore we need to manually get the text and remove newlines/*
 							const typeExpressionPart =
-								'typeExpression' in node
-									? (node as JSDocTypeTag).typeExpression?.getText()
-									: undefined;
+								compiler.node(node, 'typeExpression') == null
+									? undefined
+									: compiler.text(compiler.node(node, 'typeExpression')!);
 							const namePart =
-								'name' in node ? (node as JSDocParameterTag).name?.getText() : undefined;
+								compiler.node(node, 'name') == null
+									? undefined
+									: compiler.text(compiler.node(node, 'name')!);
 
 							const fullComment = typeExpressionPart?.startsWith('@')
 								? // To make matters worse, if Typescript can't parse a certain jsdoc, it will include the rest of the jsdocs tag from there in "typeExpressionPart"
@@ -91,17 +104,21 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
 									// This will discard the following jsdocs, but at least we don't crash :-)
 									typeExpressionPart.split(/\n\s*\*\s?@/)[0] || ''
 								: `@${tag}${typeExpressionPart != null ? ` ${typeExpressionPart} ` : ''}${namePart != null ? ` ${namePart} ` : ''} ${
-										node.comment || ''
+										compiler.value(node, 'comment') || ''
 									}`;
 
 							const comment =
-								typeof node.comment === 'string' ? node.comment.replace(/^\s*-\s*/, '').trim() : '';
+								typeof compiler.value(node, 'comment') === 'string'
+									? String(compiler.value(node, 'comment'))
+											.replace(/^\s*-\s*/, '')
+											.trim()
+									: '';
 
 							return {
-								node,
+								node: compiler.location(node),
 								tag,
 								comment,
-								parsed: lazy(() => parseJsDocTagString(fullComment)),
+								parsed: lazyParseJsDocTag(fullComment),
 							};
 						}),
 					),
@@ -115,175 +132,79 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
  * @param str
  * @param context
  */
-export function parseSimpleJsDocTypeExpression(
-	str: string,
-	context: { program: Program; ts: typeof tsModule },
-): SimpleType {
-	// Fail safe if "str" is somehow undefined
+/** Parsed JSDoc data is safe to retain between Snapshots. */
+export function parseJsDocTypeSpec(str: string): CompilerTypeSpec {
 	if (str == null) {
-		return { kind: 'ANY' };
+		return { kind: 'any' };
 	}
-
-	// Parse normal types
 	switch (str.toLowerCase()) {
 		case 'undefined':
-			return { kind: 'UNDEFINED' };
 		case 'null':
-			return { kind: 'NULL' };
 		case 'string':
-			return { kind: 'STRING' };
 		case 'number':
-			return { kind: 'NUMBER' };
 		case 'boolean':
-			return { kind: 'BOOLEAN' };
+			return { kind: str.toLowerCase() as 'undefined' | 'null' | 'string' | 'number' | 'boolean' };
 		case 'array':
-			return { kind: 'ARRAY', type: { kind: 'ANY' } };
+			return { kind: 'array', element: { kind: 'any' } };
 		case 'object':
-			return { kind: 'OBJECT', members: [] };
+			return { kind: 'object' };
 		case 'any':
 		case '*':
-			return { kind: 'ANY' };
+			return { kind: 'any' };
 	}
-
-	// Match
-	//  {  string  }
-	if (str.startsWith(' ') || str.endsWith(' ')) {
-		return parseSimpleJsDocTypeExpression(str.trim(), context);
+	if (str !== str.trim()) {
+		return parseJsDocTypeSpec(str.trim());
 	}
-
-	// Match:
-	//   {string|number}
 	if (str.includes('|')) {
 		return {
-			kind: 'UNION',
-			types: str.split('|').map((str) => {
-				const childType = parseSimpleJsDocTypeExpression(str, context);
-
-				// Convert ANY types to string literals so that {on|off} is "on"|"off" and not ANY|ANY
-				if (childType.kind === 'ANY') {
-					return {
-						kind: 'STRING_LITERAL',
-						value: str,
-					} as SimpleTypeStringLiteral;
-				}
-
-				return childType;
+			kind: 'union',
+			types: str.split('|').map((value) => {
+				const type = parseJsDocTypeSpec(value);
+				return type.kind === 'named' && type.typeArguments == null
+					? { ...type, fallback: 'literal' }
+					: type;
 			}),
 		};
 	}
-
-	// Match:
-	//  {?number}       (nullable)
-	//  {!number}       (not nullable)
-	//  {...number}     (array of)
-	const prefixMatch = str.match(/^(\?|!|(\.\.\.))(.+)$/);
-
-	if (prefixMatch != null) {
-		const modifier = prefixMatch[1];
-		const type = parseSimpleJsDocTypeExpression(prefixMatch[3], context);
-		switch (modifier) {
-			case '?':
-				return {
-					kind: 'UNION',
-					types: [
-						{
-							kind: 'NULL',
-						},
-						type,
-					],
-				};
-			case '!':
-				return type;
-			case '...':
-				return {
-					kind: 'ARRAY',
-					type,
-				};
-		}
+	const prefix = str.match(/^(\?|!|(\.\.\.))(.+)$/);
+	if (prefix != null) {
+		const type = parseJsDocTypeSpec(prefix[3]);
+		return prefix[1] === '?'
+			? { kind: 'union', types: [{ kind: 'null' }, type] }
+			: prefix[1] === '...'
+				? { kind: 'array', element: type }
+				: type;
 	}
-
-	// Match:
-	//  {(......)}
-	const parenMatch = str.match(/^\((.+)\)$/);
-	if (parenMatch != null) {
-		return parseSimpleJsDocTypeExpression(parenMatch[1], context);
+	const parens = str.match(/^\((.+)\)$/);
+	if (parens != null) {
+		return parseJsDocTypeSpec(parens[1]);
 	}
-
-	// Match
-	//   {"red"}
-	const stringLiteralMatch = str.match(/^["'](.+)["']$/);
-	if (stringLiteralMatch != null) {
-		return {
-			kind: 'STRING_LITERAL',
-			value: stringLiteralMatch[1],
-		};
+	const literal = str.match(/^["'](.+)["']$/);
+	if (literal != null) {
+		return { kind: 'literal', value: literal[1] };
 	}
-
-	// Match
-	//   {[number]}
-	const arrayMatch = str.match(/^\[(.+)]$/);
-	if (arrayMatch != null) {
-		return {
-			kind: 'ARRAY',
-			type: parseSimpleJsDocTypeExpression(arrayMatch[1], context),
-		};
+	const array = str.match(/^\[(.+)]$/);
+	if (array != null) {
+		return { kind: 'array', element: parseJsDocTypeSpec(array[1]) };
 	}
-
-	// Match
-	//   CustomEvent<string>
-	//   MyInterface<string, number>
-	//   MyInterface<{foo: string, bar: string}, number>
-	const genericArgsMatch = str.match(/^(.*)<(.*)>$/);
-	if (genericArgsMatch != null) {
-		// Here we split generic arguments by "," and
-		//   afterwards remerge parts that were incorrectly split
-		// For example: "{foo: string, bar: string}, number" would result in
-		//   ["{foo: string", "bar: string}", "number"]
-		// The correct way to improve "parseSimpleJsDocTypeExpression" is to build a custom lexer/parser.
-		const typeArgStrings: string[] = [];
-		for (const part of genericArgsMatch[2].split(/\s*,\s*/)) {
-			if (part.match(/[}:]/) != null && typeArgStrings.length > 0) {
-				typeArgStrings[typeArgStrings.length - 1] += `, ${part}`;
+	const generic = str.match(/^(.*)<(.*)>$/);
+	if (generic != null) {
+		const args: string[] = [];
+		for (const part of generic[2].split(/\s*,\s*/)) {
+			if (part.match(/[}:]/) != null && args.length > 0) {
+				args[args.length - 1] += `, ${part}`;
 			} else {
-				typeArgStrings.push(part);
+				args.push(part);
 			}
 		}
-
-		return {
-			kind: 'GENERIC_ARGUMENTS',
-			target: parseSimpleJsDocTypeExpression(genericArgsMatch[1], context),
-			typeArguments: typeArgStrings.map((typeArg) =>
-				parseSimpleJsDocTypeExpression(typeArg, context),
-			),
-		};
+		return { kind: 'named', name: generic[1], typeArguments: args.map(parseJsDocTypeSpec) };
 	}
-
-	// If nothing else, try to find the type in Typescript global lib or else return "any"
-	return getLibTypeWithName(str, context) || { kind: 'ANY' };
+	return { kind: 'named', name: str };
 }
 
-/**
- * Finds a @type jsdoc tag in the jsdoc and returns the corresponding simple type
- * @param jsDoc
- * @param context
- */
-export function getJsDocType(
-	jsDoc: JsDoc,
-	context: { program: Program; ts: typeof tsModule },
-): SimpleType | undefined {
-	if (jsDoc.tags != null) {
-		const typeJsDocTag = jsDoc.tags.find((t) => t.tag === 'type');
-
-		if (typeJsDocTag != null) {
-			// We get the text of the node because typescript strips the type jsdoc tag under certain circumstances
-			const parsedJsDoc = parseJsDocTagString(typeJsDocTag.node?.getText() || '');
-
-			if (parsedJsDoc.type != null) {
-				return parseSimpleJsDocTypeExpression(parsedJsDoc.type, context);
-			}
-		}
-	}
-	return;
+export function getJsDocType(jsDoc: JsDoc): CompilerTypeSpec | undefined {
+	const type = jsDoc.tags?.find((tag) => tag.tag === 'type')?.parsed().type;
+	return type == null ? undefined : parseJsDocTypeSpec(type);
 }
 
 const JSDOC_TAGS_WITH_REQUIRED_NAME: string[] = ['param', 'fires', '@element', '@customElement'];
@@ -473,7 +394,7 @@ function parseJsDocString(doc: string): JsDoc | undefined {
 
 			if (tagMatch != null) {
 				tags.push({
-					parsed: lazy(() => parseJsDocTagString(tagToCommit)),
+					parsed: lazyParseJsDocTag(tagToCommit),
 					node: undefined,
 					tag: tagMatch[1],
 					comment: tagToCommit.substr(tagMatch[0].length),

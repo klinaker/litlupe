@@ -1,22 +1,12 @@
-import type * as tsModule from 'typescript';
-import type { Declaration, Node, Symbol, TypeChecker, Identifier } from 'typescript';
+import type { CompilerSymbol, CompilerOperation, CompilerNode } from '../compiler-interface.js';
 
 /**
  * Returns if the symbol has "alias" flag
  * @param symbol
- * @param ts
+ * @param compiler
  */
-export function isAliasSymbol(symbol: Symbol, ts: typeof tsModule): boolean {
-	return hasFlag(symbol.flags, ts.SymbolFlags.Alias);
-}
-
-/**
- * Returns if a number has a flag
- * @param num
- * @param flag
- */
-export function hasFlag(num: number, flag: number): boolean {
-	return (num & flag) !== 0;
+function isAliasSymbol(symbol: CompilerSymbol, compiler: CompilerOperation): boolean {
+	return compiler.symbolInfo(symbol).isAlias;
 }
 
 /**
@@ -26,25 +16,25 @@ export function hasFlag(num: number, flag: number): boolean {
  * @param context
  */
 export function getSymbol(
-	node: Node,
-	context: { checker: TypeChecker; ts: typeof tsModule },
-): Symbol | undefined {
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): CompilerSymbol | undefined {
 	if (node == null) {
 		return undefined;
 	}
-	const { checker, ts } = context;
+	const { compiler } = context;
 
 	// Get the symbol
-	let symbol = checker.getSymbolAtLocation(node);
+	let symbol = compiler.symbolAt(node);
 
 	if (symbol == null) {
 		const identifier = getNodeIdentifier(node, context);
-		symbol = identifier != null ? checker.getSymbolAtLocation(identifier) : undefined;
+		symbol = identifier != null ? compiler.symbolAt(identifier) : undefined;
 	}
 
 	// Resolve aliased symbols
-	if (symbol != null && isAliasSymbol(symbol, ts)) {
-		symbol = checker.getAliasedSymbol(symbol);
+	if (symbol != null && isAliasSymbol(symbol, compiler)) {
+		symbol = compiler.aliasedSymbol(symbol);
 		if (symbol == null) {
 			return undefined;
 		}
@@ -57,10 +47,13 @@ export function getSymbol(
  * Resolves the declarations of a symbol. A valueDeclaration is always the first entry in the array
  * @param symbol
  */
-export function resolveSymbolDeclarations(symbol: Symbol): Declaration[] {
+export function resolveSymbolDeclarations(
+	symbol: CompilerSymbol,
+	compiler: CompilerOperation,
+): readonly CompilerNode[] {
 	// Filters all declarations
-	const valueDeclaration = symbol.valueDeclaration;
-	const declarations = symbol.getDeclarations() || [];
+	const valueDeclaration = compiler.declarations(symbol)[0];
+	const declarations = compiler.declarations(symbol) || [];
 
 	if (valueDeclaration == null) {
 		return declarations;
@@ -76,25 +69,28 @@ export function resolveSymbolDeclarations(symbol: Symbol): Declaration[] {
  * @param context
  */
 export function resolveDeclarationsDeep(
-	node: Node,
-	context: { checker: TypeChecker; ts: typeof tsModule },
-): Node[] {
-	const declarations: Node[] = [];
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): CompilerNode[] {
+	const compiler = context.compiler;
+	const declarations: CompilerNode[] = [];
 	const allDeclarations = resolveDeclarations(node, context);
 
 	for (const declaration of allDeclarations) {
 		if (
-			context.ts.isVariableDeclaration(declaration) &&
-			declaration.initializer != null &&
-			context.ts.isIdentifier(declaration.initializer)
+			compiler.is(declaration, 'VariableDeclaration') &&
+			compiler.node(declaration, 'initializer')! != null &&
+			compiler.is(compiler.node(declaration, 'initializer')!, 'Identifier')
 		) {
-			declarations.push(...resolveDeclarationsDeep(declaration.initializer, context));
+			declarations.push(
+				...resolveDeclarationsDeep(compiler.node(declaration, 'initializer')!, context),
+			);
 		} else if (
-			context.ts.isTypeAliasDeclaration(declaration) &&
-			declaration.type != null &&
-			context.ts.isIdentifier(declaration.type)
+			compiler.is(declaration, 'TypeAliasDeclaration') &&
+			compiler.node(declaration, 'type')! != null &&
+			compiler.is(compiler.node(declaration, 'type')!, 'Identifier')
 		) {
-			declarations.push(...resolveDeclarationsDeep(declaration.type, context));
+			declarations.push(...resolveDeclarationsDeep(compiler.node(declaration, 'type')!, context));
 		} else {
 			declarations.push(declaration);
 		}
@@ -109,9 +105,10 @@ export function resolveDeclarationsDeep(
  * @param context
  */
 export function resolveDeclarations(
-	node: Node,
-	context: { checker: TypeChecker; ts: typeof tsModule },
-): Declaration[] {
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): CompilerNode[] {
+	const compiler = context.compiler;
 	if (node == null) {
 		return [];
 	}
@@ -121,7 +118,7 @@ export function resolveDeclarations(
 		return [];
 	}
 
-	return resolveSymbolDeclarations(symbol);
+	return [...resolveSymbolDeclarations(symbol, compiler)];
 }
 
 /**
@@ -129,8 +126,13 @@ export function resolveDeclarations(
  * @param node
  * @param context
  */
-export function getNodeName(node: Node, context: { ts: typeof tsModule }): string | undefined {
-	return getNodeIdentifier(node, context)?.getText();
+export function getNodeName(
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): string | undefined {
+	const compiler = context.compiler;
+	const identifier = getNodeIdentifier(node, context);
+	return identifier == null ? undefined : compiler.text(identifier);
 }
 
 /**
@@ -139,22 +141,23 @@ export function getNodeName(node: Node, context: { ts: typeof tsModule }): strin
  * @param context
  */
 export function getNodeIdentifier(
-	node: Node,
-	context: { ts: typeof tsModule },
-): Identifier | undefined {
-	if (context.ts.isIdentifier(node)) {
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): CompilerNode | undefined {
+	const compiler = context.compiler;
+	if (compiler.is(node, 'Identifier')) {
 		return node;
 	} else if (
-		(context.ts.isClassLike(node) ||
-			context.ts.isInterfaceDeclaration(node) ||
-			context.ts.isVariableDeclaration(node) ||
-			context.ts.isMethodDeclaration(node) ||
-			context.ts.isPropertyDeclaration(node) ||
-			context.ts.isFunctionDeclaration(node)) &&
-		node.name != null &&
-		context.ts.isIdentifier(node.name)
+		(compiler.is(node, 'ClassLike') ||
+			compiler.is(node, 'InterfaceDeclaration') ||
+			compiler.is(node, 'VariableDeclaration') ||
+			compiler.is(node, 'MethodDeclaration') ||
+			compiler.is(node, 'PropertyDeclaration') ||
+			compiler.is(node, 'FunctionDeclaration')) &&
+		compiler.node(node, 'name')! != null &&
+		compiler.is(compiler.node(node, 'name')!, 'Identifier')
 	) {
-		return node.name;
+		return compiler.node(node, 'name')!;
 	}
 
 	return undefined;

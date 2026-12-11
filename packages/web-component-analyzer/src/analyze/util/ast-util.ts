@@ -1,48 +1,35 @@
-import type * as tsModule from 'typescript';
-import type {
-	Decorator,
-	InterfaceDeclaration,
-	Node,
-	PropertyDeclaration,
-	PropertySignature,
-	SetAccessorDeclaration,
-	SyntaxKind,
-	TypeChecker,
-} from 'typescript';
+import type { CompilerOperation, CompilerNode } from '../compiler-interface.js';
+import type { ModifierKind } from '../types/modifier-kind.js';
+import type { VisibilityKind } from '../types/visibility-kind.js';
 
-import { isAssignableToSimpleTypeKind } from 'ts-simple-type';
-
-import type { ModifierKind } from '../types/modifier-kind';
-import type { VisibilityKind } from '../types/visibility-kind';
-
-import { resolveNodeValue } from './resolve-node-value';
-import { isNamePrivate } from './text-util';
+import { forEachChild } from './compiler-util.js';
+import { resolveNodeValue } from './resolve-node-value.js';
+import { isNamePrivate } from './text-util.js';
 
 export interface AstContext {
-	ts: typeof tsModule;
-	checker: TypeChecker;
+	compiler: CompilerOperation;
 }
 
 /**
  * Returns a set of modifiers on a node
  * @param node
- * @param ts
+ * @param compiler
  */
 export function getModifiersFromNode(
-	node: Node,
-	ts: typeof tsModule,
+	node: CompilerNode,
+	compiler: CompilerOperation,
 ): Set<ModifierKind> | undefined {
 	const modifiers: Set<ModifierKind> = new Set();
 
-	if (hasModifier(node, ts.SyntaxKind.ReadonlyKeyword, ts)) {
+	if (hasModifier(node, 'ReadonlyKeyword', compiler)) {
 		modifiers.add('readonly');
 	}
 
-	if (hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)) {
+	if (hasModifier(node, 'StaticKeyword', compiler)) {
 		modifiers.add('static');
 	}
 
-	if (ts.isGetAccessor(node)) {
+	if (compiler.is(node, 'GetAccessor')) {
 		modifiers.add('readonly');
 	}
 
@@ -54,38 +41,37 @@ export function getModifiersFromNode(
  * @param node
  * @param modifierKind
  */
-export function hasModifier(node: Node, modifierKind: SyntaxKind, ts: typeof tsModule): boolean {
-	if (!ts.canHaveModifiers(node)) {
-		return false;
-	}
-	const modifiers = ts.getModifiers(node);
-	if (modifiers == null) {
-		return false;
-	}
-	return (
-		(node.modifiers || []).find((modifier) => modifier.kind === (modifierKind as unknown)) != null
-	);
+export function hasModifier(
+	node: CompilerNode,
+	modifierKind: string,
+	compiler: CompilerOperation,
+): boolean {
+	return compiler.modifiers(node).includes(modifierKind.replace(/Keyword$/, ''));
 }
 
 /**
  * Returns the visibility of a node
  */
 export function getMemberVisibilityFromNode(
-	node: PropertyDeclaration | PropertySignature | SetAccessorDeclaration | Node,
-	ts: typeof tsModule,
+	node: CompilerNode,
+	compiler: CompilerOperation,
 ): VisibilityKind | undefined {
 	// Has a private '#' Identifier
-	const isTrulyPrivate = 'name' in node && ts.isPrivateIdentifier(node.name);
+	const isTrulyPrivate =
+		compiler.node(node, 'name') != null &&
+		compiler.is(compiler.node(node, 'name')!, 'PrivateIdentifier');
 
 	// Name starts with an underscore `_`
 	const hasPrivateName =
-		'name' in node && ts.isIdentifier(node.name) && isNamePrivate(node.name.text);
+		compiler.node(node, 'name') != null &&
+		compiler.is(compiler.node(node, 'name')!, 'Identifier') &&
+		isNamePrivate(String(compiler.value(compiler.node(node, 'name')!, 'text')));
 
-	if (hasModifier(node, ts.SyntaxKind.PrivateKeyword, ts) || isTrulyPrivate || hasPrivateName) {
+	if (hasModifier(node, 'PrivateKeyword', compiler) || isTrulyPrivate || hasPrivateName) {
 		return 'private';
-	} else if (hasModifier(node, ts.SyntaxKind.ProtectedKeyword, ts)) {
+	} else if (hasModifier(node, 'ProtectedKeyword', compiler)) {
 		return 'protected';
-	} else if (getNodeSourceFileLang(node) === 'ts') {
+	} else if (getNodeSourceFileLang(node, compiler) === 'ts') {
 		// Only return "public" in typescript land
 		return 'public';
 	}
@@ -99,34 +85,39 @@ export function getMemberVisibilityFromNode(
  * @param context
  */
 export function getInterfaceKeys(
-	interfaceDeclaration: InterfaceDeclaration,
+	interfaceDeclaration: CompilerNode,
 	context: AstContext,
-): { key: string; keyNode: Node; identifier?: Node; declaration?: Node }[] {
-	const extensions: { key: string; keyNode: Node; identifier?: Node; declaration?: Node }[] = [];
+): { key: string; keyNode: CompilerNode; identifier?: CompilerNode; declaration?: CompilerNode }[] {
+	const extensions: {
+		key: string;
+		keyNode: CompilerNode;
+		identifier?: CompilerNode;
+		declaration?: CompilerNode;
+	}[] = [];
 
-	const { ts } = context;
+	const { compiler } = context;
 
-	for (const member of interfaceDeclaration.members) {
+	for (const member of compiler.nodes(interfaceDeclaration, 'members')) {
 		// { "my-button": MyButton; }
-		if (ts.isPropertySignature(member) && member.type != null) {
-			const resolvedKey = resolveNodeValue(member.name, context);
+		if (compiler.is(member, 'PropertySignature') && compiler.node(member, 'type')! != null) {
+			const resolvedKey = resolveNodeValue(compiler.node(member, 'name')!, context);
 			if (resolvedKey == null) {
 				continue;
 			}
 
 			let keyNode = resolvedKey.node;
-			let identifier: Node | undefined;
-			let declaration: Node | undefined;
-			if (ts.isTypeReferenceNode(member.type)) {
+			let identifier: CompilerNode | undefined;
+			let declaration: CompilerNode | undefined;
+			if (compiler.is(compiler.node(member, 'type')!, 'TypeReferenceNode')) {
 				// { ____: MyButton; } or { ____: namespace.MyButton; }
-				identifier = member.type.typeName;
-				if (ts.isComputedPropertyName(member.name)) {
+				identifier = compiler.node(compiler.node(member, 'type')!, 'typeName')!;
+				if (compiler.is(compiler.node(member, 'name')!, 'ComputedPropertyName')) {
 					// e.g. [MyButton.TAG] : MyButton -> use initial member name node instead of resolved node
-					keyNode = member.name.expression;
+					keyNode = compiler.node(compiler.node(member, 'name')!, 'expression')!;
 				}
-			} else if (ts.isTypeLiteralNode(member.type)) {
+			} else if (compiler.is(compiler.node(member, 'type')!, 'TypeLiteralNode')) {
 				identifier = undefined;
-				declaration = member.type;
+				declaration = compiler.node(member, 'type')!;
 			} else {
 				continue;
 			}
@@ -141,59 +132,42 @@ export function getInterfaceKeys(
 }
 
 // noinspection JSUnusedGlobalSymbols
-export function isPropertyRequired(
-	property: PropertySignature | PropertyDeclaration,
-	checker: TypeChecker,
-	ts: typeof tsModule,
-): boolean {
-	const type = checker.getTypeAtLocation(property);
+export function isPropertyRequired(property: CompilerNode, compiler: CompilerOperation): boolean {
+	const type = compiler.typeAt(property);
 
 	// Properties in external modules don't have initializers, so we cannot infer if the property is required or not
-	if (isNodeInDeclarationFile(property)) {
+	if (isNodeInDeclarationFile(property, compiler)) {
 		return false;
 	}
 
-	if (ts.isPropertySignature(property)) {
+	if (compiler.is(property, 'PropertySignature')) {
 		return false;
 	}
 
 	// The property cannot be required if it has an initializer.
-	if (property.initializer != null) {
+	if (compiler.node(property, 'initializer')! != null) {
 		return false;
 	}
 
 	// Take "myProp?: string" into account
-	if (property.questionToken != null) {
+	if (compiler.node(property, 'questionToken')! != null) {
 		return false;
 	}
 
 	// "any" or "unknown" should never be required
-	if (isAssignableToSimpleTypeKind(type, ['ANY', 'UNKNOWN'], checker)) {
+	if (['any', 'unknown'].includes(compiler.typeInfo(type).kind)) {
 		return false;
 	}
 
 	// Return "not required" if the property doesn't have an initializer and no type node.
 	// In this case the type could be determined by the jsdoc @type tag but cannot be "null" union if "strictNullCheck" is false.
-	if (property.type == null) {
+	if (compiler.node(property, 'type')! == null) {
 		return false;
 	}
 
-	return !isAssignableToSimpleTypeKind(type, ['UNDEFINED', 'NULL'], checker);
-}
-
-/**
- * Find a node recursively walking up the tree using parent nodes.
- * @param node
- * @param test
- */
-export function findParent<T extends Node = Node>(
-	node: Node | undefined,
-	test: (node: Node) => node is T,
-): T | undefined {
-	if (node == null) {
-		return;
-	}
-	return test(node) ? node : findParent(node.parent, test);
+	return ![type, ...compiler.constituents(type)].some((type) =>
+		['undefined', 'null'].includes(compiler.typeInfo(type).kind),
+	);
 }
 
 /**
@@ -201,17 +175,18 @@ export function findParent<T extends Node = Node>(
  * @param node
  * @param test
  */
-export function findChild<T extends Node = Node>(
-	node: Node | undefined,
-	test: (node: Node) => node is T,
+export function findChild<T extends CompilerNode = CompilerNode>(
+	node: CompilerNode | undefined,
+	test: (node: CompilerNode) => boolean,
+	compiler: CompilerOperation,
 ): T | undefined {
 	if (!node) {
 		return;
 	}
 	if (test(node)) {
-		return node;
+		return node as T;
 	}
-	return node.forEachChild((child) => findChild(child, test));
+	return forEachChild(node, compiler, (child) => findChild(child, test, compiler));
 }
 
 /**
@@ -220,48 +195,55 @@ export function findChild<T extends Node = Node>(
  * @param test
  * @param emit
  */
-export function findChildren<T extends Node = Node>(
-	node: Node | undefined,
-	test: (node: Node) => node is T,
+export function findChildren<T extends CompilerNode = CompilerNode>(
+	node: CompilerNode | undefined,
+	test: (node: CompilerNode) => boolean,
 	emit: (node: T) => void,
+	compiler: CompilerOperation,
 ): void {
 	if (!node) {
 		return;
 	}
 	if (test(node)) {
-		emit(node);
+		emit(node as T);
 	}
-	node.forEachChild((child) => findChildren(child, test, emit));
+	forEachChild(node, compiler, (child) => findChildren(child, test, emit, compiler));
 }
 
 /**
  * Returns the language of the node's source file
  * @param node
  */
-export function getNodeSourceFileLang(node: Node): 'js' | 'ts' {
-	return node.getSourceFile().fileName.endsWith('ts') ? 'ts' : 'js';
+export function getNodeSourceFileLang(
+	node: CompilerNode,
+	compiler: CompilerOperation,
+): 'js' | 'ts' {
+	return compiler.fileInfo(compiler.file(node)).fileName.endsWith('ts') ? 'ts' : 'js';
 }
 
 /**
  * Returns if a node is in a declaration file
  * @param node
  */
-export function isNodeInDeclarationFile(node: Node): boolean {
-	return node.getSourceFile().isDeclarationFile;
+function isNodeInDeclarationFile(node: CompilerNode, compiler: CompilerOperation): boolean {
+	return compiler.fileInfo(compiler.file(node)).isDeclarationFile;
 }
 
 /**
  * Returns the leading comment for a given node
  * @param node
- * @param ts
+ * @param compiler
  */
-export function getLeadingCommentForNode(node: Node, ts: typeof tsModule): string | undefined {
-	const sourceFileText = node.getSourceFile().text;
+export function getLeadingCommentForNode(
+	node: CompilerNode,
+	compiler: CompilerOperation,
+): string | undefined {
+	const sourceFileText = compiler.fileInfo(compiler.file(node)).text;
 
-	const leadingComments = ts.getLeadingCommentRanges(sourceFileText, node.pos);
+	const leadingComments = compiler.leadingComments(sourceFileText, compiler.fullStart(node));
 
 	if (leadingComments != null && leadingComments.length > 0) {
-		return sourceFileText.substring(leadingComments[0].pos, leadingComments[0].end);
+		return sourceFileText.substring(leadingComments[0].start, leadingComments[0].end);
 	}
 
 	return undefined;
@@ -273,10 +255,10 @@ export function getLeadingCommentForNode(node: Node, ts: typeof tsModule): strin
  * @param context
  */
 export function getDecorators(
-	node: Node,
-	context: { ts: typeof tsModule },
-): ReadonlyArray<Decorator> {
-	const { ts } = context;
+	node: CompilerNode,
+	context: { compiler: CompilerOperation },
+): ReadonlyArray<CompilerNode> {
+	const { compiler } = context;
 
-	return ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];
+	return compiler.decorators(node);
 }

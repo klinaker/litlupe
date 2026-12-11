@@ -1,5 +1,5 @@
-import type { AnalyzerDeclarationVisitContext } from '../../flavors/analyzer-flavor';
-import type { ComponentDeclaration } from '../../types/component-declaration';
+import type { AnalyzerDeclarationVisitContext } from '../../flavors/analyzer-flavor.js';
+import type { ComponentDeclaration } from '../../types/component-declaration.js';
 
 /**
  * Uses flavors to refine a declaration

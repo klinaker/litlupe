@@ -1,130 +1,60 @@
 {
-	"name": "@jackolope/web-component-analyzer",
-	"version": "4.0.4",
-	"description": "Utilities for analyzer the types of web components",
+	"name": "@litlupe/web-component-analyzer",
+	"version": "1.0.0",
+	"description": "Analysis engine for web components (maintained fork of the abandoned web-component-analyzer)",
 	"keywords": [
 		"components",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"litlupe",
 		"web",
 		"web components"
 	],
-	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
-	"bugs": {
-		"url": "https://github.com/JackRobards/lit-analyzer/issues"
-	},
 	"license": "MIT",
-	"author": "Rune Mehlsen",
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://github.com/runem",
-			"img": "https://avatars0.githubusercontent.com/u/5372940?s=400&u=43d97899257af3c47715679512919eadb07eab26&v=4"
-		}
-	],
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/JackRobards/lit-analyzer.git"
+		"url": "https://github.com/klinaker/litlupe.git"
 	},
 	"files": [
-		"/lib/",
-		"cli.js"
+		"lib/"
 	],
-	"type": "commonjs",
-	"main": "lib/cjs/api.js",
-	"module": "lib/esm/api.js",
-	"types": "lib/cjs/src/api.d.ts",
+	"os": [
+		"linux",
+		"darwin"
+	],
+	"type": "module",
+	"main": "./lib/index.js",
+	"types": "./lib/index.d.ts",
 	"exports": {
-		"types": "./lib/cjs/src/api.d.ts",
-		"import": "./lib/esm/api.js",
-		"require": "./lib/cjs/api.js"
-	},
-	"scripts": {
-		"prepare": "pnpm run build",
-		"build": "wireit",
-		"watch": "rollup -c --watch",
-		"test": "wireit",
-		"test:all": "wireit",
-		"test:current": "wireit",
-		"eslint": "eslint src test",
-		"test:watch": "ava --watch --color"
-	},
-	"wireit": {
-		"build": {
-			"command": "rollup -c",
-			"files": [
-				"src/**/*",
-				"test/**/*",
-				"tsconfig.json",
-				"../../tsconfig.json"
-			],
-			"output": [
-				"lib",
-				".rollup.cache",
-				"./tsbuildinfo"
-			],
-			"clean": "if-file-deleted"
-		},
-		"test": {
-			"dependencies": [
-				"test:all"
-			]
-		},
-		"test:all": {
-			"dependencies": [
-				"build"
-			],
-			"files": [
-				"package.json"
-			],
-			"output": [],
-			"command": "ava --color"
-		},
-		"test:current": {
-			"dependencies": [
-				"build"
-			],
-			"files": [
-				"package.json"
-			],
-			"output": [],
-			"command": "cross-env TS_MODULE=current ava --color"
+		".": {
+			"types": "./lib/index.d.ts",
+			"default": "./lib/index.js"
 		}
 	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
+	"scripts": {
+		"build": "tsc --pretty",
+		"prepublishOnly": "pnpm build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"watch": "tsc --watch --pretty"
+	},
 	"dependencies": {
-		"ts-simple-type": "2.0.0-next.0",
-		"typescript": "~5.8.3"
+		"ts-simple-type": "catalog:"
 	},
 	"devDependencies": {
-		"@rollup/plugin-node-resolve": "^16.0.3",
-		"@rollup/plugin-replace": "^6.0.3",
-		"@rollup/plugin-typescript": "^12.3.0",
-		"@types/node": "^24.12.0",
-		"ava": "^7.0.0",
-		"cross-env": "^10.1.0",
-		"rollup": "^4.59.0",
-		"rollup-plugin-copy": "^3.5.0",
-		"ts-node": "^10.9.1",
-		"tslib": "^2.6.2",
-		"typescript-5.4": "npm:typescript@~5.4.0",
-		"typescript-5.5": "npm:typescript@~5.5.0",
-		"typescript-5.6": "npm:typescript@~5.6.0",
-		"typescript-5.7": "npm:typescript@~5.7.0",
-		"typescript-5.8": "npm:typescript@~5.8.0",
-		"wireit": "^0.14.12"
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
 	},
-	"ava": {
-		"extensions": [
-			"ts"
-		],
-		"files": [
-			"test/**/*.ts",
-			"!test/helpers/**/*"
-		],
-		"require": [
-			"ts-node/register"
-		],
-		"timeout": "2m"
+	"peerDependencies": {
+		"typescript": ">=6.0.0 <7"
 	},
 	"engines": {
-		"node": ">=20"
+		"node": "^24 || ^26"
 	}
 }

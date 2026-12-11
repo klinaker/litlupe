@@ -1,14 +1,14 @@
-import type { Node } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
 import type {
 	AnalyzerDeclarationVisitContext,
 	AnalyzerFlavor,
 	FeatureVisitReturnTypeMap,
-} from '../../flavors/analyzer-flavor';
-import type { ComponentFeature } from '../../types/features/component-feature';
+} from '../../flavors/analyzer-flavor.js';
+import type { ComponentFeature } from '../../types/features/component-feature.js';
 
-import { arrayDefined } from '../../../util/array-util';
+import { arrayDefined } from '../../util/array-util.js';
+import { forEachChild } from '../../util/compiler-util.js';
 
 export type VisitFeatureEmitMap = {
 	[K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K][]) => void;
@@ -21,7 +21,7 @@ export type VisitFeatureEmitMap = {
  * @param emitMap
  */
 export function visitFeatures<ReturnType>(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 	emitMap: Partial<VisitFeatureEmitMap>,
 ): void {
@@ -38,27 +38,26 @@ export function visitFeatures<ReturnType>(
  * @param emitMap
  */
 export function visitFeaturesWithVisitMaps<ReturnType>(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 	visitMaps: NonNullable<AnalyzerFlavor['discoverFeatures']>[],
 	emitMap: Partial<VisitFeatureEmitMap>,
 ): void {
+	const compiler = context.compiler;
 	for (const feature of context.config.features || []) {
 		// Visit all features: always "continue"
 		for (const functionMap of visitMaps) {
 			const func = functionMap?.[feature];
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			const value = func?.(node, context as any);
 
 			if (value != null) {
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				emitMap[feature]?.(value as any);
 			}
 		}
 	}
 
 	// Visit child nodes
-	node.forEachChild((child) => {
+	forEachChild(node, compiler, (child) => {
 		visitFeaturesWithVisitMaps(child, context, visitMaps, emitMap);
 	});
 }

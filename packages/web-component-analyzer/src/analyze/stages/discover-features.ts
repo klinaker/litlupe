@@ -1,14 +1,13 @@
-import type { Node } from 'typescript';
-
+import type { CompilerNode } from '../compiler-interface.js';
 import type {
 	AnalyzerDeclarationVisitContext,
 	ComponentFeatureCollection,
-} from '../flavors/analyzer-flavor';
+} from '../flavors/analyzer-flavor.js';
 
-import { prepareRefineEmitMap } from '../util/get-refine-emit-map';
-import { refineFeature } from './flavor/refine-feature';
-import { visitFeatures } from './flavor/visit-features';
-import { mergeFeatures } from './merge/merge-features';
+import { prepareRefineEmitMap } from '../util/get-refine-emit-map.js';
+import { refineFeature } from './flavor/refine-feature.js';
+import { visitFeatures } from './flavor/visit-features.js';
+import { mergeFeatures } from './merge/merge-features.js';
 
 /**
  * Discovers features for a given node using flavors
@@ -16,14 +15,9 @@ import { mergeFeatures } from './merge/merge-features';
  * @param context
  */
 export function discoverFeatures(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentFeatureCollection {
-	// Return the result if we already found this node
-	if (context.cache.featureCollection.has(node)) {
-		return context.cache.featureCollection.get(node)!;
-	}
-
 	const { collection, refineEmitMap } = prepareRefineEmitMap();
 
 	// Discovers features for "node" using flavors
@@ -38,9 +32,6 @@ export function discoverFeatures(
 
 	// Merge features that were found
 	const mergedCollection = mergeFeatures(collection, context);
-
-	// Cache the features for this node
-	context.cache.featureCollection.set(node, mergedCollection);
 
 	return mergedCollection;
 }

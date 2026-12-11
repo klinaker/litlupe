@@ -1,30 +1,30 @@
-import type { Node, ClassDeclaration } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { ComponentFeatureBase } from '../../types/features/component-feature.js';
+import type { ComponentMember } from '../../types/features/component-member.js';
+import type { ComponentMethod } from '../../types/features/component-method.js';
+import type { AnalyzerFlavor } from '../analyzer-flavor.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { ComponentFeatureBase } from '../../types/features/component-feature';
-import type { ComponentMember } from '../../types/features/component-member';
-import type { ComponentMethod } from '../../types/features/component-method';
-import type { AnalyzerFlavor } from '../analyzer-flavor';
-
-import { getDecorators } from '../../util/ast-util';
-import { getLwcComponent } from './utils';
+import { getDecorators } from '../../util/ast-util.js';
+import { resolveLocation } from '../../util/compiler-util.js';
+import { getLwcComponent } from './utils.js';
 
 // In LWC, the public properties & methods must be tagged with @api
 // everything else becomes protected and not accessible externally
-function hasApiDecorator(node: Node | undefined, context: AnalyzerVisitContext) {
+function hasApiDecorator(node: CompilerNode | undefined, context: AnalyzerVisitContext) {
 	if (!node) {
 		return false;
 	}
 
-	const { ts } = context;
+	const { compiler } = context;
 
 	for (const decorator of getDecorators(node, context)) {
-		const expression = decorator.expression;
+		const expression = compiler.node(decorator, 'expression')!;
 
 		// We find the first decorator calling specific identifier name (found in LWC_PROPERTY_DECORATOR_KINDS)
-		if (ts.isIdentifier(expression)) {
+		if (compiler.is(expression, 'Identifier')) {
 			const identifier = expression;
-			const kind = identifier.text;
+			const kind = String(compiler.value(identifier, 'text'));
 			if (kind === 'api') {
 				return true;
 			}
@@ -35,21 +35,25 @@ function hasApiDecorator(node: Node | undefined, context: AnalyzerVisitContext) 
 }
 
 function findClassDeclaration(
-	node: Node | undefined,
-	{ ts }: AnalyzerVisitContext,
-): ClassDeclaration | undefined {
+	node: CompilerNode | undefined,
+	{ compiler }: AnalyzerVisitContext,
+): CompilerNode | undefined {
 	while (node) {
-		if (ts.isClassDeclaration(node)) {
+		if (compiler.is(node, 'ClassDeclaration')) {
 			return node;
 		}
-		node = node.parent;
+		node = compiler.parent(node)!;
 	}
 
 	return;
 }
 
 function isLWCComponent(component: ComponentFeatureBase, context: AnalyzerVisitContext) {
-	const node = findClassDeclaration(component.declaration?.node, context);
+	const compiler = context.compiler;
+	const node = findClassDeclaration(
+		resolveLocation(component.declaration?.node, compiler),
+		context,
+	);
 	if (node) {
 		return !!getLwcComponent(node, context);
 	}
@@ -60,8 +64,11 @@ function isLWCComponent(component: ComponentFeatureBase, context: AnalyzerVisitC
 
 export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 	member: (member: ComponentMember, context: AnalyzerVisitContext): ComponentMember | undefined => {
+		const compiler = context.compiler;
 		if (isLWCComponent(member, context)) {
-			const visibility = hasApiDecorator(member.node, context) ? 'public' : 'protected';
+			const visibility = hasApiDecorator(resolveLocation(member.node, compiler), context)
+				? 'public'
+				: 'protected';
 			return {
 				...member,
 				visibility,
@@ -70,8 +77,11 @@ export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 		return member;
 	},
 	method: (method: ComponentMethod, context: AnalyzerVisitContext): ComponentMethod | undefined => {
+		const compiler = context.compiler;
 		if (isLWCComponent(method, context)) {
-			const visibility = hasApiDecorator(method.node, context) ? 'public' : 'protected';
+			const visibility = hasApiDecorator(resolveLocation(method.node, compiler), context)
+				? 'public'
+				: 'protected';
 			return {
 				...method,
 				visibility,

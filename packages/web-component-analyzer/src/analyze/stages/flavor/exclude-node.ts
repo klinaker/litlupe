@@ -1,13 +1,12 @@
-import type { Node } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
 
 /**
  * Uses flavors to determine if a node should be excluded from the output
  * @param node
  * @param context
  */
-export function excludeNode(node: Node, context: AnalyzerVisitContext): boolean {
+export function excludeNode(node: CompilerNode, context: AnalyzerVisitContext): boolean {
 	for (const flavor of context.flavors) {
 		const exclude = flavor.excludeNode?.(node, context);
 		if (exclude) {

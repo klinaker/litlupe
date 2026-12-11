@@ -1,14 +1,13 @@
-import type { TypeChecker } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { PriorityKind } from '../../flavors/analyzer-flavor';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { PriorityKind } from '../../flavors/analyzer-flavor.js';
 import type {
 	ComponentMember,
 	ComponentMemberAttribute,
 	ComponentMemberProperty,
-} from '../../types/features/component-member';
+} from '../../types/features/component-member.js';
 
-import { mergeJsDoc, mergeModifiers } from './merge-util';
+import { resolveLocation } from '../../util/compiler-util.js';
+import { mergeJsDoc, mergeModifiers } from './merge-util.js';
 
 const priorityValueMap: Record<PriorityKind, number> = {
 	low: 0,
@@ -31,22 +30,9 @@ export function mergeMembers(
 	context: AnalyzerVisitContext,
 ): ComponentMember[] {
 	// Start merging by sorting member results from high to low priority.
-	// If two priorities are the same: prioritize the first found element
-	// From node 11, equal elements keep their order after sort, but not in node 10
-	// Therefore we use "indexOf" to return correct order if two priorities are equal
-	members = [...members].sort((a, b) => {
-		const vA = priorityValueMap[a.priority || 'low'];
-		const vB = priorityValueMap[b.priority || 'low'];
-
-		if (vA === vB) {
-			const iA = members.indexOf(a);
-			const iB = members.indexOf(b);
-
-			return iA < iB ? -1 : 1;
-		}
-
-		return vA < vB ? 1 : -1;
-	});
+	members = [...members].sort(
+		(a, b) => priorityValueMap[b.priority || 'low'] - priorityValueMap[a.priority || 'low'],
+	);
 
 	// Keep track of merged props and merged attributes
 	// These are stored in maps for speed, because we are going to lookup a member per each memberResult
@@ -70,7 +56,7 @@ export function mergeMembers(
 			clearMergeMapWithMember(mergeableMember, mergeMap);
 			clearMergeMapWithMember(member, mergeMap);
 
-			newMember = mergeMemberIntoMember(mergeableMember, member, context.checker);
+			newMember = mergeMemberIntoMember(mergeableMember, member, context.compiler);
 		}
 
 		// Add to merge map
@@ -157,31 +143,42 @@ function findMemberToMerge(
  * This operation prioritizes leftMember
  * @param leftMember
  * @param rightMember
- * @param checker
+ * @param compiler
  */
 function mergeMemberIntoMember<T extends ComponentMemberProperty | ComponentMemberAttribute>(
 	leftMember: T,
 	rightMember: T,
-	checker: TypeChecker,
+	compiler: AnalyzerVisitContext['compiler'],
 ): T {
 	// Always prioritize merging attribute into property if possible
 	if (leftMember.kind === 'attribute' && rightMember.kind === 'property') {
-		return mergeMemberIntoMember(rightMember, leftMember, checker);
+		return mergeMemberIntoMember(rightMember, leftMember, compiler);
 	}
+	// Property accessors have separate read and write types; property bindings use the setter.
+	// The node can be missing for members parsed from plain block comments.
+	const leftNode = resolveLocation(leftMember.node, compiler);
+	const rightNode = resolveLocation(rightMember.node, compiler);
+	const setterMember =
+		leftMember.kind === 'property' && leftNode != null && compiler.is(leftNode, 'SetAccessor')
+			? leftMember
+			: rightMember.kind === 'property' &&
+				  rightNode != null &&
+				  compiler.is(rightNode, 'SetAccessor')
+				? rightMember
+				: undefined;
+	const type =
+		setterMember?.type ??
+		(leftMember.kind === rightMember.kind || leftMember.kind === 'property'
+			? (leftMember.type ?? rightMember.type)
+			: rightMember.kind === 'property'
+				? (rightMember.type ?? leftMember.type)
+				: undefined);
 
 	return {
 		...leftMember,
+		node: setterMember?.node ?? leftMember.node,
 		attrName: leftMember.attrName ?? rightMember.attrName,
-		type: (() => {
-			// Always prioritize a "property" over an "attribute" when merging types
-			if (leftMember.kind === rightMember.kind || leftMember.kind === 'property') {
-				return leftMember.type ?? rightMember.type;
-			} else if (rightMember.kind === 'property') {
-				return rightMember.type ?? leftMember.type;
-			} else {
-				return;
-			}
-		})(),
+		type,
 		typeHint: leftMember.typeHint ?? rightMember.typeHint,
 		jsDoc: mergeJsDoc(leftMember.jsDoc, rightMember.jsDoc),
 		modifiers: mergeModifiers(leftMember.modifiers, rightMember.modifiers),

@@ -1,12 +1,11 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
+import type { CompilerNode } from '../compiler-interface.js';
+import type { ComponentFeatures } from '../types/component-declaration.js';
 
-import type { AnalyzerVisitContext } from '../analyzer-visit-context';
-import type { ComponentFeatures } from '../types/component-declaration';
-
-import { prepareRefineEmitMap } from '../util/get-refine-emit-map';
-import { refineFeature } from './flavor/refine-feature';
-import { visitGlobalFeatures } from './flavor/visit-global-features';
-import { mergeFeatures } from './merge/merge-features';
+import { prepareRefineEmitMap } from '../util/get-refine-emit-map.js';
+import { refineFeature } from './flavor/refine-feature.js';
+import { visitGlobalFeatures } from './flavor/visit-global-features.js';
+import { mergeFeatures } from './merge/merge-features.js';
 
 /**
  * Discover all global features using flavors
@@ -14,7 +13,7 @@ import { mergeFeatures } from './merge/merge-features';
  * @param context
  */
 export function discoverGlobalFeatures(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): ComponentFeatures {
 	const { collection, refineEmitMap } = prepareRefineEmitMap();

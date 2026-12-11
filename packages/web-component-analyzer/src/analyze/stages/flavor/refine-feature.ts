@@ -1,12 +1,12 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
 import type {
 	AnalyzerDeclarationVisitContext,
 	FeatureVisitReturnTypeMap,
-} from '../../flavors/analyzer-flavor';
+} from '../../flavors/analyzer-flavor.js';
 import type {
 	ComponentFeature,
 	ComponentFeatureBase,
-} from '../../types/features/component-feature';
+} from '../../types/features/component-feature.js';
 
 export type RefineFeatureEmitMap = {
 	[K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K]) => void;
@@ -59,7 +59,6 @@ export function refineFeature<
 			} else if (Array.isArray(refinedValue)) {
 				const newValue: ValueType[] = [];
 				for (const val of refinedValue) {
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any
 					const refined = refineFunc(val as any, context);
 					if (refined != null) {
 						newValue.push(
@@ -69,7 +68,6 @@ export function refineFeature<
 				}
 				refinedValue = newValue.length === 0 ? undefined : newValue;
 			} else {
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				refinedValue = refineFunc(refinedValue as any, context) as unknown as typeof refinedValue;
 			}
 		}
@@ -77,7 +75,6 @@ export function refineFeature<
 
 	if (refinedValue != null) {
 		(Array.isArray(refinedValue) ? refinedValue : [refinedValue]).forEach((v) =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			emitMap?.[featureKind]?.(v as any),
 		);
 	}

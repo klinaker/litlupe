@@ -1,20 +1,16 @@
-import type { BinaryExpression, ExpressionStatement, Node, ReturnStatement } from 'typescript';
-
-import { toSimpleType } from 'ts-simple-type';
-
-import type { ComponentMember } from '../../types/features/component-member';
-import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { ComponentMember } from '../../types/features/component-member.js';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor.js';
 
 import {
 	getMemberVisibilityFromNode,
 	getModifiersFromNode,
 	hasModifier,
-} from '../../util/ast-util';
-import { getJsDoc } from '../../util/js-doc-util';
-import { lazy } from '../../util/lazy';
-import { resolveNodeValue } from '../../util/resolve-node-value';
-import { isNamePrivate } from '../../util/text-util';
-import { relaxType } from '../../util/type-util';
+} from '../../util/ast-util.js';
+import { typeGetter } from '../../util/compiler-util.js';
+import { getJsDoc } from '../../util/js-doc-util.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
+import { isNamePrivate } from '../../util/text-util.js';
 
 /**
  * Discovers members based on standard vanilla custom element rules
@@ -22,42 +18,62 @@ import { relaxType } from '../../util/type-util';
  * @param context
  */
 export function discoverMembers(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
-	const { ts, checker } = context;
+	const { compiler } = context;
 
 	// Never pick up members not declared directly on the declaration node being traversed
-	if (node.parent !== context.declarationNode) {
+	if (compiler.parent(node)! !== context.declarationNode) {
 		return undefined;
 	}
 
+	// static readonly observedAttributes = ["a", "b"] as const;
+	if (
+		compiler.is(node, 'PropertyDeclaration') &&
+		hasModifier(node, 'StaticKeyword', compiler) &&
+		compiler.text(compiler.node(node, 'name')!) === 'observedAttributes'
+	) {
+		return discoverObservedAttributes(compiler.node(node, 'initializer')!, context);
+	}
+
 	// static get observedAttributes() { return ['c', 'l']; }
-	if (ts.isGetAccessor(node) && hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)) {
-		if (node.name.getText() === 'observedAttributes' && node.body != null) {
+	if (compiler.is(node, 'GetAccessor') && hasModifier(node, 'StaticKeyword', compiler)) {
+		if (
+			compiler.text(compiler.node(node, 'name')!) === 'observedAttributes' &&
+			compiler.node(node, 'body')! != null
+		) {
 			const members: ComponentMember[] = [];
 
 			// Find either the first "return" statement or the first "array literal expression"
 			const arrayLiteralExpression =
-				(
-					node.body.statements.find((statement) => ts.isReturnStatement(statement)) as
-						| ReturnStatement
-						| undefined
-				)?.expression ??
-				node.body.statements.find((statement) => ts.isArrayLiteralExpression(statement));
+				(() => {
+					const statement = compiler
+						.nodes(compiler.node(node, 'body')!, 'statements')
+						.find((statement) => compiler.is(statement, 'ReturnStatement'));
+					return statement == null ? undefined : compiler.node(statement, 'expression');
+				})() ??
+				compiler
+					.nodes(compiler.node(node, 'body')!, 'statements')
+					.find((statement) => compiler.is(statement, 'ArrayLiteralExpression'));
 
-			if (arrayLiteralExpression != null && ts.isArrayLiteralExpression(arrayLiteralExpression)) {
+			if (
+				arrayLiteralExpression != null &&
+				compiler.is(arrayLiteralExpression, 'ArrayLiteralExpression')
+			) {
 				// Emit an attribute for each string literal in the array.
-				for (const attrNameNode of arrayLiteralExpression.elements) {
-					const attrName = ts.isStringLiteralLike(attrNameNode) ? attrNameNode.text : undefined;
+				for (const attrNameNode of compiler.nodes(arrayLiteralExpression, 'elements')) {
+					const attrName = compiler.is(attrNameNode, 'StringLiteralLike')
+						? String(compiler.value(attrNameNode, 'text'))
+						: undefined;
 					if (attrName == null) {
 						continue;
 					}
 
 					members.push({
 						priority: 'medium',
-						node: attrNameNode,
-						jsDoc: getJsDoc(attrNameNode, ts),
+						node: compiler.location(attrNameNode),
+						jsDoc: getJsDoc(attrNameNode, compiler),
 						kind: 'attribute',
 						attrName,
 						type: undefined, // () => ({ kind: "ANY" } as SimpleType),
@@ -70,17 +86,24 @@ export function discoverMembers(
 	}
 
 	// class { myProp = "hello"; }
-	else if (ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) {
+	else if (compiler.is(node, 'PropertyDeclaration') || compiler.is(node, 'PropertySignature')) {
 		const { name, initializer } = (() => {
-			if (ts.isPropertySignature(node)) {
-				return { name: node.name, initializer: undefined };
+			if (compiler.is(node, 'PropertySignature')) {
+				return { name: compiler.node(node, 'name')!, initializer: undefined };
 			}
-			return node;
+			return {
+				name: compiler.node(node, 'name')!,
+				initializer: compiler.node(node, 'initializer'),
+			};
 		})();
 
-		if (ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isPrivateIdentifier(name)) {
+		if (
+			compiler.is(name, 'Identifier') ||
+			compiler.is(name, 'StringLiteralLike') ||
+			compiler.is(name, 'PrivateIdentifier')
+		) {
 			// Always ignore the "prototype" property
-			if (name.text === 'prototype') {
+			if (String(compiler.value(name, 'text')) === 'prototype') {
 				return undefined;
 			}
 
@@ -88,19 +111,23 @@ export function discoverMembers(
 			const resolvedDefaultValue =
 				initializer != null ? resolveNodeValue(initializer, context) : undefined;
 			const def =
-				resolvedDefaultValue != null ? resolvedDefaultValue.value : initializer?.getText();
+				resolvedDefaultValue != null
+					? resolvedDefaultValue.value
+					: initializer == null
+						? undefined
+						: compiler.text(initializer);
 
 			return [
 				{
 					priority: 'high',
-					node,
+					node: compiler.location(node),
 					kind: 'property',
-					jsDoc: getJsDoc(node, ts),
-					propName: name.text,
-					type: lazy(() => checker.getTypeAtLocation(node)),
+					jsDoc: getJsDoc(node, compiler),
+					propName: String(compiler.value(name, 'text')),
+					type: typeGetter(compiler.location(node)),
 					default: def,
-					visibility: getMemberVisibilityFromNode(node, ts),
-					modifiers: getModifiersFromNode(node, ts),
+					visibility: getMemberVisibilityFromNode(node, compiler),
+					modifiers: getModifiersFromNode(node, compiler),
 					//required: isPropertyRequired(node, context.checker),
 				},
 			];
@@ -108,59 +135,60 @@ export function discoverMembers(
 	}
 
 	// class { set myProp(value: string) { ... } }
-	else if (ts.isSetAccessor(node) || ts.isGetAccessor(node)) {
-		const { name, parameters } = node;
+	else if (compiler.is(node, 'SetAccessor') || compiler.is(node, 'GetAccessor')) {
+		const name = compiler.node(node, 'name')!;
+		const parameters = compiler.nodes(node, 'parameters');
 
-		if (ts.isIdentifier(name)) {
+		if (compiler.is(name, 'Identifier')) {
 			const parameter =
-				ts.isSetAccessor(node) != null && parameters?.length > 0 ? parameters[0] : undefined;
+				compiler.is(node, 'SetAccessor') != null && parameters?.length > 0
+					? parameters[0]
+					: undefined;
 
 			return [
 				{
 					priority: 'high',
-					node,
-					jsDoc: getJsDoc(node, ts),
+					node: compiler.location(node),
+					jsDoc: getJsDoc(node, compiler),
 					kind: 'property',
-					propName: name.text,
-					type: lazy(() =>
-						parameter == null
-							? context.checker.getTypeAtLocation(node)
-							: context.checker.getTypeAtLocation(parameter),
-					),
-					visibility: getMemberVisibilityFromNode(node, ts),
-					modifiers: getModifiersFromNode(node, ts),
+					propName: String(compiler.value(name, 'text')),
+					type: typeGetter(compiler.location(parameter ?? node)),
+					visibility: getMemberVisibilityFromNode(node, compiler),
+					modifiers: getModifiersFromNode(node, compiler),
 				},
 			];
 		}
 	}
 
 	// constructor { super(); this.title = "Hello"; }
-	else if (ts.isConstructorDeclaration(node)) {
-		if (node.body != null) {
-			const assignments = node.body.statements
-				.filter((stmt): stmt is ExpressionStatement => ts.isExpressionStatement(stmt))
-				.map((stmt) => stmt.expression)
-				.filter((exp): exp is BinaryExpression => ts.isBinaryExpression(exp));
+	else if (compiler.is(node, 'ConstructorDeclaration')) {
+		if (compiler.node(node, 'body')! != null) {
+			const assignments = compiler
+				.nodes(compiler.node(node, 'body')!, 'statements')
+				.filter((stmt): stmt is CompilerNode => compiler.is(stmt, 'ExpressionStatement'))
+				.map((stmt) => compiler.node(stmt, 'expression')!)
+				.filter((exp): exp is CompilerNode => compiler.is(exp, 'BinaryExpression'));
 
 			const members: ComponentMember[] = [];
 			for (const assignment of assignments) {
-				const { left, right } = assignment;
+				const left = compiler.node(assignment, 'left')!;
+				const right = compiler.node(assignment, 'right')!;
 
-				if (ts.isPropertyAccessExpression(left)) {
-					if (left.expression.kind === ts.SyntaxKind.ThisKeyword) {
-						const propName = left.name.getText();
+				if (compiler.is(left, 'PropertyAccessExpression')) {
+					if (compiler.kind(compiler.node(left, 'expression')!) === 'ThisKeyword') {
+						const propName = compiler.text(compiler.node(left, 'name')!);
 
 						const resolvedInitializer = resolveNodeValue(right, context);
 						const def = resolvedInitializer != null ? resolvedInitializer.value : undefined; //right.getText();
 
 						members.push({
 							priority: 'low',
-							node,
+							node: compiler.location(node),
 							kind: 'property',
 							propName,
 							default: def,
-							type: () => relaxType(toSimpleType(checker.getTypeAtLocation(right), checker)),
-							jsDoc: getJsDoc(assignment.parent, ts),
+							type: typeGetter(compiler.location(right), true),
+							jsDoc: getJsDoc(compiler.parent(assignment)!, compiler),
 							visibility: isNamePrivate(propName) ? 'private' : undefined,
 						});
 					}
@@ -172,4 +200,65 @@ export function discoverMembers(
 	}
 
 	return undefined;
+}
+
+function discoverObservedAttributes(
+	node: CompilerNode | undefined,
+	context: AnalyzerDeclarationVisitContext,
+): ComponentMember[] {
+	if (node == null) {
+		return [];
+	}
+
+	const { compiler } = context;
+	const resolvedValue = resolveNodeValue(node, { ...context, strict: true });
+	const arrayLiteral =
+		resolvedValue != null && compiler.is(resolvedValue.node, 'ArrayLiteralExpression')
+			? resolvedValue.node
+			: undefined;
+	if (arrayLiteral == null) {
+		return [];
+	}
+
+	return discoverObservedAttributeNodes(arrayLiteral, context).flatMap((attrNameNode) => {
+		const attrName = resolveNodeValue(attrNameNode, { ...context, strict: true })?.value;
+		if (typeof attrName !== 'string') {
+			return [];
+		}
+
+		return [
+			{
+				priority: 'medium',
+				node: compiler.location(attrNameNode),
+				jsDoc: getJsDoc(attrNameNode, compiler),
+				kind: 'attribute',
+				attrName,
+				type: undefined, // () => ({ kind: "ANY" } as SimpleType),
+			},
+		];
+	});
+}
+
+function discoverObservedAttributeNodes(
+	arrayLiteral: CompilerNode,
+	context: AnalyzerDeclarationVisitContext,
+): CompilerNode[] {
+	const { compiler } = context;
+	const nodes: CompilerNode[] = [];
+
+	for (const element of compiler.nodes(arrayLiteral, 'elements')) {
+		if (compiler.is(element, 'SpreadElement')) {
+			const resolvedSpread = resolveNodeValue(compiler.node(element, 'expression')!, {
+				...context,
+				strict: true,
+			});
+			if (resolvedSpread != null && compiler.is(resolvedSpread.node, 'ArrayLiteralExpression')) {
+				nodes.push(...discoverObservedAttributeNodes(resolvedSpread.node, context));
+			}
+		} else {
+			nodes.push(element);
+		}
+	}
+
+	return nodes;
 }

@@ -1,45 +1,48 @@
 name: Release NPM
 
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+concurrency: release-npm
 
 jobs:
   release:
-    name: Release NPM
+    name: Publish @litlupe/* to npm
     permissions:
-      contents: write
-      pull-requests: write
-      id-token: write # npm provenance
+      contents: read
+      id-token: write # npm trusted publishing / provenance
 
-    # Don't run on forks, only the main repository can release
-    if: github.repository == 'JackRobards/lit-analyzer'
-
+    if: github.repository == 'klinaker/litlupe' && github.ref == 'refs/heads/main'
+    environment: npm
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Install Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 24.x
+          node-version: 26.x
           cache: 'pnpm'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Install
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Create Release Pull Request or Publish to npm
-        id: cs
-        uses: changesets/action@v1
-        with:
-          publish: pnpm run release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, Test, Lint & Dead-code check
+        run: pnpm check
+
+      - name: Test packed npm consumers
+        run: pnpm test:packed
+
+      - name: Check release versions
+        run: node scripts/check-release.mjs
+
+      - name: Publish packages
+        run: pnpm publish -r --provenance --tag latest

@@ -1,11 +1,10 @@
-import type { Node, SourceFile } from 'typescript';
+import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
+import type { CompilerNode } from '../compiler-interface.js';
+import type { ComponentDeclaration } from '../types/component-declaration.js';
+import type { ComponentDefinition } from '../types/component-definition.js';
 
-import type { AnalyzerVisitContext } from '../analyzer-visit-context';
-import type { ComponentDeclaration } from '../types/component-declaration';
-import type { ComponentDefinition } from '../types/component-definition';
-
-import { getSymbol, resolveSymbolDeclarations } from '../util/resolve-declarations';
-import { visitDefinitions } from './flavor/visit-definitions';
+import { getSymbol, resolveSymbolDeclarations } from '../util/resolve-declarations.js';
+import { visitDefinitions } from './flavor/visit-definitions.js';
 
 /**
  * Visits the source file and finds all component definitions using flavors
@@ -14,32 +13,20 @@ import { visitDefinitions } from './flavor/visit-definitions';
  * @param analyzeDeclaration
  */
 export function discoverDefinitions(
-	sourceFile: SourceFile,
+	sourceFile: CompilerNode,
 	context: AnalyzerVisitContext,
 	analyzeDeclaration: (
 		definition: ComponentDefinition,
-		declarationNodes: Node[],
+		declarationNodes: CompilerNode[],
 	) => ComponentDeclaration | undefined,
 ): ComponentDefinition[] {
 	// Find all definitions in the file using flavors
 	const definitionResults = analyzeAndDedupeDefinitions(sourceFile, context);
 
-	return Array.from(definitionResults.entries()).map(([definition, declarationSet]) => {
-		let declaration: ComponentDeclaration | undefined;
-		let didEvaluateDeclaration = false;
-
-		return {
-			...definition,
-			get declaration() {
-				if (!didEvaluateDeclaration) {
-					declaration = analyzeDeclaration(definition, Array.from(declarationSet));
-					didEvaluateDeclaration = true;
-				}
-
-				return declaration;
-			},
-		};
-	});
+	return Array.from(definitionResults.entries()).map(([definition, declarationSet]) => ({
+		...definition,
+		declaration: analyzeDeclaration(definition, Array.from(declarationSet)),
+	}));
 }
 
 /**
@@ -48,9 +35,10 @@ export function discoverDefinitions(
  * @param context
  */
 function analyzeAndDedupeDefinitions(
-	sourceFile: SourceFile,
+	sourceFile: CompilerNode,
 	context: AnalyzerVisitContext,
-): Map<ComponentDefinition, Set<Node>> {
+): Map<ComponentDefinition, Set<CompilerNode>> {
+	const compiler = context.compiler;
 	if (sourceFile == null) {
 		return new Map();
 	}
@@ -59,7 +47,7 @@ function analyzeAndDedupeDefinitions(
 	const tagNameDefinitionMap: Map<string, ComponentDefinition> = new Map();
 
 	// Keep a map of "definition" ==> "declaration nodes"
-	const definitionToDeclarationMap: Map<ComponentDefinition, Set<Node>> = new Map();
+	const definitionToDeclarationMap: Map<ComponentDefinition, Set<CompilerNode>> = new Map();
 
 	// Discover definitions using flavors
 	visitDefinitions(sourceFile, context, (results) => {
@@ -72,7 +60,7 @@ function analyzeAndDedupeDefinitions(
 			if (definition == null) {
 				// No existing definition was found, - create one!
 				definition = {
-					sourceFile,
+					sourceFile: compiler.location(sourceFile),
 					tagName: result.tagName,
 					tagNameNodes: new Set(),
 					identifierNodes: new Set(),
@@ -83,12 +71,12 @@ function analyzeAndDedupeDefinitions(
 
 			// Add the discovered identifier node to the definition
 			if (result.identifierNode != null) {
-				definition.identifierNodes.add(result.identifierNode);
+				definition.identifierNodes.add(compiler.location(result.identifierNode));
 			}
 
 			// Add the discovered tag name node to the definition
 			if (result.tagNameNode) {
-				definition.tagNameNodes.add(result.tagNameNode);
+				definition.tagNameNodes.add(compiler.location(result.tagNameNode));
 			}
 
 			// Add the discovered declaration node to the map from "definition" ==> "declaration nodes"
@@ -104,7 +92,7 @@ function analyzeAndDedupeDefinitions(
 				result.identifierNode != null ? getSymbol(result.identifierNode, context) : undefined;
 			const declarations =
 				symbol != null
-					? resolveSymbolDeclarations(symbol)
+					? resolveSymbolDeclarations(symbol, compiler)
 					: result.declarationNode != null
 						? [result.declarationNode]
 						: [];

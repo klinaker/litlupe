@@ -1,16 +1,14 @@
-import type { SimpleType } from 'ts-simple-type';
-import type * as tsModule from 'typescript';
-import type { CallExpression, Node, PropertyAssignment } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode, CompilerOperation } from '../../compiler-interface.js';
+import type { CompilerTypeSpec } from '../../compiler-interface.js';
+import type { LitElementPropertyConfig } from '../../types/features/lit-element-property-config.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { LitElementPropertyConfig } from '../../types/features/lit-element-property-config';
+import { getDecorators } from '../../util/ast-util.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
 
-import { getDecorators } from '../../util/ast-util';
-import { resolveNodeValue } from '../../util/resolve-node-value';
+type LitElementPropertyDecoratorKind = 'property' | 'internalProperty' | 'state';
 
-export type LitElementPropertyDecoratorKind = 'property' | 'internalProperty' | 'state';
-
-export const LIT_ELEMENT_PROPERTY_DECORATOR_KINDS: LitElementPropertyDecoratorKind[] = [
+const LIT_ELEMENT_PROPERTY_DECORATOR_KINDS: LitElementPropertyDecoratorKind[] = [
 	'property',
 	'internalProperty',
 	'state',
@@ -21,20 +19,23 @@ export const LIT_ELEMENT_PROPERTY_DECORATOR_KINDS: LitElementPropertyDecoratorKi
  * @param node
  * @param context
  */
-export function getLitElementPropertyDecorator(
-	node: Node,
+function getLitElementPropertyDecorator(
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
-): { expression: CallExpression; kind: LitElementPropertyDecoratorKind } | undefined {
-	const { ts } = context;
+): { expression: CompilerNode; kind: LitElementPropertyDecoratorKind } | undefined {
+	const { compiler } = context;
 
 	// Find a decorator with "property" name.
 	for (const decorator of getDecorators(node, context)) {
-		const expression = decorator.expression;
+		const expression = compiler.node(decorator, 'expression')!;
 
 		// We find the first decorator calling specific identifier name (found in LIT_ELEMENT_PROPERTY_DECORATOR_KINDS)
-		if (ts.isCallExpression(expression) && ts.isIdentifier(expression.expression)) {
-			const identifier = expression.expression;
-			const kind = identifier.text as LitElementPropertyDecoratorKind;
+		if (
+			compiler.is(expression, 'CallExpression') &&
+			compiler.is(compiler.node(expression, 'expression')!, 'Identifier')
+		) {
+			const identifier = compiler.node(expression, 'expression')!;
+			const kind = String(compiler.value(identifier, 'text')) as LitElementPropertyDecoratorKind;
 			if (LIT_ELEMENT_PROPERTY_DECORATOR_KINDS.includes(kind)) {
 				return { expression, kind };
 			}
@@ -50,18 +51,21 @@ export function getLitElementPropertyDecorator(
  * @param context
  */
 export function getLitElementPropertyDecoratorConfig(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): undefined | LitElementPropertyConfig {
+	const compiler = context.compiler;
 	// Get reference to a possible "@property" decorator.
 	const decorator = getLitElementPropertyDecorator(node, context);
 
 	if (decorator != null) {
 		// Parse the first argument to the decorator which is the lit-property configuration.
-		const configNode = decorator.expression.arguments[0];
+		const configNode = compiler.nodes(decorator.expression, 'arguments')[0];
 
 		// Add decorator to "nodes"
-		const config: LitElementPropertyConfig = { node: { decorator: decorator.expression } };
+		const config: LitElementPropertyConfig = {
+			node: { decorator: compiler.location(decorator.expression) },
+		};
 
 		// Apply specific config based on the decorator kind
 		switch (decorator.kind) {
@@ -99,31 +103,34 @@ function hasOwnProperty<T extends string>(obj: object, key: T): obj is { [K in T
 /**
  * Computes the correct type for a given node for use in lit property
  * configuration.
- * @param ts
+ * @param compiler
  * @param node
  */
-export function getLitPropertyType(ts: typeof tsModule, node: Node): SimpleType | string {
-	const value = ts.isIdentifier(node) ? node.text : undefined;
+export function getLitPropertyType(
+	compiler: CompilerOperation,
+	node: CompilerNode,
+): CompilerTypeSpec | string {
+	const value = compiler.is(node, 'Identifier') ? String(compiler.value(node, 'text')) : undefined;
 
 	switch (value) {
 		case 'String':
 		case 'StringConstructor':
-			return { kind: 'STRING' };
+			return { kind: 'string' };
 		case 'Number':
 		case 'NumberConstructor':
-			return { kind: 'NUMBER' };
+			return { kind: 'number' };
 		case 'Boolean':
 		case 'BooleanConstructor':
-			return { kind: 'BOOLEAN' };
+			return { kind: 'boolean' };
 		case 'Array':
 		case 'ArrayConstructor':
-			return { kind: 'ARRAY', type: { kind: 'ANY' } };
+			return { kind: 'array', element: { kind: 'any' } };
 		case 'Object':
 		case 'ObjectConstructor':
-			return { kind: 'OBJECT', members: [] };
+			return { kind: 'object' };
 		default:
 			// This is an unknown type, so set the name as a string
-			return node.getText();
+			return compiler.text(node);
 	}
 }
 
@@ -134,15 +141,15 @@ export function getLitPropertyType(ts: typeof tsModule, node: Node): SimpleType 
  * @param context
  */
 export function getLitPropertyOptions(
-	node: Node,
+	node: CompilerNode,
 	object: unknown,
 	context: AnalyzerVisitContext,
 	existingConfig: LitElementPropertyConfig = {},
 ): LitElementPropertyConfig {
-	const { ts } = context;
+	const { compiler } = context;
 	const result: LitElementPropertyConfig = { ...existingConfig };
-	let attributeInitializer: Node | undefined;
-	let typeInitializer: Node | undefined;
+	let attributeInitializer: CompilerNode | undefined;
+	let typeInitializer: CompilerNode | undefined;
 
 	if (typeof object === 'object' && object !== null && !Array.isArray(object)) {
 		if (hasOwnProperty(object, 'converter') && object.converter !== undefined) {
@@ -167,36 +174,44 @@ export function getLitPropertyOptions(
 		) {
 			result.attribute = object.attribute;
 
-			if (ts.isObjectLiteralExpression(node)) {
-				const prop = node.properties.find(
-					(p): p is PropertyAssignment =>
-						ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'attribute',
-				);
+			if (compiler.is(node, 'ObjectLiteralExpression')) {
+				const prop = compiler
+					.nodes(node, 'properties')
+					.find(
+						(p): p is CompilerNode =>
+							compiler.is(p, 'PropertyAssignment') &&
+							compiler.is(compiler.node(p, 'name')!, 'Identifier') &&
+							String(compiler.value(compiler.node(p, 'name')!, 'text')) === 'attribute',
+					);
 				if (prop) {
-					attributeInitializer = prop.initializer;
+					attributeInitializer = compiler.node(prop, 'initializer')!;
 				}
 			}
 		}
 	}
 
-	if (ts.isObjectLiteralExpression(node)) {
-		const typeProp = node.properties.find(
-			(p): p is PropertyAssignment =>
-				ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'type',
-		);
+	if (compiler.is(node, 'ObjectLiteralExpression')) {
+		const typeProp = compiler
+			.nodes(node, 'properties')
+			.find(
+				(p): p is CompilerNode =>
+					compiler.is(p, 'PropertyAssignment') &&
+					compiler.is(compiler.node(p, 'name')!, 'Identifier') &&
+					String(compiler.value(compiler.node(p, 'name')!, 'text')) === 'type',
+			);
 
 		if (typeProp) {
-			typeInitializer = typeProp.initializer;
-			result.type = getLitPropertyType(ts, typeProp.initializer);
+			typeInitializer = compiler.node(typeProp, 'initializer')!;
+			result.type = getLitPropertyType(compiler, compiler.node(typeProp, 'initializer')!);
 		}
 	}
 
 	return {
 		...result,
 		node: {
-			...(result.node || {}),
-			attribute: attributeInitializer,
-			type: typeInitializer,
+			...result.node,
+			attribute: attributeInitializer == null ? undefined : compiler.location(attributeInitializer),
+			type: typeInitializer == null ? undefined : compiler.location(typeInitializer),
 		},
 	};
 }

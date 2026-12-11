@@ -1,12 +1,11 @@
-import type { Node, SourceFile } from 'typescript';
-
-import type { ComponentDeclaration } from './component-declaration';
+import type { CompilerLocation } from '../compiler-interface.js';
+import type { ComponentDeclaration } from './component-declaration.js';
 
 export interface ComponentDefinition {
-	sourceFile: SourceFile;
+	sourceFile: CompilerLocation;
 
-	identifierNodes: Set<Node>;
-	tagNameNodes: Set<Node>;
+	identifierNodes: Set<CompilerLocation>;
+	tagNameNodes: Set<CompilerLocation>;
 
 	tagName: string;
 	declaration?: ComponentDeclaration;

@@ -1,63 +1,32 @@
-import type { Node, Program } from 'typescript';
+import type { CompilerOperation } from './compiler-interface.js';
+import type { ComponentDeclaration } from './types/component-declaration.js';
 
-import * as tsModule from 'typescript';
+import { customElementFlavor } from './flavors/custom-element/custom-element-flavor.js';
+import { makeContextFromConfig } from './make-context-from-config.js';
+import { analyzeComponentDeclaration } from './stages/analyze-declaration.js';
+import { ALL_COMPONENT_FEATURES } from './types/features/component-feature.js';
 
-import type { AnalyzerVisitContext } from './analyzer-visit-context';
-import type { ComponentDeclaration } from './types/component-declaration';
-
-import { DEFAULT_COMPONENT_DECLARATION_CACHE, DEFAULT_FEATURE_COLLECTION_CACHE } from './constants';
-import { CustomElementFlavor } from './flavors/custom-element/custom-element-flavor';
-import { makeContextFromConfig } from './make-context-from-config';
-import { analyzeComponentDeclaration } from './stages/analyze-declaration';
-import { ALL_COMPONENT_FEATURES } from './types/features/component-feature';
-
-/**
- * This function only analyzes the HTMLElement declaration found in "lib.dom.d.ts" source file provided by Typescript.
- * @param program
- * @param ts
- */
-export function analyzeHTMLElement(
-	program: Program,
-	ts: typeof tsModule = tsModule,
-): ComponentDeclaration | undefined {
-	const endsWithLibDom = 'lib.dom.d.ts';
-
-	const domLibSourceFile = program
-		.getSourceFiles()
-		.find((sf) => sf.fileName.endsWith(endsWithLibDom));
-	if (domLibSourceFile == null) {
+export function analyzeHTMLElement(compiler: CompilerOperation): ComponentDeclaration | undefined {
+	const file = compiler
+		.sourceFiles()
+		.find((file) => compiler.fileInfo(file).fileName.endsWith('lib.dom.d.ts'));
+	if (file == null) {
 		return undefined;
-		//throw new Error(`Couldn't find '${endsWith}'. Have you included the 'dom' lib in your tsconfig?`);
 	}
-
-	return visit(domLibSourceFile, {
-		...makeContextFromConfig({
-			program,
-			ts,
-			flavors: [new CustomElementFlavor()],
-			config: {
-				analyzeDefaultLib: true,
-				features: ALL_COMPONENT_FEATURES,
-			},
-		}),
-		cache: {
-			featureCollection: DEFAULT_FEATURE_COLLECTION_CACHE,
-			componentDeclarationCache: DEFAULT_COMPONENT_DECLARATION_CACHE,
-			general: new Map(),
-		},
-	});
-}
-
-function visit(node: Node, context: AnalyzerVisitContext): ComponentDeclaration | undefined {
-	if (
-		context.ts.isInterfaceDeclaration(node) &&
-		node.name != null &&
-		node.name.text === 'HTMLElement'
-	) {
-		return analyzeComponentDeclaration([node], context);
-	}
-
-	return node.forEachChild((child) => {
-		return visit(child, context);
-	});
+	const node = compiler
+		.nodes(file, 'statements')
+		.find(
+			(node) =>
+				compiler.is(node, 'InterfaceDeclaration') &&
+				compiler.value(compiler.node(node, 'name')!, 'text') === 'HTMLElement',
+		);
+	return node == null
+		? undefined
+		: analyzeComponentDeclaration(
+				[node],
+				makeContextFromConfig(compiler, {
+					flavors: [customElementFlavor],
+					config: { analyzeDefaultLib: true, features: ALL_COMPONENT_FEATURES },
+				}),
+			);
 }

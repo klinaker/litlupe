@@ -1,14 +1,14 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
 import type {
 	ComponentMember,
 	ComponentMemberReflectKind,
-} from '../../types/features/component-member';
-import type { JsDoc } from '../../types/js-doc';
-import type { VisibilityKind } from '../../types/visibility-kind';
-import type { AnalyzerFlavor } from '../analyzer-flavor';
+} from '../../types/features/component-member.js';
+import type { JsDoc } from '../../types/js-doc.js';
+import type { VisibilityKind } from '../../types/visibility-kind.js';
+import type { AnalyzerFlavor } from '../analyzer-flavor.js';
 
-import { parseSimpleJsDocTypeExpression } from '../../util/js-doc-util';
-import { lazy } from '../../util/lazy';
+import { specTypeGetter } from '../../util/compiler-util.js';
+import { parseJsDocTypeSpec } from '../../util/js-doc-util.js';
 
 type ApplyFuncType<T> = (event: T, jsDoc: JsDoc | undefined, context: AnalyzerVisitContext) => T;
 
@@ -170,8 +170,7 @@ function applyJsDocAttribute<
 		// @attr jsdoc tag can also include the type of attribute
 		if (parsed.type != null && result.typeHint == null) {
 			result.typeHint = parsed.type;
-			result.type =
-				feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || '', context));
+			result.type = feature.type ?? specTypeGetter(parseJsDocTypeSpec(parsed.type || ''));
 		}
 
 		return result;
@@ -297,8 +296,7 @@ function applyJsDocType<T extends Partial<Pick<ComponentMember, 'type' | 'typeHi
 			return {
 				...feature,
 				typeHint: parsed.type,
-				type:
-					feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || '', context)),
+				type: feature.type ?? specTypeGetter(parseJsDocTypeSpec(parsed.type || '')),
 			};
 		}
 	}

@@ -1,0 +1,86 @@
+{
+	"name": "@litlupe/analyzer",
+	"version": "1.0.0",
+	"description": "CLI and programmatic analyzer that type checks bindings in lit-html templates",
+	"keywords": [
+		"components",
+		"javascript",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"litlupe",
+		"tagged",
+		"template",
+		"typescript",
+		"web",
+		"web components"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/klinaker/litlupe.git"
+	},
+	"bin": {
+		"litlupe": "cli.js"
+	},
+	"files": [
+		"lib/",
+		"cli.js"
+	],
+	"os": [
+		"linux",
+		"darwin"
+	],
+	"type": "module",
+	"main": "./lib/index.js",
+	"types": "./lib/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./typescript71": {
+			"types": "./lib/typescript71.d.ts",
+			"default": "./lib/typescript71.js"
+		}
+	},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
+	"scripts": {
+		"build": "node ./node_modules/typescript/bin/tsc --pretty",
+		"prepublishOnly": "pnpm build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"watch": "node ./node_modules/typescript/bin/tsc --watch --pretty"
+	},
+	"dependencies": {
+		"@litlupe/web-component-analyzer": "workspace:^1.0.0",
+		"@vscode/web-custom-data": "catalog:",
+		"chalk": "catalog:",
+		"fast-glob": "catalog:",
+		"parse5": "catalog:",
+		"ts-simple-type": "catalog:",
+		"vscode-css-languageservice": "catalog:",
+		"vscode-html-languageservice": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"typescript-7.1": "catalog:",
+		"vitest": "catalog:"
+	},
+	"peerDependencies": {
+		"typescript": ">=6.0.0 <7",
+		"typescript-7.1": "7.1.1-rc"
+	},
+	"peerDependenciesMeta": {
+		"typescript-7.1": {
+			"optional": true
+		}
+	},
+	"engines": {
+		"node": "^24 || ^26"
+	}
+}

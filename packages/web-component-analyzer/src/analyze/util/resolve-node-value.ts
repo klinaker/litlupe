@@ -1,11 +1,9 @@
-import type * as tsModule from 'typescript';
-import type { Node, SyntaxKind, TypeChecker } from 'typescript';
+import type { CompilerOperation, CompilerNode } from '../compiler-interface.js';
 
-import { resolveDeclarations } from './resolve-declarations';
+import { resolveDeclarations } from './resolve-declarations.js';
 
 export interface Context {
-	ts: typeof tsModule;
-	checker?: TypeChecker;
+	compiler: CompilerOperation;
 	depth?: number;
 	strict?: boolean;
 }
@@ -17,14 +15,14 @@ export interface Context {
  * @param context
  */
 export function resolveNodeValue(
-	node: Node | undefined,
+	node: CompilerNode | undefined,
 	context: Context,
-): { value: unknown; node: Node } | undefined {
+): { value: unknown; node: CompilerNode } | undefined {
 	if (node == null) {
 		return undefined;
 	}
 
-	const { ts, checker } = context;
+	const { compiler } = context;
 	const depth = (context.depth || 0) + 1;
 
 	// Always break when depth is larger than 10.
@@ -33,24 +31,31 @@ export function resolveNodeValue(
 		return undefined;
 	}
 
-	if (ts.isStringLiteralLike(node)) {
-		return { value: node.text, node };
-	} else if (ts.isNumericLiteral(node)) {
-		return { value: Number(node.text), node };
-	} else if (ts.isPrefixUnaryExpression(node)) {
-		const value = resolveNodeValue(node.operand, { ...context, depth })?.value;
-		return { value: applyPrefixUnaryOperatorToValue(value, node.operator, ts), node };
-	} else if (ts.isObjectLiteralExpression(node)) {
+	if (compiler.is(node, 'StringLiteralLike')) {
+		return { value: String(compiler.value(node, 'text')), node };
+	} else if (compiler.is(node, 'NumericLiteral')) {
+		return { value: Number(String(compiler.value(node, 'text'))), node };
+	} else if (compiler.is(node, 'PrefixUnaryExpression')) {
+		const value = resolveNodeValue(compiler.node(node, 'operand')!, { ...context, depth })?.value;
+		return {
+			value: applyPrefixUnaryOperatorToValue(value, String(compiler.value(node, 'operator'))),
+			node,
+		};
+	} else if (compiler.is(node, 'ObjectLiteralExpression')) {
 		const object: Record<string, unknown> = {};
 
-		for (const prop of node.properties) {
-			if (ts.isPropertyAssignment(prop)) {
+		for (const prop of compiler.nodes(node, 'properties')) {
+			if (compiler.is(prop, 'PropertyAssignment')) {
 				// Resolve the "key"
 				const name =
-					resolveNodeValue(prop.name, { ...context, depth })?.value || prop.name.getText();
+					resolveNodeValue(compiler.node(prop, 'name')!, { ...context, depth })?.value ||
+					compiler.text(compiler.node(prop, 'name')!);
 
 				// Resolve the "value
-				const resolvedValue = resolveNodeValue(prop.initializer, { ...context, depth });
+				const resolvedValue = resolveNodeValue(compiler.node(prop, 'initializer')!, {
+					...context,
+					depth,
+				});
 				if (resolvedValue != null && typeof name === 'string') {
 					object[name] = resolvedValue.value;
 				}
@@ -61,45 +66,48 @@ export function resolveNodeValue(
 			value: object,
 			node,
 		};
-	} else if (node.kind === ts.SyntaxKind.TrueKeyword) {
+	} else if (compiler.kind(node) === 'TrueKeyword') {
 		return { value: true, node };
-	} else if (node.kind === ts.SyntaxKind.FalseKeyword) {
+	} else if (compiler.kind(node) === 'FalseKeyword') {
 		return { value: false, node };
-	} else if (node.kind === ts.SyntaxKind.NullKeyword) {
+	} else if (compiler.kind(node) === 'NullKeyword') {
 		return { value: null, node };
-	} else if (node.kind === ts.SyntaxKind.UndefinedKeyword) {
+	} else if (compiler.kind(node) === 'UndefinedKeyword') {
 		return { value: undefined, node };
 	}
 
 	// Resolve initializers for variable declarations
-	if (ts.isVariableDeclaration(node)) {
-		return resolveNodeValue(node.initializer, { ...context, depth });
+	if (compiler.is(node, 'VariableDeclaration')) {
+		return resolveNodeValue(compiler.node(node, 'initializer')!, { ...context, depth });
 	}
 
 	// Resolve value of a property access expression. For example: MyEnum.RED
-	else if (ts.isPropertyAccessExpression(node)) {
-		return resolveNodeValue(node.name, { ...context, depth });
+	else if (compiler.is(node, 'PropertyAccessExpression')) {
+		return resolveNodeValue(compiler.node(node, 'name')!, { ...context, depth });
 	}
 
 	// Resolve [expression] parts of {[expression]: "value"}
-	else if (ts.isComputedPropertyName(node)) {
-		return resolveNodeValue(node.expression, { ...context, depth });
+	else if (compiler.is(node, 'ComputedPropertyName')) {
+		return resolveNodeValue(compiler.node(node, 'expression')!, { ...context, depth });
 	}
 
 	// Resolve initializer value of enum members or class properties.
-	else if (ts.isEnumMember(node) || ts.isPropertyDeclaration(node)) {
-		if (node.initializer != null) {
-			return resolveNodeValue(node.initializer, { ...context, depth });
-		} else if (node.parent.name) {
-			return { value: `${node.parent.name.text}.${node.name.getText()}`, node };
+	else if (compiler.is(node, 'EnumMember') || compiler.is(node, 'PropertyDeclaration')) {
+		if (compiler.node(node, 'initializer')! != null) {
+			return resolveNodeValue(compiler.node(node, 'initializer')!, { ...context, depth });
+		} else if (compiler.node(compiler.parent(node)!, 'name')!) {
+			return {
+				value: `${String(compiler.value(compiler.node(compiler.parent(node)!, 'name')!, 'text'))}.${compiler.text(compiler.node(node, 'name')!)}`,
+				node,
+			};
 		} else {
-			return { value: `${node.name.getText()}`, node };
+			return { value: `${compiler.text(compiler.node(node, 'name')!)}`, node };
 		}
 	}
 
 	// Resolve values of variables.
-	else if (ts.isIdentifier(node) && checker != null) {
-		const declarations = resolveDeclarations(node, { checker, ts });
+	else if (compiler.is(node, 'Identifier')) {
+		const declarations = resolveDeclarations(node, { compiler });
 		if (declarations.length > 0) {
 			const resolved = resolveNodeValue(declarations[0], { ...context, depth });
 			if (context.strict || resolved != null) {
@@ -111,7 +119,7 @@ export function resolveNodeValue(
 			return undefined;
 		}
 
-		return { value: node.getText(), node };
+		return { value: compiler.text(node), node };
 	}
 
 	// Fallthrough
@@ -119,67 +127,65 @@ export function resolveNodeValue(
 	//  - <any>"my-value"
 	//  - ("my-value")
 	else if (
-		ts.isAsExpression(node) ||
-		ts.isTypeAssertionExpression(node) ||
-		ts.isParenthesizedExpression(node)
+		compiler.is(node, 'AsExpression') ||
+		compiler.is(node, 'TypeAssertionExpression') ||
+		compiler.is(node, 'ParenthesizedExpression')
 	) {
-		return resolveNodeValue(node.expression, { ...context, depth });
+		return resolveNodeValue(compiler.node(node, 'expression')!, { ...context, depth });
 	}
 
 	// static get is() {
 	//    return "my-element";
 	// }
 	else if (
-		(ts.isGetAccessor(node) || ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) &&
-		node.body != null
+		(compiler.is(node, 'GetAccessor') ||
+			compiler.is(node, 'MethodDeclaration') ||
+			compiler.is(node, 'FunctionDeclaration')) &&
+		compiler.node(node, 'body')! != null
 	) {
-		for (const stm of node.body.statements) {
-			if (ts.isReturnStatement(stm)) {
-				return resolveNodeValue(stm.expression, { ...context, depth });
+		for (const stm of compiler.nodes(compiler.node(node, 'body')!, 'statements')) {
+			if (compiler.is(stm, 'ReturnStatement')) {
+				return resolveNodeValue(compiler.node(stm, 'expression')!, { ...context, depth });
 			}
 		}
 	}
 
 	// [1, 2]
-	else if (ts.isArrayLiteralExpression(node)) {
+	else if (compiler.is(node, 'ArrayLiteralExpression')) {
 		return {
 			node,
-			value: node.elements.map((el) => resolveNodeValue(el, { ...context, depth })?.value),
+			value: compiler
+				.nodes(node, 'elements')
+				.map((el) => resolveNodeValue(el, { ...context, depth })?.value),
 		};
 	}
 
-	if (ts.isTypeAliasDeclaration(node)) {
-		return resolveNodeValue(node.type, { ...context, depth });
+	if (compiler.is(node, 'TypeAliasDeclaration')) {
+		return resolveNodeValue(compiler.node(node, 'type')!, { ...context, depth });
 	}
 
-	if (ts.isLiteralTypeNode(node)) {
-		return resolveNodeValue(node.literal, { ...context, depth });
+	if (compiler.is(node, 'LiteralTypeNode')) {
+		return resolveNodeValue(compiler.node(node, 'literal')!, { ...context, depth });
 	}
 
-	if (ts.isTypeReferenceNode(node)) {
-		return resolveNodeValue(node.typeName, { ...context, depth });
+	if (compiler.is(node, 'TypeReferenceNode')) {
+		return resolveNodeValue(compiler.node(node, 'typeName')!, { ...context, depth });
 	}
 
 	return undefined;
 }
 
-function applyPrefixUnaryOperatorToValue(
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	value: any,
-	operator: SyntaxKind,
-	ts: typeof tsModule,
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any {
+function applyPrefixUnaryOperatorToValue(value: any, operator: string): any {
 	if (typeof value === 'object' && value != null) {
 		return value;
 	}
 
 	switch (operator) {
-		case ts.SyntaxKind.MinusToken:
+		case 'MinusToken':
 			return -value;
-		case ts.SyntaxKind.ExclamationToken:
+		case 'ExclamationToken':
 			return !value;
-		case ts.SyntaxKind.PlusToken:
+		case 'PlusToken':
 			return +value;
 	}
 

@@ -1,10 +1,9 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { VisitFeatureEmitMap } from './visit-features.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { VisitFeatureEmitMap } from './visit-features';
-
-import { arrayDefined } from '../../../util/array-util';
-import { visitFeaturesWithVisitMaps } from './visit-features';
+import { arrayDefined } from '../../util/array-util.js';
+import { visitFeaturesWithVisitMaps } from './visit-features.js';
 
 /**
  * Uses flavors to find global features
@@ -13,7 +12,7 @@ import { visitFeaturesWithVisitMaps } from './visit-features';
  * @param emitMap
  */
 export function visitGlobalFeatures<ReturnType>(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 	emitMap: Partial<VisitFeatureEmitMap>,
 ): void {

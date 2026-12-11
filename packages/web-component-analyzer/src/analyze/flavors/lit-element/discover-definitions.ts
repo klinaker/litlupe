@@ -1,11 +1,10 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { DefinitionNodeResult } from '../analyzer-flavor.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { DefinitionNodeResult } from '../analyzer-flavor';
-
-import { getDecorators } from '../../util/ast-util';
-import { getNodeIdentifier } from '../../util/resolve-declarations';
-import { resolveNodeValue } from '../../util/resolve-node-value';
+import { getDecorators } from '../../util/ast-util.js';
+import { getNodeIdentifier } from '../../util/resolve-declarations.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
 
 /**
  * Visits lit-element related definitions.
@@ -14,28 +13,32 @@ import { resolveNodeValue } from '../../util/resolve-node-value';
  * @param context
  */
 export function discoverDefinitions(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
-	const { ts, checker } = context;
+	const { compiler } = context;
 
 	// @customElement("my-element")
-	if (ts.isClassDeclaration(node)) {
+	if (compiler.is(node, 'ClassDeclaration')) {
 		// Visit all decorators on the class
 		for (const decorator of getDecorators(node, context)) {
-			const callExpression = decorator.expression;
+			const callExpression = compiler.node(decorator, 'expression')!;
 
 			// Find "@customElement"
-			if (ts.isCallExpression(callExpression) && ts.isIdentifier(callExpression.expression)) {
-				const decoratorIdentifierName = callExpression.expression.escapedText;
+			if (
+				compiler.is(callExpression, 'CallExpression') &&
+				compiler.is(compiler.node(callExpression, 'expression')!, 'Identifier')
+			) {
+				const decoratorIdentifierName = String(
+					compiler.value(compiler.node(callExpression, 'expression')!, 'escapedText'),
+				);
 
 				// Decorators called "customElement"
 				if (decoratorIdentifierName === 'customElement') {
 					// Resolve the value of the first argument. This is the tag name.
-					const unresolvedTagNameNode = callExpression.arguments[0];
+					const unresolvedTagNameNode = compiler.nodes(callExpression, 'arguments')[0];
 					const resolvedTagNameNode = resolveNodeValue(unresolvedTagNameNode, {
-						ts,
-						checker,
+						compiler,
 						strict: true,
 					});
 					const identifier = getNodeIdentifier(node, context);
@@ -55,10 +58,6 @@ export function discoverDefinitions(
 
 		return;
 	}
-
-	node.forEachChild((child) => {
-		discoverDefinitions(child, context);
-	});
 
 	return;
 }

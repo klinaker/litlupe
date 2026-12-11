@@ -1,15 +1,14 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { ComponentFeatureCollection } from '../../flavors/analyzer-flavor';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { ComponentFeatureCollection } from '../../flavors/analyzer-flavor.js';
 
-import { arrayFlat } from '../../../util/array-util';
 import {
 	mergeCssParts,
 	mergeCssProperties,
 	mergeEvents,
 	mergeMethods,
 	mergeSlots,
-} from './merge-feature';
-import { mergeMembers } from './merge-members';
+} from './merge-feature.js';
+import { mergeMembers } from './merge-members.js';
 
 /**
  * Merges all features in collections of features
@@ -26,12 +25,12 @@ export function mergeFeatures(
 		}
 
 		collection = {
-			cssParts: arrayFlat(collection.map((c) => c.cssParts)),
-			cssProperties: arrayFlat(collection.map((c) => c.cssProperties)),
-			events: arrayFlat(collection.map((c) => c.events)),
-			members: arrayFlat(collection.map((c) => c.members)),
-			methods: arrayFlat(collection.map((c) => c.methods)),
-			slots: arrayFlat(collection.map((c) => c.slots)),
+			cssParts: collection.flatMap((c) => c.cssParts),
+			cssProperties: collection.flatMap((c) => c.cssProperties),
+			events: collection.flatMap((c) => c.events),
+			members: collection.flatMap((c) => c.members),
+			methods: collection.flatMap((c) => c.methods),
+			slots: collection.flatMap((c) => c.slots),
 		};
 
 		return mergeFeatures(collection, context);

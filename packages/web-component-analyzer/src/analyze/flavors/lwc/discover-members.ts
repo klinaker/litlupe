@@ -1,20 +1,13 @@
-import type {
-	GetAccessorDeclaration,
-	Node,
-	PropertyDeclaration,
-	PropertySignature,
-	SetAccessorDeclaration,
-} from 'typescript';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { ComponentMember } from '../../types/features/component-member.js';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor.js';
 
-import type { ComponentMember } from '../../types/features/component-member';
-import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
-
-import { getMemberVisibilityFromNode, getModifiersFromNode } from '../../util/ast-util';
-import { getJsDoc } from '../../util/js-doc-util';
-import { lazy } from '../../util/lazy';
-import { resolveNodeValue } from '../../util/resolve-node-value';
-import { camelToDashCase } from '../../util/text-util';
-import { hasLwcApiPropertyDecorator } from './utils';
+import { getMemberVisibilityFromNode, getModifiersFromNode } from '../../util/ast-util.js';
+import { typeGetter } from '../../util/compiler-util.js';
+import { getJsDoc } from '../../util/js-doc-util.js';
+import { resolveNodeValue } from '../../util/resolve-node-value.js';
+import { camelToDashCase } from '../../util/text-util.js';
+import { hasLwcApiPropertyDecorator } from './utils.js';
 
 /**
  * Parses LWC related declaration members.
@@ -23,21 +16,21 @@ import { hasLwcApiPropertyDecorator } from './utils';
  * @param context
  */
 export function discoverMembers(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
-	const { ts } = context;
+	const { compiler } = context;
 
 	// Never pick up members not declared directly on the declaration node being traversed
-	if (node.parent !== context.declarationNode) {
+	if (compiler.parent(node)! !== context.declarationNode) {
 		return undefined;
 	}
 	// @api myProp = "hello";
 	if (
-		ts.isSetAccessor(node) ||
-		ts.isGetAccessor(node) ||
-		ts.isPropertyDeclaration(node) ||
-		ts.isPropertySignature(node)
+		compiler.is(node, 'SetAccessor') ||
+		compiler.is(node, 'GetAccessor') ||
+		compiler.is(node, 'PropertyDeclaration') ||
+		compiler.is(node, 'PropertySignature')
 	) {
 		return parsePropertyDecorator(node, context);
 	}
@@ -51,32 +44,37 @@ export function discoverMembers(
  * @param context
  */
 function parsePropertyDecorator(
-	node: SetAccessorDeclaration | GetAccessorDeclaration | PropertyDeclaration | PropertySignature,
+	node: CompilerNode,
 	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
-	const { ts, checker } = context;
+	const { compiler } = context;
 
 	// Parse the content of a possible lit "@api" decorator.
 	const lwcApi = hasLwcApiPropertyDecorator(node, context);
 
 	if (lwcApi) {
-		const propName = node.name.getText();
+		const propName = compiler.text(compiler.node(node, 'name')!);
 
 		// In LWC, the attribute name is deduced from the property name
 		// There is currently no way to for it to a different value
 		const attrName = lwcAttrName(propName);
 
 		// Find the default value for this property
-		const initializer = 'initializer' in node ? node.initializer : undefined;
+		const initializer = compiler.node(node, 'initializer');
 		const resolvedDefaultValue =
 			initializer != null ? resolveNodeValue(initializer, context) : undefined;
-		const def = resolvedDefaultValue != null ? resolvedDefaultValue.value : initializer?.getText();
+		const def =
+			resolvedDefaultValue != null
+				? resolvedDefaultValue.value
+				: initializer == null
+					? undefined
+					: compiler.text(initializer);
 
 		// Find if the property/attribute is required
 		//const required = ("initializer" in node && isPropertyRequired(node, context.checker)) || undefined;
 		const required = undefined;
 
-		const jsDoc = getJsDoc(node, ts);
+		const jsDoc = getJsDoc(node, compiler);
 
 		// Emit a property with "attrName"
 		return [
@@ -85,17 +83,14 @@ function parsePropertyDecorator(
 				kind: 'property',
 				propName,
 				attrName,
-				type: lazy(() => {
-					const propType = checker.getTypeAtLocation(node);
-					return propType;
-				}),
-				node,
+				type: typeGetter(compiler.location(node)),
+				node: compiler.location(node),
 				default: def,
 				required,
 				jsDoc,
-				visibility: getMemberVisibilityFromNode(node, ts),
+				visibility: getMemberVisibilityFromNode(node, compiler),
 				reflect: undefined,
-				modifiers: getModifiersFromNode(node, ts),
+				modifiers: getModifiersFromNode(node, compiler),
 			},
 		];
 	}

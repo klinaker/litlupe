@@ -1,5 +1,5 @@
-import type { ComponentDeclaration } from '../component-declaration';
-import type { JsDoc } from '../js-doc';
+import type { ComponentDeclaration } from '../component-declaration.js';
+import type { JsDoc } from '../js-doc.js';
 
 export type ComponentFeature = 'member' | 'method' | 'cssproperty' | 'csspart' | 'event' | 'slot';
 

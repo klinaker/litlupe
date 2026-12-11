@@ -1,9 +1,8 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { DefinitionNodeResult } from '../analyzer-flavor.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { DefinitionNodeResult } from '../analyzer-flavor';
-
-import { getInterfaceKeys } from '../../util/ast-util';
+import { getInterfaceKeys } from '../../util/ast-util.js';
 
 /**
  * Discovers element definitions in "IntrinsicElements"
@@ -11,13 +10,13 @@ import { getInterfaceKeys } from '../../util/ast-util';
  * @param context
  */
 export function discoverDefinitions(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
-	const { ts } = context;
+	const { compiler } = context;
 
-	if (ts.isInterfaceDeclaration(node)) {
-		if (node.name.text === 'IntrinsicElements') {
+	if (compiler.is(node, 'InterfaceDeclaration')) {
+		if (String(compiler.value(compiler.node(node, 'name')!, 'text')) === 'IntrinsicElements') {
 			const extensions = getInterfaceKeys(node, context);
 			return extensions.map(({ key, keyNode, identifier, declaration }) => ({
 				tagName: key,

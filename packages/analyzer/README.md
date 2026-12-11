@@ -1,0 +1,90 @@
+# @litlupe/analyzer
+
+CLI and programmatic analyzer that type checks bindings in lit-html templates.
+
+Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 || ^26` on Linux or macOS. The CLI and default API use TypeScript 6.
+
+## Installation
+
+```sh
+npm install -D @litlupe/analyzer
+```
+
+For editor integration in TypeScript 6 `tsserver` editors, install [`@litlupe/ts-plugin`](https://github.com/klinaker/litlupe/tree/main/packages/ts-plugin).
+
+## CLI usage
+
+`litlupe` analyzes the given file, directory, or glob patterns and prints diagnostics to stdout. When omitted, it defaults to `src/**/*.{js,jsx,ts,tsx}`.
+
+```sh
+npx litlupe src
+npx litlupe "src/**/*.{js,ts}"
+npx litlupe my-element.js
+npx litlupe --format markdown --outFile result.md
+npx litlupe --strict --rules.no-unknown-tag-name off
+```
+
+### Configuration
+
+You can configure the CLI with command-line flags or via `tsconfig.json` `compilerOptions.plugins` (see [`@litlupe/ts-plugin`](https://github.com/klinaker/litlupe/tree/main/packages/ts-plugin)).
+
+Run `npx litlupe --help` for the full list of options and rules. Key CLI flags:
+
+| Option                       | Description                                                          | Default |
+| :--------------------------- | :------------------------------------------------------------------- | :------ |
+| `--help`                     | Print help message and available rule IDs                            |         |
+| `--rules.<rule-name>`        | Set rule severity (`off`, `warn`, `error`)                           |         |
+| `--strict`                   | Enable strict default ruleset                                        | `false` |
+| `--format`                   | Output format: `code`, `list`, or `markdown`                         | `code`  |
+| `--noColor`                  | Disable colored output                                               | `false` |
+| `--outFile`                  | Write report to a single file                                        |         |
+| `--maxWarnings`              | Fail if warning count exceeds this number (`-1` disables)            | `-1`    |
+| `--quiet`                    | Report only errors, omitting warnings                                | `false` |
+| `--failFast`                 | Stop after the first failing diagnostic                              | `false` |
+| `--maxProjectImportDepth`    | Max dependency depth in project files (`-1` for unlimited)           | `-1`    |
+| `--maxNodeModuleImportDepth` | Max dependency depth in `node_modules` (`-1` for unlimited)          | `1`     |
+| `--debug`                    | Print selected compiler backend, matched files, and per-file timings | `false` |
+
+## Optional TypeScript 7.1 backend
+
+Install the optional compiler under the `typescript-7.1` alias alongside TypeScript 6 (matching `peerDependencies["typescript-7.1"]` in `package.json`):
+
+```sh
+npm install -D @litlupe/analyzer typescript@6 typescript-7.1@npm:typescript@7.1.1-rc
+```
+
+## Programmatic API
+
+The package is ESM-only. Pass file names to `LitLupe` methods (such as `getDiagnosticsInFile`) and keep compiler nodes and types within the operation that produced them.
+
+**TypeScript 6 (default):**
+
+```ts
+import { DefaultLitLupeContext, LitLupe } from '@litlupe/analyzer';
+import ts from 'typescript';
+
+const context = new DefaultLitLupeContext({ ts, getProgram: () => program });
+const analyzer = new LitLupe(context);
+const diagnostics = analyzer.getDiagnosticsInFile(fileName);
+```
+
+**Optional TypeScript 7.1 adapter:**
+
+```ts
+import { DefaultLitLupeContext, LitLupe } from '@litlupe/analyzer';
+import { TypeScript71Compiler } from '@litlupe/analyzer/typescript71';
+
+const compiler = new TypeScript71Compiler(api, () => snapshot, configFileName);
+const analyzer = new LitLupe(new DefaultLitLupeContext({ compiler }));
+```
+
+The host supplies the synchronous API, current snapshot, and project config path, and owns their lifetime. Include `ESNext.Disposable` in your TypeScript `lib` if your target lacks disposable symbols. Only `@litlupe/analyzer/typescript71` references the optional compiler declarations.
+
+## Documentation
+
+- [Rules reference](https://github.com/klinaker/litlupe/blob/main/docs/rules.md)
+- [Documenting components with JSDoc](https://github.com/klinaker/litlupe/blob/main/docs/jsdoc.md)
+
+## License
+
+Licensed under [MIT](https://opensource.org/licenses/MIT).

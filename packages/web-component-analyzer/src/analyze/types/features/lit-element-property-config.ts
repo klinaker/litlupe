@@ -1,13 +1,12 @@
-import type { SimpleType } from 'ts-simple-type';
-import type { CallExpression, Node } from 'typescript';
+import type { CompilerLocation, CompilerTypeSpec } from '../../compiler-interface.js';
 
 export interface LitElementPropertyConfig {
-	type?: SimpleType | string;
+	type?: CompilerTypeSpec | string;
 	attribute?: string | boolean;
 	node?: {
-		type?: Node;
-		attribute?: Node;
-		decorator?: CallExpression;
+		type?: CompilerLocation;
+		attribute?: CompilerLocation;
+		decorator?: CompilerLocation;
 	};
 	hasConverter?: boolean;
 	default?: unknown;

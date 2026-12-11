@@ -1,14 +1,13 @@
-import type { SourceFile } from 'typescript';
+import type { CompilerNode, CompilerOperation } from './compiler-interface.js';
+import type { AnalyzerOptions } from './types/analyzer-options.js';
+import type { AnalyzerResult } from './types/analyzer-result.js';
+import type { ComponentDeclaration, ComponentFeatures } from './types/component-declaration.js';
 
-import type { AnalyzerOptions } from './types/analyzer-options';
-import type { AnalyzerResult } from './types/analyzer-result';
-import type { ComponentDeclaration, ComponentFeatures } from './types/component-declaration';
-
-import { makeContextFromConfig } from './make-context-from-config';
-import { analyzeComponentDeclaration } from './stages/analyze-declaration';
-import { discoverDeclarations } from './stages/discover-declarations';
-import { discoverDefinitions } from './stages/discover-definitions';
-import { discoverGlobalFeatures } from './stages/discover-global-features';
+import { makeContextFromConfig } from './make-context-from-config.js';
+import { analyzeComponentDeclaration } from './stages/analyze-declaration.js';
+import { discoverDeclarations } from './stages/discover-declarations.js';
+import { discoverDefinitions } from './stages/discover-definitions.js';
+import { discoverGlobalFeatures } from './stages/discover-global-features.js';
 
 /**
  * Analyzes all components in a source file.
@@ -16,11 +15,12 @@ import { discoverGlobalFeatures } from './stages/discover-global-features';
  * @param options
  */
 export function analyzeSourceFile(
-	sourceFile: SourceFile,
-	options: AnalyzerOptions,
+	sourceFile: CompilerNode,
+	compiler: CompilerOperation,
+	options: AnalyzerOptions = {},
 ): AnalyzerResult {
 	// Create a new context
-	const context = makeContextFromConfig(options);
+	const context = makeContextFromConfig(compiler, options);
 
 	// Analyze all components
 	const componentDefinitions = discoverDefinitions(
@@ -44,7 +44,7 @@ export function analyzeSourceFile(
 	}
 
 	return {
-		sourceFile,
+		sourceFile: compiler.location(sourceFile),
 		componentDefinitions,
 		globalFeatures,
 		declarations,

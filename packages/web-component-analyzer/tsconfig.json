@@ -1,10 +1,10 @@
 {
 	"extends": "../../tsconfig.json",
-	"include": ["./src/**/*", "./test/**/*"],
+	"include": ["./src"],
+	"exclude": ["./src/test"],
 	"compilerOptions": {
-		"importHelpers": false,
-		"lib": ["es2023", "dom"],
-		"outDir": "./lib/esm",
-		"pretty": true
+		"rootDir": "./src",
+		"outDir": "./lib",
+		"tsBuildInfoFile": "./.tsbuildinfo"
 	}
 }

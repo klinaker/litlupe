@@ -1,7 +1,6 @@
-import type { Node } from 'typescript';
-
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
-import type { InheritanceResult } from '../../flavors/analyzer-flavor';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
+import type { InheritanceResult } from '../../flavors/analyzer-flavor.js';
 
 /**
  * Uses flavors to find inheritance for a node
@@ -11,10 +10,10 @@ import type { InheritanceResult } from '../../flavors/analyzer-flavor';
  * @param visitSet
  */
 export function visitInheritance(
-	node: Node,
+	node: CompilerNode,
 	context: AnalyzerVisitContext,
 	emit: (result: InheritanceResult) => void,
-	visitSet?: Set<Node>,
+	visitSet?: Set<CompilerNode>,
 ): void {
 	for (const flavor of context.flavors) {
 		const result = flavor.discoverInheritance?.(node, context);

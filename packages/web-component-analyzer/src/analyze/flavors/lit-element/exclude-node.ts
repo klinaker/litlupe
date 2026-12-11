@@ -1,10 +1,13 @@
-import type { Node } from 'typescript';
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
+import type { CompilerNode } from '../../compiler-interface.js';
 
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import { getNodeName } from '../../util/resolve-declarations.js';
 
-import { getNodeName } from '../../util/resolve-declarations';
-
-export function excludeNode(node: Node, context: AnalyzerVisitContext): boolean | undefined {
+export function excludeNode(
+	node: CompilerNode,
+	context: AnalyzerVisitContext,
+): boolean | undefined {
+	const compiler = context.compiler;
 	if (context.config.analyzeDependencies) {
 		return undefined;
 	}
@@ -14,7 +17,7 @@ export function excludeNode(node: Node, context: AnalyzerVisitContext): boolean 
 	if (declName != null) {
 		return declName === 'LitElement' || declName === 'UpdatingElement';
 	} else {
-		const fileName = node.getSourceFile().fileName;
+		const fileName = compiler.fileInfo(compiler.file(node)).fileName;
 
 		return fileName.includes('/lit-element.') || fileName.endsWith('/updating-element.');
 	}

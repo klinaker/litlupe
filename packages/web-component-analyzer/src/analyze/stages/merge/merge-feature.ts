@@ -1,10 +1,10 @@
-import type { ComponentCssPart } from '../../types/features/component-css-part';
-import type { ComponentCssProperty } from '../../types/features/component-css-property';
-import type { ComponentEvent } from '../../types/features/component-event';
-import type { ComponentMethod } from '../../types/features/component-method';
-import type { ComponentSlot } from '../../types/features/component-slot';
+import type { ComponentCssPart } from '../../types/features/component-css-part.js';
+import type { ComponentCssProperty } from '../../types/features/component-css-property.js';
+import type { ComponentEvent } from '../../types/features/component-event.js';
+import type { ComponentMethod } from '../../types/features/component-method.js';
+import type { ComponentSlot } from '../../types/features/component-slot.js';
 
-import { mergeJsDoc, mergeNamedEntries } from './merge-util';
+import { mergeJsDoc, mergeNamedEntries } from './merge-util.js';
 
 /**
  * Merges multiple slots
@@ -72,8 +72,7 @@ export function mergeEvents(events: ComponentEvent[]): ComponentEvent[] {
 		(left, right) => ({
 			...left,
 			jsDoc: mergeJsDoc(left.jsDoc, right.jsDoc),
-			type: () =>
-				left.type != null ? left.type() : right.type != null ? right.type() : { kind: 'ANY' },
+			type: left.type ?? right.type,
 			typeHint: left.typeHint || right.typeHint,
 		}),
 	);
