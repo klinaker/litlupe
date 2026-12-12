@@ -1,0 +1,366 @@
+import type { LitLupeConfig, LitLupePluginContextHandler } from '@litlupe/analyzer';
+import type { ProjectOptions } from '@litlupe/analyzer/config';
+import type {
+	CodeActionParams,
+	CompletionParams,
+	CompletionItem,
+	DefinitionParams,
+	FileEvent,
+	HoverParams,
+	RenameParams,
+} from 'vscode-languageserver/node.js';
+
+import { DefaultLitLupeContext, LitLupe, makeConfig } from '@litlupe/analyzer';
+import { readFileSync } from 'node:fs';
+import { performance } from 'node:perf_hooks';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import bundledTypeScript from 'typescript';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+
+import type { CompilerBackendSetting } from './compiler-backend.js';
+import type { Operation, DocumentSnapshot } from './worker-protocol.js';
+
+import { analyzerConfig } from './compiler-backend.js';
+import { ProjectCompilerBackend } from './project-compiler-backend.js';
+import { asRecord, filePathFromUri } from './project-config.js';
+import {
+	applyCompletionDetails,
+	translateCodeActions,
+	translateCompletions,
+	translateDefinition,
+	translateDiagnostics,
+	translateHover,
+	translateRenameEdits,
+} from './translate.js';
+
+export class AnalysisEngine {
+	private readonly backend: ProjectCompilerBackend;
+	private context: DefaultLitLupeContext;
+	private analyzer: LitLupe;
+	private config: LitLupeConfig = makeConfig({});
+	private readonly documents = new Map<string, TextDocument>();
+	private cancelled: () => boolean = () => false;
+	private configKey = '';
+	private timings: Record<string, number> = {};
+	private incrementalBackend = false;
+
+	constructor(
+		configFile: string,
+		onDiskChange: (configChanged: boolean) => void,
+		setting: CompilerBackendSetting = 'automatic',
+		fallback: (reason: string) => void = () => {},
+	) {
+		this.backend = new ProjectCompilerBackend(configFile, setting, onDiskChange, fallback);
+		this.context = this.createContext();
+		this.analyzer = new LitLupe(this.context);
+	}
+
+	get inputs() {
+		return this.backend.inputs;
+	}
+
+	get backendKind() {
+		return this.backend.kind;
+	}
+
+	private createContext(): DefaultLitLupeContext {
+		const handler: LitLupePluginContextHandler = {
+			compiler: this.backend.compiler,
+			// Keep cancellation exceptions recognizable across separately installed TypeScript modules.
+			ts: bundledTypeScript,
+			isCancellationRequested: () => this.cancelled(),
+			recordTiming: (phase, ms) => {
+				this.timings[phase] = (this.timings[phase] ?? 0) + ms;
+			},
+		};
+		const context = new DefaultLitLupeContext(handler);
+		context.updateConfig(this.config);
+		for (const method of ['updateComponents', 'updateDependencies'] as const) {
+			const original = context[method].bind(context);
+			context[method] = (file) => {
+				const start = performance.now();
+				try {
+					return original(file);
+				} finally {
+					this.timings[method] = (this.timings[method] ?? 0) + performance.now() - start;
+				}
+			};
+		}
+		return context;
+	}
+
+	run(
+		operation: Operation,
+		params: unknown,
+		documents: DocumentSnapshot[],
+		config: ProjectOptions,
+		cancelled: () => boolean,
+		changes?: readonly FileEvent[],
+	): unknown {
+		this.cancelled = cancelled;
+		this.timings = {};
+		const configKey = JSON.stringify(config);
+		if (configKey !== this.configKey) {
+			this.config = makeConfig(analyzerConfig(config));
+			this.context.updateConfig(this.config);
+			this.configKey = configKey;
+		}
+		const overlays = new Map<string, string | null>();
+		const changedFiles: string[] = [];
+		const current = new Set(documents.map((document) => document.uri));
+		for (const uri of this.documents.keys()) {
+			if (!current.has(uri)) {
+				overlays.set(fileURLToPath(uri), null);
+				changedFiles.push(fileURLToPath(uri));
+				this.documents.delete(uri);
+			}
+		}
+		for (const document of documents) {
+			const existing = this.documents.get(document.uri);
+			const textChanged = existing?.getText() !== document.text;
+			if (textChanged) {
+				changedFiles.push(fileURLToPath(document.uri));
+			}
+			if (
+				existing == null ||
+				textChanged ||
+				existing.version !== document.version ||
+				existing.languageId !== document.languageId
+			) {
+				this.documents.set(
+					document.uri,
+					TextDocument.create(document.uri, document.languageId, document.version, document.text),
+				);
+			}
+			overlays.set(fileURLToPath(document.uri), document.text);
+		}
+		const start = performance.now();
+		return this.backend.withSnapshot(
+			overlays,
+			() => {
+				if (this.backend.kind === 'typescript71') {
+					const fileChanges = (changes ?? [])
+						.map((change) => ({ change, file: filePathFromUri(change.uri) }))
+						.filter((entry): entry is { change: FileEvent; file: string } => entry.file != null);
+					const reset = fileChanges.some(
+						({ change, file }) => change.type !== 2 || /\.json$/i.test(file),
+					);
+					this.context.invalidateFiles(
+						reset ? undefined : [...changedFiles, ...fileChanges.map(({ file }) => file)],
+					);
+					this.incrementalBackend = true;
+				} else if (this.incrementalBackend) {
+					this.context.invalidateFiles(undefined);
+					this.incrementalBackend = false;
+				}
+				this.timings.synchronize = performance.now() - start;
+				try {
+					if (cancelled()) {
+						throw new bundledTypeScript.OperationCanceledException();
+					}
+					switch (operation) {
+						case 'diagnostics':
+							return this.diagnostics((params as { uri: string }).uri);
+						case 'completion':
+							return this.completion(params as CompletionParams);
+						case 'resolve':
+							return this.resolve(params as CompletionItem);
+						case 'hover':
+							return this.hover(params as HoverParams);
+						case 'definition':
+							return this.definition(params as DefinitionParams);
+						case 'rename':
+							return this.rename(params as RenameParams);
+						case 'codeAction':
+							return this.codeAction(params as CodeActionParams);
+					}
+				} finally {
+					if (this.config.logging !== 'off' || process.env.LITLUPE_PERFORMANCE === '1') {
+						console.debug(
+							'Lit performance ' +
+								JSON.stringify({
+									operation,
+									backend: this.backend.kind,
+									...this.timings,
+									total: performance.now() - start,
+									memory: process.memoryUsage(),
+								}),
+						);
+					}
+				}
+			},
+			changes,
+		);
+	}
+
+	dispose(): void {
+		this.backend.dispose();
+	}
+
+	private openedFile(uri: string) {
+		const document = this.documents.get(uri);
+		if (document == null || this.config.disable) {
+			return undefined;
+		}
+		return {
+			document,
+			fileName: fileURLToPath(uri),
+		};
+	}
+
+	private documentForFile(fileName: string): TextDocument | undefined {
+		const uri = pathToFileURL(fileName).href;
+		const opened = this.documents.get(uri);
+		if (opened != null) {
+			return opened;
+		}
+		const text = this.backend.compiler.withOperation((operation) => {
+			const file = operation.sourceFile(fileName);
+			return file == null ? undefined : operation.fileInfo(file).text;
+		});
+		if (text != null) {
+			return TextDocument.create(uri, 'typescript', 0, text);
+		}
+		try {
+			return TextDocument.create(uri, 'typescript', 0, readFileSync(fileName, 'utf8'));
+		} catch {
+			return undefined;
+		}
+	}
+
+	private diagnostics(uri: string) {
+		const opened = this.openedFile(uri);
+		return opened == null
+			? []
+			: translateDiagnostics(
+					this.analyzer.getDiagnosticsInFile(opened.fileName),
+					opened.document,
+					this.config,
+				);
+	}
+
+	private codeAction(params: CodeActionParams) {
+		const opened = this.openedFile(params.textDocument.uri);
+		if (opened == null) {
+			return [];
+		}
+		const fixes = this.analyzer.getCodeFixesAtPositionRange(opened.fileName, {
+			start: opened.document.offsetAt(params.range.start),
+			end: opened.document.offsetAt(params.range.end),
+		});
+		return translateCodeActions(fixes, opened.fileName, (fileName) =>
+			this.documentForFile(fileName),
+		);
+	}
+
+	private completion(params: CompletionParams) {
+		const opened = this.openedFile(params.textDocument.uri);
+		if (opened == null) {
+			return { isIncomplete: false, items: [] };
+		}
+		const completions = this.analyzer.getCompletionsAtPosition(
+			opened.fileName,
+			opened.document.offsetAt(params.position),
+		);
+		if (completions == null || completions.length === 0) {
+			return { isIncomplete: false, items: [] };
+		}
+		return {
+			isIncomplete: false,
+			items: translateCompletions(
+				completions,
+				opened.document,
+				params.textDocument.uri,
+				params.position,
+			).map((item) => ({
+				...item,
+				data: { ...item.data, version: opened.document.version },
+			})),
+		};
+	}
+
+	private resolve(item: CompletionItem) {
+		const data = completionData(item.data);
+		if (data == null) {
+			return item;
+		}
+		const opened = this.openedFile(data.uri);
+		if (opened == null) {
+			return item;
+		}
+		const details = this.analyzer.getCompletionDetailsAtPosition(
+			opened.fileName,
+			opened.document.offsetAt(data.position),
+			data.name,
+		);
+		return details == null ? item : applyCompletionDetails(item, details);
+	}
+
+	private hover(params: HoverParams) {
+		const opened = this.openedFile(params.textDocument.uri);
+		if (opened == null) {
+			return null;
+		}
+		const info = this.analyzer.getQuickInfoAtPosition(
+			opened.fileName,
+			opened.document.offsetAt(params.position),
+		);
+		return info == null ? null : translateHover(info, opened.document);
+	}
+
+	private definition(params: DefinitionParams) {
+		const opened = this.openedFile(params.textDocument.uri);
+		if (opened == null) {
+			return null;
+		}
+		const definition = this.analyzer.getDefinitionAtPosition(
+			opened.fileName,
+			opened.document.offsetAt(params.position),
+		);
+		if (definition == null || definition.targets.length === 0) {
+			return null;
+		}
+		return translateDefinition(definition, (fileName) => this.documentForFile(fileName));
+	}
+
+	private rename(params: RenameParams) {
+		const opened = this.openedFile(params.textDocument.uri);
+		if (opened == null) {
+			return null;
+		}
+		const locations = this.analyzer.getRenameLocationsAtPosition(
+			opened.fileName,
+			opened.document.offsetAt(params.position),
+		);
+		if (locations.length === 0) {
+			return null;
+		}
+		return {
+			changes: translateRenameEdits(locations, params.newName, (fileName) =>
+				this.documentForFile(fileName),
+			),
+		};
+	}
+}
+
+function completionData(
+	value: unknown,
+): { uri: string; position: { line: number; character: number }; name: string } | undefined {
+	const record = asRecord(value);
+	if (record == null || typeof record.uri !== 'string' || typeof record.name !== 'string') {
+		return undefined;
+	}
+	const position = asRecord(record.position);
+	if (
+		position == null ||
+		typeof position.line !== 'number' ||
+		typeof position.character !== 'number'
+	) {
+		return undefined;
+	}
+	return {
+		uri: record.uri,
+		position: { line: position.line, character: position.character },
+		name: record.name,
+	};
+}

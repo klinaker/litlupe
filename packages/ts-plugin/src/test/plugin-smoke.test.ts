@@ -3,9 +3,9 @@ import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import ts from 'typescript';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { vi, describe, expect, it, onTestFinished } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
@@ -101,4 +101,70 @@ describe('ts-plugin CJS bridge', () => {
 			.join('\n');
 		expect(text).toContain('Unknown tag <unknown-element-x>');
 	});
+});
+
+it('isolates shared config and explicit overrides across two services in one tsserver', async () => {
+	const plugin = pluginModuleFactory({ typescript: ts });
+
+	function open(strict: boolean) {
+		const { program, filePath } = makeProgram(
+			'const t=html`<unknown-element-x></unknown-element-x>`;',
+		);
+		const cwd = dirname(filePath);
+		const file = join(cwd, '.litluperc.json');
+		writeFileSync(file, JSON.stringify({ strict }));
+		const info = makeFakeInfo(program, { strict: !strict });
+		info.project.getCurrentDirectory = () => cwd;
+		const service = plugin.create(info);
+		onTestFinished(() => service.dispose?.());
+		return {
+			file,
+			unknown: () =>
+				service
+					.getSemanticDiagnostics(filePath)
+					.some((d) =>
+						ts.flattenDiagnosticMessageText(d.messageText, ' ').includes('unknown-element-x'),
+					),
+		};
+	}
+
+	const a = open(true),
+		b = open(false);
+	expect([a.unknown(), b.unknown()]).toEqual([true, false]);
+	plugin.onConfigurationChanged?.({ strict: false });
+	expect([a.unknown(), b.unknown()]).toEqual([false, false]);
+	plugin.onConfigurationChanged?.({});
+	expect([a.unknown(), b.unknown()]).toEqual([true, false]);
+	writeFileSync(b.file, '{"strict":true}');
+	await vi.waitFor(() => expect(b.unknown()).toBe(true), { timeout: 4000 });
+	writeFileSync(a.file, '{"rules":{"unknown":"invalid"}}');
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	expect(a.unknown()).toBe(true);
+	writeFileSync(a.file, '{"strict":false}');
+	await vi.waitFor(() => expect(a.unknown()).toBe(false), { timeout: 4000 });
+});
+
+it('keeps the language service active if the shared log directory is unavailable', () => {
+	const { program, filePath } = makeProgram('const view = html`<other-widget></other-widget>`;');
+	const cwd = dirname(filePath);
+	writeFileSync(
+		join(cwd, '.litluperc.json'),
+		JSON.stringify({ cwd: 'missing', logging: 'debug', strict: true }),
+	);
+	const info = makeFakeInfo(program);
+	info.project.getCurrentDirectory = () => cwd;
+	info.project.projectService.logger.msg = vi.fn();
+	info.project.projectService.logger.info = vi.fn();
+	const service = pluginModuleFactory({ typescript: ts }).create(info);
+	onTestFinished(() => service.dispose?.());
+	expect(
+		service
+			.getSemanticDiagnostics(filePath)
+			.some((diagnostic) =>
+				ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ').includes('other-widget'),
+			),
+	).toBe(true);
+	expect(info.project.projectService.logger.info).toHaveBeenCalledWith(
+		expect.stringContaining('litlupe.log'),
+	);
 });

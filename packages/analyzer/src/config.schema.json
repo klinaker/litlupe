@@ -1,0 +1,172 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "LitLupe",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"$schema": {
+			"type": "string"
+		},
+		"compilerBackend": {
+			"enum": ["automatic", "typescript6"]
+		},
+		"logging": {
+			"enum": ["off", "error", "warn", "debug", "verbose"]
+		},
+		"securitySystem": {
+			"enum": ["off", "ClosureSafeTypes"]
+		},
+		"cwd": {
+			"type": "string",
+			"minLength": 1
+		},
+		"format": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"disable": {
+					"type": "boolean"
+				}
+			},
+			"required": ["disable"]
+		},
+		"strict": {
+			"type": "boolean"
+		},
+		"disable": {
+			"type": "boolean"
+		},
+		"dontShowSuggestions": {
+			"type": "boolean"
+		},
+		"dontSuggestConfigChanges": {
+			"type": "boolean"
+		},
+		"maxProjectImportDepth": {
+			"type": "integer",
+			"minimum": -1
+		},
+		"maxNodeModuleImportDepth": {
+			"type": "integer",
+			"minimum": -1
+		},
+		"globalTags": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"globalEvents": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"globalAttributes": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"htmlTemplateTags": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"cssTemplateTags": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"customHtmlData": {
+			"anyOf": [
+				{
+					"$ref": "#/definitions/html"
+				},
+				{
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/html"
+					}
+				}
+			]
+		},
+		"rules": {
+			"type": "object",
+			"propertyNames": {
+				"enum": [
+					"no-boolean-in-attribute-binding",
+					"no-complex-attribute-binding",
+					"no-expressionless-property-binding",
+					"no-incompatible-property-type",
+					"no-incompatible-type-binding",
+					"no-invalid-attribute-name",
+					"no-invalid-boolean-binding",
+					"no-invalid-css",
+					"no-invalid-directive-binding",
+					"no-invalid-tag-name",
+					"no-legacy-attribute",
+					"no-missing-element-type-definition",
+					"no-missing-import",
+					"no-noncallable-event-binding",
+					"no-nullable-attribute-binding",
+					"no-property-visibility-mismatch",
+					"no-unclosed-tag",
+					"no-unintended-mixed-binding",
+					"no-unknown-attribute",
+					"no-unknown-event",
+					"no-unknown-property",
+					"no-unknown-slot",
+					"no-unknown-tag-name"
+				]
+			},
+			"additionalProperties": {
+				"anyOf": [
+					{
+						"$ref": "#/definitions/severity"
+					},
+					{
+						"type": "array",
+						"items": {
+							"$ref": "#/definitions/severity"
+						},
+						"minItems": 1,
+						"maxItems": 1
+					}
+				]
+			}
+		}
+	},
+	"definitions": {
+		"html": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "object",
+					"required": ["version"],
+					"properties": {
+						"version": {
+							"enum": [1, 1.1]
+						},
+						"tags": {
+							"type": "array"
+						},
+						"globalAttributes": {
+							"type": "array"
+						},
+						"valueSets": {
+							"type": "array"
+						}
+					}
+				}
+			]
+		},
+		"severity": {
+			"enum": [true, false, 0, 1, 2, "on", "off", "warning", "warn", "error"]
+		}
+	}
+}

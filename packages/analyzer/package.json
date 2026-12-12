@@ -42,7 +42,12 @@
 		"./typescript71": {
 			"types": "./lib/typescript71.d.ts",
 			"default": "./lib/typescript71.js"
-		}
+		},
+		"./config": {
+			"types": "./lib/config.d.ts",
+			"default": "./lib/config.js"
+		},
+		"./config.schema.json": "./lib/config.schema.json"
 	},
 	"publishConfig": {
 		"access": "public",
@@ -58,6 +63,7 @@
 	"dependencies": {
 		"@litlupe/web-component-analyzer": "workspace:^1.0.0",
 		"@vscode/web-custom-data": "catalog:",
+		"ajv": "catalog:",
 		"chalk": "catalog:",
 		"fast-glob": "catalog:",
 		"parse5": "catalog:",

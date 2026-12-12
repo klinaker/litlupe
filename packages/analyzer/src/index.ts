@@ -1,7 +1,8 @@
+export { readLitLupeConfigFromCompilerOptions } from './lib/analyze/litlupe-config.js';
+
 export {
 	TypeScript6Compiler,
 	TypeScript6CompilerOperation,
-	readLitLupeConfigFromCompilerOptions,
 } from './lib/analyze/typescript6-compiler.js';
 
 export type {

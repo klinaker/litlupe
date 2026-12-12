@@ -8,19 +8,21 @@ import {
 	readLitLupeConfigFromCompilerOptions,
 	VERSION,
 } from '@litlupe/analyzer';
+import {
+	mergeConfig,
+	readConfig,
+	watchConfig,
+	type ProjectOptions,
+} from '@litlupe/analyzer/config';
 import { VERSION as WCA_VERSION } from '@litlupe/web-component-analyzer';
 import { fileURLToPath } from 'url';
 
 import { decorateLanguageService } from './decorate-language-service.js';
-import { logger } from './logger.js';
 import { LitLupePluginContext } from './ts-plugin/litlupe-plugin-context.js';
 import { LitLupeTsPlugin } from './ts-plugin/ts-plugin.js';
 
 // Share the upstream marker so whichever Lit plugin loads first handles diagnostics.
 const litLupePluginSymbol = Symbol.for('__tsHtmlPlugin__');
-
-let context: LitLupePluginContext | undefined = undefined;
-
 const dirname = fileURLToPath(new URL('.', import.meta.url));
 
 /**
@@ -28,15 +30,8 @@ const dirname = fileURLToPath(new URL('.', import.meta.url));
  * @param typescript
  */
 export function init({ typescript }: { typescript: typeof ts }): tsServer.server.PluginModule {
-	let printDebugOnce: (() => void) | undefined = () => {
-		if (logger.level >= LitLupeLoggerLevel.DEBUG) {
-			logger.debug(`LitLupe: ${VERSION}`);
-			logger.debug(`Web Component Analyzer: ${WCA_VERSION}`);
-			logger.debug(`Running Typescript: ${typescript.version}`);
-			logger.debug(`DIRNAME: ${dirname}`);
-			printDebugOnce = undefined;
-		}
-	};
+	const refreshers = new Set<() => void>();
+	let host: Partial<LitLupeConfig> = {};
 
 	return {
 		create: (info: tsServer.server.PluginCreateInfo) => {
@@ -44,14 +39,13 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 			if ((info.languageService as any)[litLupePluginSymbol] != null) {
 				return info.languageService;
 			}
-			logger.setTsServerLogging(info.project.projectService.logger);
 
 			// Save the current working directory
 			info.config.cwd = info.config.cwd || info.project.getCurrentDirectory();
 
 			// Extend existing language service with the plugin functions
 			try {
-				context = new LitLupePluginContext({
+				const context = new LitLupePluginContext({
 					ts: typescript,
 					getProgram: () => {
 						return info.languageService.getProgram()!;
@@ -61,13 +55,35 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 					},
 				});
 
-				context.updateConfig(makeConfig(info.config));
+				const logger = context.logger;
+				logger.setTsServerLogging(info.project.projectService.logger);
+				let printDebugOnce: (() => void) | undefined = () => {
+					if (logger.level >= LitLupeLoggerLevel.DEBUG) {
+						logger.debug(`LitLupe: ${VERSION}`);
+						logger.debug(`Web Component Analyzer: ${WCA_VERSION}`);
+						logger.debug(`Running Typescript: ${typescript.version}`);
+						logger.debug(`DIRNAME: ${dirname}`);
+						printDebugOnce = undefined;
+					}
+				};
+
+				const directory = info.project.getCurrentDirectory();
+				let shared: ProjectOptions = {};
+				const refresh = () => {
+					try {
+						shared = readConfig(directory);
+					} catch (error) {
+						info.project.projectService.logger.info?.(String(error));
+					}
+					const pluginSettings = readLitLupeConfigFromCompilerOptions(
+						info.project.getCompilerOptions(),
+					);
+					context.updateConfig(makeConfig(mergeConfig(info.config, pluginSettings, shared, host)));
+					printDebugOnce?.();
+				};
+				refresh();
 
 				logger.verbose('Starting @litlupe/ts-plugin...');
-
-				if (printDebugOnce != null) {
-					printDebugOnce();
-				}
 
 				const plugin = new LitLupeTsPlugin(info.languageService, context);
 
@@ -76,9 +92,21 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 				// Save that we've extended this service to prevent extending it again
 				(decoratedService as any)[litLupePluginSymbol] = plugin;
 
+				refreshers.add(refresh);
+				const stop = watchConfig(directory, () => {
+					refresh();
+					context.project?.refreshDiagnostics?.();
+				});
+				decoratedService.dispose = () => {
+					stop();
+					refreshers.delete(refresh);
+					info.languageService.dispose?.();
+				};
 				return decoratedService;
 			} catch (e) {
-				logger.error('@litlupe/ts-plugin crashed while decorating the language service...', e);
+				info.project.projectService.logger.info?.(
+					'Failed to start @litlupe/ts-plugin: ' + String(e),
+				);
 
 				return info.languageService;
 			}
@@ -89,30 +117,9 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 		 * @param externalConfig
 		 */
 		onConfigurationChanged(externalConfig?: Partial<LitLupeConfig>) {
-			if (context == null || externalConfig == null) {
-				return;
-			}
-
-			// Manually merge in configuration from "tsconfig.json"
-			const compilerOptions = context.project?.getCompilerOptions();
-			const tsPluginOptions =
-				compilerOptions != null ? readLitLupeConfigFromCompilerOptions(compilerOptions) : undefined;
-
-			// Make seed where options from "external" takes precedence over options from "tsconfig.json"
-			const configSeed = {
-				...tsPluginOptions,
-				...externalConfig,
-
-				// Also merge rules deep
-				rules: {
-					...tsPluginOptions?.rules,
-					...externalConfig.rules,
-				},
-			};
-
-			context.updateConfig(makeConfig(configSeed));
-			if (printDebugOnce != null) {
-				printDebugOnce();
+			host = externalConfig ?? {};
+			for (const refresh of refreshers) {
+				refresh();
 			}
 		},
 	};

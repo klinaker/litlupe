@@ -1,3 +1,4 @@
+import type { CompilerOptions } from 'typescript';
 import type { HTMLDataV1 } from 'vscode-html-languageservice';
 
 import type { LitDiagnosticSeverity } from './types/lit-diagnostic.js';
@@ -303,4 +304,24 @@ function parseImportDepth(value: number | undefined, defaultValue: number): numb
 	} else {
 		return defaultValue;
 	}
+}
+
+/**
+ * Returns the configuration seed within the plugins section of CompilerOptions for "@litlupe/ts-plugin"
+ * (also accepting the upstream "ts-lit-plugin" name).
+ */
+export function readLitLupeConfigFromCompilerOptions(
+	compilerOptions: CompilerOptions,
+): Partial<LitLupeConfig> | undefined {
+	if (Array.isArray(compilerOptions.plugins)) {
+		const plugins = compilerOptions.plugins as ({ name: string } & Partial<LitLupeConfig>)[];
+		const tsPluginOptions = plugins.find(
+			(plugin) => plugin?.name === '@litlupe/ts-plugin' || plugin?.name === 'ts-lit-plugin',
+		);
+		if (tsPluginOptions != null) {
+			return tsPluginOptions;
+		}
+	}
+
+	return undefined;
 }

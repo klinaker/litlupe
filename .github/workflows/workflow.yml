@@ -41,5 +41,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm ${{ matrix.command }}
+      # The IntelliJ bridge job runs the same packed tests on Linux with Node 26.
       - name: Test packed npm consumers
+        if: matrix.node == 24
         run: pnpm test:packed

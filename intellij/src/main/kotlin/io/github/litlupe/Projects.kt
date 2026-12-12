@@ -1,0 +1,178 @@
+package io.github.litlupe
+
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
+import com.intellij.notification.NotificationAction
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.platform.lsp.api.LspClientManager
+import java.nio.file.Path
+import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+
+@Service(Service.Level.PROJECT)
+internal class Projects(private val project: Project) : Disposable {
+    private val cache = ConcurrentHashMap<Path, Optional<Installation>>()
+    private val clients = ConcurrentHashMap<Installation, LitLspClientDescriptor>()
+    private val warnings = ConcurrentHashMap.newKeySet<String>()
+    private val notifiedFallbacks = ConcurrentHashMap.newKeySet<String>()
+    private val generation = AtomicLong()
+    private val statusStore = ProjectStatusStore()
+    val statuses: Map<String, ProjectStatus> get() = statusStore.statuses
+
+    init {
+        project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun after(events: List<VFileEvent>) {
+                if (events.any { event ->
+                    val path = event.path
+                    val relevant = path.endsWith("/package.json") && !path.contains("/node_modules/") ||
+                        path.endsWith("/node_modules") || path.endsWith("/$PACKAGE") ||
+                        path.endsWith("/$PACKAGE/package.json") || path.endsWith("/$PACKAGE/lib/cli.js") ||
+                        path.substringAfterLast('/') in setOf("pnpm-lock.yaml", "package-lock.json", "yarn.lock")
+                    relevant && cache.keys.any { it.startsWith(Path.of(path).parent ?: return@any false) ||
+                        path.startsWith(project.basePath.orEmpty() + "/") }
+                }) restart()
+            }
+        })
+        NodeJsInterpreterManager.getInstance(project).addChangeListener({ restart() }, this)
+    }
+
+    private fun enabled() = !project.isDisposed && project.service<LitLupeSettings>().model.enabled &&
+        TrustedProjects.isProjectTrusted(project)
+
+    fun restart() {
+        val ticket = generation.incrementAndGet()
+        cache.clear()
+        clients.clear()
+        statusStore.clear()
+        ApplicationManager.getApplication().invokeLater {
+            if (!project.isDisposed && ticket == generation.get()) {
+                val manager = LspClientManager.getInstance(project)
+                if (enabled()) manager.stopAndRestartClientsIfNeeded(LitIntegrationProvider::class.java)
+                else manager.stopClients(LitIntegrationProvider::class.java)
+            }
+        }
+    }
+
+    private fun owner(file: VirtualFile): Installation? {
+        if (!file.isInLocalFileSystem || !file.isTypeScriptOrJavaScript() || !enabled()) return null
+        val directory = file.toNioPath().parent ?: return null
+        cache[directory]?.let { return it.orElse(null) }
+        if (ApplicationManager.getApplication().isDispatchThread) return null
+        val boundary = project.basePath?.let { Path.of(it) }?.takeIf { directory.startsWith(it) }
+            ?: ReadAction.computeBlocking<Path?, RuntimeException> {
+                ProjectFileIndex.getInstance(project).getContentRootForFile(file)?.toNioPath()
+            } ?: return null
+        return cache.computeIfAbsent(directory) {
+            Optional.ofNullable(runCatching { discover(directory, boundary) }.onFailure { warn(it) }.getOrNull())
+        }.orElse(null)
+    }
+
+    fun supports(file: VirtualFile, installation: Installation) = owner(file) == installation
+
+    private fun descriptorFor(file: VirtualFile): LitLspClientDescriptor? {
+        val installation = owner(file) ?: return null
+        val root = LocalFileSystem.getInstance().findFileByNioFile(installation.root) ?: return null
+        return clients.computeIfAbsent(installation) { LitLspClientDescriptor(project, root, it) }
+    }
+
+    fun start(file: VirtualFile, ready: (LitLspClientDescriptor) -> Unit) {
+        if (!enabled()) return
+        val ticket = generation.get()
+        val app = ApplicationManager.getApplication()
+        if (app.isDispatchThread) {
+            app.executeOnPooledThread {
+                if (!enabled() || ticket != generation.get()) return@executeOnPooledThread
+                val descriptor = descriptorFor(file) ?: return@executeOnPooledThread
+                if (enabled() && ticket == generation.get()) {
+                    LspClientManager.getInstance(project).ensureClientStarted(LitIntegrationProvider::class.java, descriptor)
+                }
+            }
+            return
+        }
+        val descriptor = descriptorFor(file) ?: return
+        if (enabled() && ticket == generation.get()) ready(descriptor)
+    }
+
+    fun warn(error: Throwable) {
+        val message = error.message ?: error.toString()
+        if (!warnings.add(message)) return
+        NotificationGroupManager.getInstance().getNotificationGroup("LitLupe")
+            .createNotification("LitLupe", StringUtil.escapeXmlEntities(message), NotificationType.WARNING)
+            .notify(project)
+    }
+
+    fun showFallback(params: CompilerBackendFallbackParams) {
+        if (params.configFile.isBlank() || !notifiedFallbacks.add(params.configFile)) return
+        ApplicationManager.getApplication().invokeLater {
+            if (project.isDisposed) return@invokeLater
+            val reason = StringUtil.escapeXmlEntities(params.reason)
+            val configFile = StringUtil.escapeXmlEntities(params.configFile)
+            NotificationGroupManager.getInstance().getNotificationGroup("LitLupe")
+                .createNotification(
+                    "LitLupe is using the TypeScript 6 backend",
+                    "$reason<br>Project config file: $configFile",
+                    NotificationType.WARNING
+                )
+                .addAction(NotificationAction.createSimpleExpiring("Open LitLupe Settings") {
+                    ShowSettingsUtil.getInstance().showSettingsDialog(project, LitLupeConfigurable::class.java)
+                })
+                .notify(project)
+        }
+    }
+
+    fun updateStatus(params: ProjectStatus) = statusStore.update(params)
+
+    fun addStatusListener(listener: () -> Unit): () -> Unit = statusStore.addListener(listener)
+
+    fun clients(): Map<Installation, LitLspClientDescriptor> = clients.toMap()
+    override fun dispose() {
+        generation.incrementAndGet()
+        statusStore.dispose()
+    }
+}
+
+internal class ProjectStatusStore {
+    private val map = ConcurrentHashMap<String, ProjectStatus>()
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    val statuses: Map<String, ProjectStatus> get() = map
+
+    fun update(params: ProjectStatus) {
+        map[params.project] = params
+        notifyListeners()
+    }
+
+    fun clear() {
+        map.clear()
+        notifyListeners()
+    }
+
+    fun addListener(listener: () -> Unit): () -> Unit {
+        listeners.add(listener)
+        return { listeners.remove(listener) }
+    }
+
+    fun dispose() {
+        listeners.clear()
+    }
+
+    private fun notifyListeners() {
+        for (listener in listeners) listener()
+    }
+}

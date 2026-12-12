@@ -6,8 +6,8 @@ import type { LitLupeConfig } from '../analyze/litlupe-config.js';
 import type { AnalysisStats, DiagnosticFormatter } from './format/diagnostic-formatter.js';
 import type { FormatterFormat, LitLupeCliConfig } from './litlupe-cli-config.js';
 
+import { makeConfig, mergeConfig, readConfig } from '../../config.js';
 import { DefaultLitLupeContext } from '../analyze/default-litlupe-context.js';
-import { makeConfig } from '../analyze/litlupe-config.js';
 import { LitLupe } from '../analyze/litlupe.js';
 import { readLitLupeConfigFromTsConfig } from '../analyze/typescript6-compiler.js';
 import { analyzeGlobs } from './analyze-globs.js';
@@ -43,20 +43,12 @@ export async function analyzeCommand(
 	// Read config from the CLI options
 	const configFromCLI = readLitLupeConfigFromCliConfig(cliConfig);
 
-	// Make seed where options from CLI takes precedence over options from "tsconfig.json"
-	const configSeed = {
-		...configFromTS,
-		...configFromCLI,
-
-		// Also merge rules deep
-		rules: {
-			...configFromTS.rules,
-			...configFromCLI.rules,
-		},
-	};
-
-	// Generate final config based on CLI and "tsconfig.json"
-	const tsPluginConfig = makeConfig(configSeed);
+	const tsPluginConfig = makeConfig(
+		mergeConfig(configFromTS, readConfig(process.cwd()), configFromCLI),
+	);
+	if (tsPluginConfig.disable) {
+		return true;
+	}
 
 	// Set the config on the context
 	context.updateConfig(tsPluginConfig);

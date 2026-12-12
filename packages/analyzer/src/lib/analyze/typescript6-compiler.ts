@@ -36,6 +36,7 @@ import type { LitLupeConfig } from './litlupe-config.js';
 import type * as AnalyzerContextTypes from './litlupe-context.js';
 
 import { GenericTypeViews } from './generic-type.js';
+import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
 
 const primitiveKinds: Record<CompilerPrimitive, SimpleTypeKind> = {
 	any: 'ANY',
@@ -965,26 +966,6 @@ function resolveTsConfigCompilerOptions(): CompilerOptions | undefined {
 			// Parse the tsconfig.json file
 			const parsedJson = parseJsonConfigFileContent(parsedConfig.config, sys, process.cwd());
 			return parsedJson?.options;
-		}
-	}
-
-	return undefined;
-}
-
-/**
- * Returns the configuration seed within the plugins section of CompilerOptions for "@litlupe/ts-plugin"
- * (also accepting the upstream "ts-lit-plugin" name).
- */
-export function readLitLupeConfigFromCompilerOptions(
-	compilerOptions: CompilerOptions,
-): Partial<LitLupeConfig> | undefined {
-	if ('plugins' in compilerOptions) {
-		const plugins = compilerOptions.plugins as ({ name: string } & Partial<LitLupeConfig>)[];
-		const tsPluginOptions = plugins.find(
-			(plugin) => plugin.name === '@litlupe/ts-plugin' || plugin.name === 'ts-lit-plugin',
-		);
-		if (tsPluginOptions != null) {
-			return tsPluginOptions;
 		}
 	}
 

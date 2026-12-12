@@ -1,0 +1,11 @@
+{
+	"extends": "../../tsconfig.json",
+	"include": ["./src"],
+	"exclude": ["./src/test"],
+	"compilerOptions": {
+		"rootDir": "./src",
+		"outDir": "./lib",
+		"resolveJsonModule": true,
+		"tsBuildInfoFile": "./.tsbuildinfo"
+	}
+}

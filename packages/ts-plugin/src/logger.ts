@@ -11,7 +11,7 @@ const LOG_FILE_NAME = 'litlupe.log';
  * This class takes care of logging while fixing issues regarding the TypeScript service logger.
  * It logs to a file called "litlupe.log" in the workspace directory.
  */
-class Logger extends DefaultLitLupeLogger {
+export class Logger extends DefaultLitLupeLogger {
 	override level = LitLupeLoggerLevel.OFF;
 
 	private tsLogger: tsServer.server.Logger | undefined = undefined;
@@ -68,7 +68,11 @@ class Logger extends DefaultLitLupeLogger {
 	 */
 	resetLogs(): void {
 		if (this.level > LitLupeLoggerLevel.OFF) {
-			writeFileSync(this.logPath, '');
+			try {
+				writeFileSync(this.logPath, '');
+			} catch (error) {
+				this.tsLogger?.info?.(String(error));
+			}
 		}
 	}
 
@@ -102,5 +106,3 @@ class Logger extends DefaultLitLupeLogger {
 		return `[${new Date().toLocaleString()}] [${this.severityPrefix(level)}] `;
 	}
 }
-
-export const logger = new Logger();

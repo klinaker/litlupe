@@ -1,0 +1,63 @@
+{
+	"name": "@litlupe/language-server",
+	"version": "1.0.0",
+	"description": "Language intelligence for Lit templates and Web Components.",
+	"keywords": [
+		"language-server",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"litlupe",
+		"lsp",
+		"typescript",
+		"web components"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/klinaker/litlupe.git"
+	},
+	"bin": {
+		"litlupe-lsp": "lib/cli.js"
+	},
+	"files": [
+		"lib/"
+	],
+	"os": [
+		"linux",
+		"darwin"
+	],
+	"type": "module",
+	"exports": {},
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
+	"scripts": {
+		"build": "node ./node_modules/typescript/bin/tsc --pretty",
+		"prepublishOnly": "pnpm build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"watch": "node ./node_modules/typescript/bin/tsc --watch --pretty",
+		"benchmark": "node scripts/benchmark-server.mjs",
+		"benchmark:generate": "node scripts/generate-benchmark-project.mjs",
+		"benchmark:profile": "node scripts/profile-analysis.mjs"
+	},
+	"dependencies": {
+		"@litlupe/analyzer": "workspace:^1.0.0",
+		"jsonc-parser": "catalog:",
+		"typescript": "catalog:",
+		"typescript-7.1": "catalog:",
+		"vscode-languageserver": "catalog:",
+		"vscode-languageserver-textdocument": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"lit": "catalog:",
+		"vitest": "catalog:",
+		"vscode-jsonrpc": "catalog:"
+	},
+	"engines": {
+		"node": "^24 || ^26"
+	}
+}

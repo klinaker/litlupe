@@ -6,15 +6,65 @@ LitLupe builds on [JackRobards’ fork](https://github.com/JackRobards/lit-analy
 
 ## Packages
 
-A pnpm workspace with three ESM-only npm packages:
+A pnpm workspace with four ESM-only npm packages plus an IntelliJ plugin:
 
 - [**`@litlupe/web-component-analyzer`**](./packages/web-component-analyzer) — maintained fork of `web-component-analyzer`.
 - [**`@litlupe/analyzer`**](./packages/analyzer) — core analysis engine, compiler adapters (TypeScript 6 + optional TypeScript 7.1), and `litlupe` CLI.
 - [**`@litlupe/ts-plugin`**](./packages/ts-plugin) — TypeScript 6 language service plugin (`tsserver`).
+- [**`@litlupe/language-server`**](./packages/language-server) — standalone Language Server Protocol (LSP) executable (`litlupe-lsp`) for TypeScript and JavaScript projects.
+- [**LitLupe for IntelliJ**](./intellij) — IntelliJ IDEA Ultimate and WebStorm bridge plugin.
+
+## Editor setup
+
+### IntelliJ IDEA Ultimate & WebStorm
+
+Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2026.3, then add the language server to each project:
+
+```sh
+npm install -D @litlupe/language-server
+```
+
+Open a trusted project containing `tsconfig.json` or `jsconfig.json` and a JS or TS file. LitLupe supplies template diagnostics, completions, hover, definitions, rename, and quick fixes, including missing imports. Keep the IDE's TypeScript service enabled for ordinary code, signature help, highlighting, and formatting. No `tsconfig.json` plugin entry or compiler change is required.
+
+npm, pnpm, and Yarn with `node_modules` are supported. Use a configured local Node interpreter or a compatible Node on `PATH`. Configure automatic startup, template injection, restart, and workspace-local overrides under **Languages & Frameworks → LitLupe**.
+
+For optional team onboarding, merge the following into a versioned `.idea/externalDependencies.xml` (LitLupe never edits this file):
+
+```xml
+<project version="4">
+  <component name="ExternalDependencies">
+    <plugin id="io.github.litlupe" />
+  </component>
+</project>
+```
+
+### Other editors & LSP clients
+
+- **Generic LSP clients** (including manual registration in IDEA 2026.3+, after disabling automatic startup in LitLupe settings): install `@litlupe/language-server` and register `node_modules/.bin/litlupe-lsp --stdio`. See [`@litlupe/language-server`](./packages/language-server/README.md) for file extensions, configuration section, and backend options.
+- **TypeScript 6 `tsserver` editors** (such as VS Code): see [`@litlupe/ts-plugin`](./packages/ts-plugin/README.md). Use one Lit editor provider per session.
+
+## Shared configuration
+
+All three hosts (`@litlupe/analyzer` CLI, `@litlupe/ts-plugin`, and `@litlupe/language-server`) work without a configuration file. To share settings across them, create `.litluperc.json`:
+
+```json
+{
+	"strict": true,
+	"rules": {
+		"no-unknown-event": "warn",
+		"no-missing-import": "error"
+	},
+	"globalTags": ["app-shell"]
+}
+```
+
+The nearest `.litluperc.json` overrides `tsconfig.json` plugin settings; explicit host or CLI options take priority. See [config.schema.json](./packages/analyzer/src/config.schema.json) (also exported as `@litlupe/analyzer/config.schema.json`) for all supported options.
+
+`compilerBackend` is used only by `@litlupe/language-server`: the default `"automatic"` runs TypeScript 7.1 with automatic per-project fallback to TypeScript 6, while `"typescript6"` always uses TypeScript 6. See [`@litlupe/language-server`](./packages/language-server/README.md#compiler-backend) for details.
 
 ## Migrating from lit-analyzer
 
-Use TypeScript 6.x for `@litlupe/analyzer` and `@litlupe/ts-plugin`. Replace the packages you use and update imports and lockfiles:
+Use TypeScript 6.x for `@litlupe/analyzer` and `@litlupe/ts-plugin`; `@litlupe/language-server` supports both TypeScript 6 and TypeScript 7 projects. Replace the packages you use and update imports and lockfiles:
 
 | Previous package                              | LitLupe package                   |
 | --------------------------------------------- | --------------------------------- |
@@ -42,7 +92,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-All three npm packages emit to `lib/`. Run `pnpm watch` inside a package directory to rebuild continuously.
+All four npm packages emit to `lib/`. Run `pnpm watch` inside a package directory to rebuild continuously.
 
 ### Run & test
 
@@ -67,6 +117,9 @@ Filter `@litlupe/analyzer` to a single compiler backend when iterating:
 COMPILER_BACKEND=typescript6 pnpm --filter @litlupe/analyzer test
 COMPILER_BACKEND=typescript71 pnpm --filter @litlupe/analyzer test
 ```
+
+- **IntelliJ plugin**: see [intellij/README.md](./intellij/README.md).
+- **Language server benchmarks**: see [packages/language-server/README.md](./packages/language-server/README.md#benchmarks).
 
 ### Tooling
 

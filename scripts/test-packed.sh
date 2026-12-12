@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+server="$PWD/packages/language-server"
+bridge="$PWD/intellij"
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
 ts6=$(node -p "require('./packages/analyzer/node_modules/typescript/package.json').version")
@@ -12,12 +14,16 @@ cd "$consumer"
 echo '{"name":"packed-consumer","private":true,"type":"module"}' > package.json
 echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc
 echo "Installing tarballs with TypeScript $ts6"
-npm install --ignore-scripts --no-audit --no-fund ./*.tgz "typescript@$ts6"
+npm install --ignore-scripts --no-audit --no-fund ./litlupe-{analyzer,web-component-analyzer,ts-plugin}-*.tgz "typescript@$ts6"
 
 echo "Checking ESM APIs and CJS bridge without the optional peer"
 test ! -d node_modules/typescript-7.1
+echo '{"strict":true}' > .litluperc.json
 cat > consumer.mts <<'TS'
 import { LitLupe } from '@litlupe/analyzer';
+import { makeConfig, mergeConfig, readConfig } from '@litlupe/analyzer/config';
+if (readConfig('.').strict !== true) throw Error('Packed config validation failed');
+if (makeConfig(mergeConfig(readConfig('.'), {strict: true})).rules['no-unknown-tag-name'] !== 'warn') throw Error('Missing config API');
 import { analyzeText } from '@litlupe/web-component-analyzer';
 if (typeof LitLupe !== 'function' || typeof analyzeText !== 'function') throw Error('Missing API');
 TS
@@ -48,3 +54,57 @@ if (typeof TypeScript71Compiler !== 'function') throw Error('Missing adapter');
 TS
 "${tsc[@]}" --lib es2022,dom,esnext.disposable adapter.mts
 node adapter.mjs
+
+echo "Checking LitLupe tarball contents"
+tar -tzf litlupe-language-server-*.tgz > contents.txt
+for entry in lib/cli.js lib/analysis-worker.js README.md LICENSE.md; do
+  grep -ix "package/$entry" contents.txt
+done
+if grep -E '^package/(node_modules|src|test)/' contents.txt; then exit 1; fi
+
+for mode in ts6 ts7 none pnpm; do
+  echo "Installing LitLupe in fresh $mode consumer"
+  mkdir "$consumer/$mode"
+  cd "$consumer/$mode"
+  cp "$server"/test/fixture/missing-import/* .
+  echo '{"name":"litlupe-consumer","private":true,"type":"module"}' > package.json
+  cp ../.npmrc .
+  analyzer=(../litlupe-analyzer-*.tgz)
+  wca=(../litlupe-web-component-analyzer-*.tgz)
+  package=(../litlupe-language-server-*.tgz)
+  compiler=""
+  case $mode in
+    ts6) compiler=$ts6 ;;
+    ts7|pnpm) compiler=$ts71 ;;
+  esac
+  if [[ $mode == pnpm ]]; then
+    cat > pnpm-workspace.yaml <<YAML
+overrides:
+  '@litlupe/analyzer': file:$analyzer
+  '@litlupe/web-component-analyzer': file:$wca
+YAML
+    pnpm add --ignore-scripts -D "$package" "typescript@$compiler"
+  else
+    npm pkg set "overrides.@litlupe/analyzer=file:$analyzer" "overrides.@litlupe/web-component-analyzer=file:$wca"
+    npm install --ignore-scripts --no-audit --no-fund -D "$package" ${compiler:+"typescript@$compiler"}
+  fi
+  if [[ -n $compiler ]]; then
+    test "$(node -p "require('./node_modules/typescript/package.json').version")" = "$compiler"
+  else
+    node -e "require('node:assert/strict').equal(require('./package.json').devDependencies.typescript, undefined)"
+  fi
+  bin=node_modules/.bin/litlupe-lsp
+  installed=node_modules/@litlupe/language-server
+  test "$("$bin" --version)" = "$(node -p "require('./$installed/package.json').version")"
+  "$bin" --help | grep -q -- --stdio
+  node -e "const pub=require('./$installed/package.json').publishConfig;require('node:assert/strict').deepEqual(pub,{access:'public',registry:'https://registry.npmjs.org/'})"
+  echo "Checking both installed workers and real stdio requests in $mode"
+  export LITLUPE_SERVER_SCRIPT="$(node -p "require('fs').realpathSync('$installed/lib/cli.js')")"
+  if [[ ${LITLUPE_TEST_BRIDGE:-} == 1 ]]; then
+    echo "Resolving the installed bin through IntelliJ package discovery"
+    "$bridge/gradlew" -p "$bridge" resolvePackedServer "-PpackedRoot=$PWD"
+    test "$(cat resolved-server.txt)" = "$LITLUPE_SERVER_SCRIPT"
+  fi
+  export LITLUPE_FIXTURE_DIR="$(node -p 'process.cwd()')"
+  (cd "$server" && node_modules/.bin/vitest run test/stdio.test.ts -t 'serves Lit operations')
+done

@@ -10,7 +10,7 @@ Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 
 npm install -D @litlupe/analyzer
 ```
 
-For editor integration in TypeScript 6 `tsserver` editors, install [`@litlupe/ts-plugin`](https://github.com/klinaker/litlupe/tree/main/packages/ts-plugin).
+For editor integration, use [`@litlupe/language-server`](https://github.com/klinaker/litlupe/tree/main/packages/language-server) (IntelliJ and LSP clients, TypeScript 6 and 7) or [`@litlupe/ts-plugin`](https://github.com/klinaker/litlupe/tree/main/packages/ts-plugin) (TypeScript 6 `tsserver` editors).
 
 ## CLI usage
 
@@ -26,7 +26,7 @@ npx litlupe --strict --rules.no-unknown-tag-name off
 
 ### Configuration
 
-You can configure the CLI with command-line flags or via `tsconfig.json` `compilerOptions.plugins` (see [`@litlupe/ts-plugin`](https://github.com/klinaker/litlupe/tree/main/packages/ts-plugin)).
+Share rule settings across the CLI, TS6 plugin, and language server with [`.litluperc.json`](https://github.com/klinaker/litlupe#shared-configuration) (see [config.schema.json](https://github.com/klinaker/litlupe/blob/main/packages/analyzer/src/config.schema.json)). Legacy `tsconfig.json` `compilerOptions.plugins` settings are still read as a fallback; `.litluperc.json` overrides `tsconfig.json`, and CLI flags take highest priority.
 
 Run `npx litlupe --help` for the full list of options and rules. Key CLI flags:
 
@@ -79,6 +79,8 @@ const analyzer = new LitLupe(new DefaultLitLupeContext({ compiler }));
 ```
 
 The host supplies the synchronous API, current snapshot, and project config path, and owns their lifetime. Include `ESNext.Disposable` in your TypeScript `lib` if your target lacks disposable symbols. Only `@litlupe/analyzer/typescript71` references the optional compiler declarations.
+
+**Shared configuration helpers:** import `makeConfig`, `readConfig`, and `mergeConfig` from `@litlupe/analyzer/config`, or import the JSON Schema from `@litlupe/analyzer/config.schema.json`.
 
 ## Documentation
 

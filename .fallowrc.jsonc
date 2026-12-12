@@ -1,6 +1,9 @@
 {
 	"$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
-	"entry": ["packages/analyzer/src/lib/cli/cli.ts"],
+	"entry": [
+		"packages/language-server/src/analysis-worker.ts",
+		"packages/analyzer/src/lib/cli/cli.ts",
+	],
 	"publicPackages": ["@litlupe/analyzer", "@litlupe/ts-plugin", "@litlupe/web-component-analyzer"],
 	"ignorePatterns": ["packages/web-component-analyzer/src/test/flavors/lwc/comp/**"],
 }

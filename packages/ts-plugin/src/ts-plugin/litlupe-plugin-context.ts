@@ -1,13 +1,13 @@
-import type { DefaultLitLupeLogger, LitLupeConfig } from '@litlupe/analyzer';
+import type { LitLupeConfig } from '@litlupe/analyzer';
 import type ts from 'typescript';
 import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
 
 import { DefaultLitLupeContext } from '@litlupe/analyzer';
 
-import { logger } from '../logger.js';
+import { Logger } from '../logger.js';
 
 export class LitLupePluginContext extends DefaultLitLupeContext {
-	override logger: DefaultLitLupeLogger = logger;
+	override logger = new Logger();
 
 	get ts(): typeof ts {
 		return this.handler.ts!;
@@ -23,14 +23,14 @@ export class LitLupePluginContext extends DefaultLitLupeContext {
 			(this.config.logging !== config.logging || this.config.cwd !== config.cwd);
 
 		// Setup logging
-		logger.cwd = config.cwd;
+		this.logger.cwd = config.cwd;
 
 		super.updateConfig(config);
 
 		if (hasChangedLogging) {
-			logger.resetLogs();
+			this.logger.resetLogs();
 		}
 
-		logger.debug('Updating the config', config);
+		this.logger.debug('Updating the config', config);
 	}
 }

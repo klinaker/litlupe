@@ -1,8 +1,7 @@
 import type { LanguageService } from 'typescript';
 
+import type { Logger } from './logger.js';
 import type { LitLupeTsPlugin } from './ts-plugin/ts-plugin.js';
-
-import { logger } from './logger.js';
 
 type LanguageServiceMethod = (...args: any[]) => any;
 
@@ -41,7 +40,7 @@ export function decorateLanguageService(
 				return oldMethod(...arguments);
 			}
 
-			return wrapTryCatch(newMethod, oldMethod, methodName)(...arguments);
+			return wrapTryCatch(newMethod, oldMethod, methodName, plugin.context.logger)(...arguments);
 		};
 	}
 
@@ -71,6 +70,7 @@ function wrapTryCatch<T extends (...args: unknown[]) => unknown>(
 	newMethod: T,
 	oldMethod: T,
 	methodName: string,
+	logger: Logger,
 ): T {
 	return ((...args: unknown[]) => {
 		try {
@@ -104,6 +104,7 @@ function wrapLog<T extends LanguageServiceMethod>(
 	plugin: LitLupeTsPlugin,
 ): T {
 	return ((...args: unknown[]) => {
+		const logger = plugin.context.logger;
 		if (plugin.context.config.logging === 'verbose') {
 			const startTime = Date.now();
 			logger.verbose(`[${name}] Called`);

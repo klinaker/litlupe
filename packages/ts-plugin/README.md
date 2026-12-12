@@ -4,7 +4,7 @@ TypeScript 6 language service (`tsserver`) plugin that adds type checking and co
 
 Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 || ^26` on Linux or macOS.
 
-For CLI / CI checks, use [`@litlupe/analyzer`](https://github.com/klinaker/litlupe/tree/main/packages/analyzer). Use one Lit editor provider per session.
+For LSP editors (including IntelliJ IDEA / WebStorm) or TypeScript 7 projects, use [`@litlupe/language-server`](https://github.com/klinaker/litlupe/tree/main/packages/language-server). For CLI / CI checks, use [`@litlupe/analyzer`](https://github.com/klinaker/litlupe/tree/main/packages/analyzer). Use one Lit editor provider per session.
 
 ## Installation
 
@@ -28,9 +28,11 @@ Register the plugin in your [`tsconfig.json`](https://www.typescriptlang.org/doc
 
 ## Configuration
 
-Pass plugin options directly inside the `tsconfig.json` plugin entry (for example, `"strict": true` and `"rules": { "no-unknown-event": "warn" }`).
+The recommended way to configure rules across `@litlupe/ts-plugin`, the CLI, and `@litlupe/language-server` is a shared [`.litluperc.json`](https://github.com/klinaker/litlupe#shared-configuration). The nearest `.litluperc.json` overrides `tsconfig.json` plugin options; explicit host options take priority.
 
-Supported options: `strict`, `rules`, `disable`, `logging`, `securitySystem`, `cwd`, `format`, `dontShowSuggestions`, `dontSuggestConfigChanges`, `htmlTemplateTags`, `cssTemplateTags`, `globalTags`, `globalAttributes`, `globalEvents`, `customHtmlData`, `maxProjectImportDepth`, `maxNodeModuleImportDepth`.
+You can also pass options directly inside the `tsconfig.json` plugin entry (for example, `"strict": true` and `"rules": { "no-unknown-event": "warn" }`).
+
+See [config.schema.json](https://github.com/klinaker/litlupe/blob/main/packages/analyzer/src/config.schema.json) for all supported options (`strict`, `rules`, `disable`, `logging`, `securitySystem`, `cwd`, `format`, `dontShowSuggestions`, `dontSuggestConfigChanges`, `htmlTemplateTags`, `cssTemplateTags`, `globalTags`, `globalAttributes`, `globalEvents`, `customHtmlData`, `maxProjectImportDepth`, `maxNodeModuleImportDepth`).
 
 ## Documentation
 

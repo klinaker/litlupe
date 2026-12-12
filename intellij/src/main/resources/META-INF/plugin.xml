@@ -1,0 +1,26 @@
+<idea-plugin>
+    <id>io.github.litlupe</id>
+    <name>LitLupe</name>
+    <vendor url="https://github.com/klinaker">klinaker</vendor>
+    <description><![CDATA[
+        <p>Language intelligence for Lit templates and Web Components. Independently maintained by klinaker.</p>
+        <p>The plugin starts the project-local @litlupe/language-server over LSP. It does not replace the JavaScript plugin's TypeScript highlighting, completion, or diagnostics.</p>
+        <p>HTML, SVG, and CSS highlighting for the <code>html</code>, <code>svg</code>, and <code>css</code> tags imported from <code>lit</code> is a language injection, so it does not depend on the language server.</p>
+    ]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.lang</depends>
+    <depends>com.intellij.modules.lsp</depends>
+    <depends>JavaScript</depends>
+    <depends>com.intellij.css</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <platform.lsp.integrationProvider implementation="io.github.litlupe.LitIntegrationProvider"/>
+        <multiHostInjector implementation="io.github.litlupe.LitTemplateInjector"/>
+        <notificationGroup id="LitLupe" displayType="BALLOON" isLogByDefault="true"/>
+        <projectConfigurable
+            parentId="language"
+            instance="io.github.litlupe.LitLupeConfigurable"
+            id="io.github.litlupe.settings"
+            displayName="LitLupe"/>
+    </extensions>
+</idea-plugin>

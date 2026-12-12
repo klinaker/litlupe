@@ -8,3 +8,8 @@ pnpm-publish-summary.json
 .tsbuildinfo*
 
 /packages/*/lib
+
+/intellij/.gradle/
+/intellij/.intellijPlatform/
+/intellij/build/
+/intellij/.kotlin/

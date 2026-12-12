@@ -1,0 +1,124 @@
+import type { LitDefinition, LitRenameLocation, SourceFileRange } from '@litlupe/analyzer';
+
+import { makeConfig } from '@litlupe/analyzer';
+import assert from 'node:assert/strict';
+import { test } from 'vitest';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+
+import {
+	rangeFromOffsets,
+	translateCodeActions,
+	translateDefinition,
+	translateDiagnostics,
+	translateRenameEdits,
+} from '../lib/translate.js';
+
+test('translation uses UTF-16 document offsets across CRLF and clamps positions', () => {
+	const document = TextDocument.create(
+		'file:///component.ts',
+		'typescript',
+		1,
+		'😀\r\n<x-item>\r\n',
+	);
+	assert.equal(document.offsetAt({ line: 1, character: 2 }), 6);
+	assert.equal(document.offsetAt({ line: 50, character: 20 }), document.getText().length);
+	assert.deepEqual(rangeFromOffsets(document, 4, 12), {
+		start: { line: 1, character: 0 },
+		end: { line: 1, character: 8 },
+	});
+});
+
+test('plain definition and rename targets resolve each file through its document', () => {
+	const first = TextDocument.create('file:///first.ts', 'typescript', 7, 'unsaved\nFirst');
+	const second = TextDocument.create('file:///second.ts', 'typescript', 0, '\r\nSecond');
+	const documents = new Map([
+		['/first.ts', first],
+		['/second.ts', second],
+	]);
+	const targets = [
+		{ fileName: '/first.ts', range: { start: 8, end: 13 } },
+		{ fileName: '/second.ts', range: { start: 2, end: 8 } },
+	];
+	const definition = {
+		fromRange: { start: 0, end: 1 },
+		targets,
+	} as LitDefinition;
+	assert.deepEqual(
+		translateDefinition(definition, (name) => documents.get(name)),
+		[
+			{
+				uri: first.uri,
+				range: {
+					start: { line: 1, character: 0 },
+					end: { line: 1, character: 5 },
+				},
+			},
+			{
+				uri: second.uri,
+				range: {
+					start: { line: 1, character: 0 },
+					end: { line: 1, character: 6 },
+				},
+			},
+		],
+	);
+	const edits = translateRenameEdits(targets as LitRenameLocation[], 'Renamed', (name) =>
+		documents.get(name),
+	);
+	assert.deepEqual(Object.keys(edits), [first.uri, second.uri]);
+	assert.equal(edits[second.uri][0].newText, 'Renamed');
+});
+
+test('plain diagnostics are positioned with the open document text', () => {
+	const document = TextDocument.create(
+		'file:///component.ts',
+		'typescript',
+		2,
+		'// overlay\n<x-item>',
+	);
+	const diagnostics = translateDiagnostics(
+		[
+			{
+				fileName: '/component.ts',
+				location: { start: 12, end: 18 } as SourceFileRange,
+				message: 'Unknown element',
+				severity: 'warning',
+				source: 'no-unknown-tag-name',
+			},
+		],
+		document,
+		makeConfig({}),
+	);
+	assert.deepEqual(diagnostics[0].range, {
+		start: { line: 1, character: 1 },
+		end: { line: 1, character: 7 },
+	});
+});
+
+test('code actions translate edits across default and explicit files', () => {
+	const document = TextDocument.create(
+		'file:///component.ts',
+		'typescript',
+		1,
+		'html`<div .titel=${1}></div>`',
+	);
+	const actions = translateCodeActions(
+		[
+			{
+				name: 'rename-prop',
+				message: "Change to 'title'",
+				actions: [{ range: { start: 11, end: 16 }, newText: 'title' }],
+			},
+		],
+		'/component.ts',
+		(name) => (name === '/component.ts' ? document : undefined),
+	);
+	assert.equal(actions.length, 1);
+	assert.equal(actions[0].title, "Change to 'title'");
+	assert.deepEqual(actions[0].edit?.changes?.[document.uri], [
+		{
+			range: { start: { line: 0, character: 11 }, end: { line: 0, character: 16 } },
+			newText: 'title',
+		},
+	]);
+});

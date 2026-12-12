@@ -1,0 +1,351 @@
+import type { TestContext } from 'vitest';
+
+import assert from 'node:assert/strict';
+import { test, vi } from 'vitest';
+
+import type { CompilerBackendSetting } from '../lib/compiler-backend.js';
+import type { Work, WorkerEvent, DocumentSnapshot } from '../lib/worker-protocol.js';
+
+import { ProjectScheduler, AnalysisCancelled } from '../lib/project-scheduler.js';
+
+const document = (uri = 'file:///app.ts', version = 1): DocumentSnapshot => ({
+	uri,
+	version,
+	languageId: 'typescript',
+	text: `version ${version}`,
+});
+
+function fixture(t: TestContext) {
+	vi.useFakeTimers();
+	t.onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const workers: Array<{
+		receive: (event: WorkerEvent) => void;
+		fail: (error: Error) => void;
+		jobs: Work[];
+		disposed: boolean;
+		backend: CompilerBackendSetting;
+	}> = [];
+	const publications: Array<{ document: DocumentSnapshot; result: unknown }> = [];
+	const errors: Error[] = [];
+	const fallbacks: string[] = [];
+	let idle = false;
+	const scheduler = new ProjectScheduler(
+		(receive, fail, backend) => {
+			const worker = { receive, fail, jobs: [] as Work[], disposed: false, backend };
+			workers.push(worker);
+			return {
+				post: (work) => worker.jobs.push(work),
+				dispose: () => {
+					worker.disposed = true;
+				},
+			};
+		},
+		{
+			diagnostics: (doc, result) => publications.push({ document: doc, result }),
+			log: () => {},
+			error: (error) => errors.push(error),
+			fallback: (reason) => fallbacks.push(reason),
+			idle: () => {
+				idle = true;
+			},
+		},
+	);
+	t.onTestFinished(() => scheduler.dispose());
+	const finish = (work: Work, result: unknown = [], cancelled = false) =>
+		workers
+			.at(-1)!
+			.receive({ type: 'result', id: work.id, revision: work.revision, result, cancelled });
+	return {
+		scheduler,
+		workers,
+		publications,
+		errors,
+		fallbacks,
+		finish,
+		idle: () => idle,
+		tick: (ms: number) => vi.advanceTimersByTime(ms),
+		ready: () => workers.at(-1)!.receive({ type: 'ready' }),
+	};
+}
+
+test('rapid edits coalesce, retain all latest overlays and publish only the latest version', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	for (let version = 2; version <= 10; version++) {
+		f.tick(20);
+		f.scheduler.update(document(undefined, version));
+	}
+	f.tick(149);
+	assert.equal(f.workers[0].jobs.length, 0);
+	f.tick(1);
+	const job = f.workers[0].jobs[0];
+	assert.equal(job.documents[0].version, 10);
+	f.scheduler.update(document(undefined, 11));
+	assert.equal(Atomics.load(new Int32Array(job.cancellation), 0), 1);
+	f.finish(job, ['stale']);
+	assert.equal(f.publications.length, 0);
+	f.tick(150);
+	const next = f.workers[0].jobs[1];
+	f.finish(next, ['fresh']);
+	assert.equal(f.publications[0].document.version, 11);
+});
+
+test('automatic restarts TypeScript 7.1 once, then falls back to TypeScript 6 with one notification', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.tick(150);
+	const changed = [{ uri: 'file:///peer.ts', type: 1 as const }];
+	f.scheduler.changedFiles(changed);
+	f.finish(f.workers[0].jobs[0]);
+	f.tick(150);
+	assert.deepEqual(f.workers[0].jobs.at(-1)!.fileChanges, changed);
+	f.workers[0].receive({ type: 'backendFailure', reason: 'compiler pipe closed' });
+	assert.equal(f.workers[1].backend, 'automatic');
+	f.ready();
+	f.tick(150);
+	assert.deepEqual(f.workers[1].jobs[0].fileChanges, changed);
+	f.workers[1].receive({ type: 'backendFailure', reason: 'compiler pipe closed again' });
+	assert.equal(f.workers[2].backend, 'typescript6');
+	assert.equal(f.fallbacks.length, 1);
+	assert.match(f.fallbacks[0], /crashed again.*compiler pipe closed again/);
+	f.ready();
+	f.tick(150);
+	f.finish(f.workers[2].jobs[0], ['fallback result']);
+	assert.equal(f.publications.length, 1);
+	// A late event from the disposed generation cannot produce a second notification.
+	f.workers[0].receive({ type: 'fallback', reason: 'late event' });
+	f.workers[2].receive({ type: 'fallback', reason: 'duplicate' });
+	assert.equal(f.fallbacks.length, 1);
+});
+
+for (const reason of [
+	'TypeScript 7.1 failed to start: spawn tsc EACCES',
+	"TypeScript 7.1 rejected the Project config: Option 'baseUrl' was removed.",
+]) {
+	test(`worker fallback is reported once and survives a worker restart: ${reason}`, (t) => {
+		const f = fixture(t);
+		f.scheduler.update(document());
+		f.workers[0].receive({ type: 'fallback', reason });
+		f.workers[0].receive({ type: 'fallback', reason });
+		f.ready();
+		f.workers[0].fail(new Error('worker failed after fallback'));
+		assert.equal(f.workers[1].backend, 'typescript6');
+		f.workers[1].receive({ type: 'fallback', reason });
+		assert.deepEqual(f.fallbacks, [reason.endsWith('.') ? reason : reason + '.']);
+	});
+}
+
+test('changing Compiler backend recreates the Project worker with current Overlays', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.tick(150);
+	const old = f.workers[0].jobs[0];
+	f.scheduler.configure({ compilerBackend: 'typescript6' });
+	assert.equal(f.workers[0].disposed, true);
+	assert.equal(Atomics.load(new Int32Array(old.cancellation), 0), 1);
+	assert.equal(f.workers[1].backend, 'typescript6');
+	f.workers[0].receive({
+		type: 'result',
+		id: old.id,
+		revision: old.revision,
+		result: ['stale'],
+		cancelled: false,
+	});
+	f.ready();
+	f.tick(150);
+	assert.deepEqual(f.workers[1].jobs[0].documents, [document()]);
+	f.finish(f.workers[1].jobs[0]);
+	f.scheduler.configure({ compilerBackend: 'automatic' });
+	assert.equal(f.workers[2].backend, 'automatic');
+});
+
+test('interactive requests preempt diagnostics and background peers remain deferred', async (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.tick(150);
+	f.finish(f.workers[0].jobs.at(-1)!);
+	f.scheduler.update(document('file:///peer.ts'));
+	f.tick(150);
+	f.finish(f.workers[0].jobs.at(-1)!);
+	f.tick(350);
+	f.finish(f.workers[0].jobs.at(-1)!);
+	const baseline = f.workers[0].jobs.length;
+	f.scheduler.update(document(undefined, 2));
+	f.tick(150);
+	const diagnostic = f.workers[0].jobs.at(-1)!;
+	const task = f.scheduler.request('hover', 'file:///app.ts', {});
+	assert.equal(Atomics.load(new Int32Array(diagnostic.cancellation), 0), 1);
+	f.finish(diagnostic, [], true);
+	const request = f.workers[0].jobs.at(-1)!;
+	assert.equal(request.operation, 'hover');
+	f.finish(request, { contents: 'hover' });
+	assert.deepEqual(await task.promise, { contents: 'hover' });
+	const resumed = f.workers[0].jobs.at(-1)!;
+	assert.equal(resumed.operation, 'diagnostics');
+	f.finish(resumed);
+	f.tick(349);
+	assert.equal(f.workers[0].jobs.length, baseline + 3);
+	f.tick(1);
+	assert.equal(f.workers[0].jobs.length, baseline + 4);
+});
+
+test('edits in two documents both stay ahead of background refresh', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.scheduler.update(document('file:///peer.ts'));
+	f.ready();
+	f.tick(150);
+	const first = f.workers[0].jobs[0];
+	f.finish(first);
+	assert.equal(f.workers[0].jobs.length, 2);
+	assert.notDeepEqual(first.params, f.workers[0].jobs[1].params);
+});
+
+test('client cancellation, configuration and close/reopen reject stale request and diagnostic results', async (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	const cancelled = f.scheduler.request('completion', document().uri, {});
+	const cancellation = assert.rejects(
+		cancelled.promise,
+		(error) => error instanceof AnalysisCancelled && error.code === -32800,
+	);
+	cancelled.cancel();
+	await cancellation;
+	f.finish(f.workers[0].jobs[0], {}, true);
+	const pending = f.scheduler.request('rename', document().uri, {});
+	const stale = assert.rejects(
+		pending.promise,
+		(error) => error instanceof AnalysisCancelled && error.code === -32801,
+	);
+	f.scheduler.configure({ strict: true });
+	await stale;
+	f.finish(f.workers[0].jobs[1], {});
+	f.tick(500);
+	const old = f.workers[0].jobs[2];
+	f.scheduler.close(document().uri);
+	f.scheduler.update(document());
+	f.finish(old, ['old lifecycle']);
+	assert.equal(f.publications.length, 0);
+	f.tick(150);
+	f.finish(f.workers[0].jobs[3], ['new lifecycle']);
+	assert.equal(f.publications.length, 1);
+});
+
+test('disk changes invalidate results and conservatively refresh open peers', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.tick(150);
+	const old = f.workers[0].jobs[0];
+	f.workers[0].receive({ type: 'changed' });
+	f.tick(50);
+	f.finish(old, ['stale']);
+	assert.equal(f.publications.length, 0);
+	f.tick(500);
+	const next = f.workers[0].jobs[1];
+	assert.ok(next.revision > old.revision);
+	f.finish(next);
+	assert.equal(f.publications.length, 1);
+});
+
+test('one worker recovery replays current buffers, a second failure does not loop', async (t) => {
+	const f = fixture(t);
+	f.scheduler.configure({ compilerBackend: 'typescript6' });
+	f.scheduler.update(document());
+	f.ready();
+	const task = f.scheduler.request('hover', document().uri, {});
+	const rejected = assert.rejects(task.promise, /crashed/);
+	f.workers[0].fail(new Error('crashed'));
+	await rejected;
+	assert.equal(f.workers[0].disposed, true);
+	assert.equal(f.workers.length, 2);
+	f.ready();
+	f.tick(500);
+	assert.equal(f.workers[1].jobs[0].documents[0].text, document().text);
+	f.workers[1].fail(new Error('crashed again'));
+	f.scheduler.update(document(undefined, 2));
+	assert.equal(f.workers.length, 2);
+	assert.equal(f.errors.length, 2);
+});
+
+test('disabled analysis does not clear existing publications and idle sessions terminate', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.tick(150);
+	f.finish(f.workers[0].jobs[0], ['warning']);
+	f.scheduler.configure({ disable: true });
+	f.tick(1000);
+	assert.equal(f.publications.length, 1);
+	assert.equal(f.workers[0].jobs.length, 1);
+	f.scheduler.close(document().uri);
+	f.tick(59_999);
+	assert.equal(f.idle(), false);
+	f.tick(1);
+	assert.equal(f.idle(), true);
+	assert.equal(f.workers[0].disposed, true);
+});
+
+for (const backend of ['automatic', 'typescript6'] as const) {
+	test(`analyzer exceptions on ${backend} restart once without attributing them to TypeScript 7.1`, (t) => {
+		const f = fixture(t);
+		f.scheduler.configure({ compilerBackend: backend });
+		f.scheduler.update(document());
+		for (let attempt = 0; attempt < 2; attempt++) {
+			f.ready();
+			f.tick(500);
+			const work = f.workers[attempt].jobs[0];
+			f.workers[attempt].receive({
+				type: 'result',
+				id: work.id,
+				revision: work.revision,
+				result: null,
+				cancelled: false,
+				error: 'analyzer exception',
+			});
+		}
+		assert.equal(f.workers.length, 2);
+		assert.equal(f.errors.length, 2);
+		assert.deepEqual(f.fallbacks, []);
+	});
+}
+
+test('two ordinary worker failures in Automatic do not force a compiler fallback', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.workers[0].fail(new Error('analyzer worker exception'));
+	f.workers[1].fail(new Error('another analyzer worker exception'));
+	assert.equal(f.workers.length, 2);
+	assert.equal(f.errors.length, 2);
+	assert.deepEqual(f.fallbacks, []);
+});
+
+test('a worker failure does not consume the TypeScript 7.1 process restart', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.workers[0].fail(new Error('unrelated worker failure'));
+	f.workers[1].receive({ type: 'backendFailure', reason: 'compiler process exited' });
+	assert.equal(f.workers[2].backend, 'automatic');
+	assert.deepEqual(f.fallbacks, []);
+	f.workers[2].receive({ type: 'backendFailure', reason: 'compiler process exited again' });
+	assert.equal(f.workers[3].backend, 'typescript6');
+	assert.equal(f.fallbacks.length, 1);
+});
+
+test('a compiler process restart does not reset the ordinary worker failure budget', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.workers[0].fail(new Error('first analyzer exception'));
+	f.workers[1].receive({ type: 'backendFailure', reason: 'compiler process exited' });
+	f.workers[2].fail(new Error('second analyzer exception'));
+	assert.equal(f.workers.length, 3);
+	assert.equal(f.errors.length, 3);
+	assert.deepEqual(f.fallbacks, []);
+});

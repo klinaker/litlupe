@@ -46,11 +46,12 @@
 			"files": [
 				"packages/analyzer/cli.js",
 				"packages/analyzer/src/lib/cli/**",
-				"packages/analyzer/src/lib/analyze/litlupe-logger.ts"
+				"packages/analyzer/src/lib/analyze/litlupe-logger.ts",
+				"packages/language-server/scripts/*.mjs",
+				"packages/language-server/src/cli.ts",
+				"packages/language-server/src/analysis-engine.ts"
 			],
-			"rules": {
-				"no-console": "off"
-			}
+			"rules": { "no-console": "off" }
 		}
 	]
 }
