@@ -3,10 +3,12 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 import type { LitCompiler } from '@litlupe/analyzer';
+import type { ChildProcess } from 'node:child_process';
 import type * as Sync from 'typescript-7.1/sync' with { 'resolution-mode': 'import' };
 import type { TestContext } from 'vitest';
 
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import {
 	accessSync,
 	constants,
@@ -25,6 +27,7 @@ import type { WorkerEvent } from '../lib/worker-protocol.js';
 
 import { AnalysisEngine } from '../lib/analysis-engine.js';
 import {
+	CompilerBackendFailure,
 	CompilerConfigRejected,
 	analyzerConfig,
 	compilerBackendSetting,
@@ -304,7 +307,7 @@ test('Snapshots expire between Work items and API disposal waits for a compiler 
 	const { API } = require('typescript-7.1/sync') as typeof Sync;
 	let closes = 0;
 	const snapshots: Sync.Snapshot[] = [];
-	const backend = new TypeScript71Backend(p.config, (options) => {
+	const backend = new TypeScript71Backend(p.config, undefined, (options) => {
 		const api = new API(options);
 		return new Proxy(api, {
 			get(target, key) {
@@ -350,6 +353,7 @@ test('TypeScript 6 selection never starts TypeScript 7.1; a startup failure fall
 		'typescript6',
 		() => {},
 		() => assert.fail(),
+		undefined,
 		startFailure,
 	);
 	t.onTestFinished(() => selected.dispose());
@@ -359,6 +363,7 @@ test('TypeScript 6 selection never starts TypeScript 7.1; a startup failure fall
 		'automatic',
 		() => {},
 		(reason) => reasons.push(reason),
+		undefined,
 		startFailure,
 	);
 	t.onTestFinished(() => fallback.dispose());
@@ -373,7 +378,7 @@ test('idle Project shutdown closes the TypeScript 7.1 API through its TransportF
 	const p = project(t);
 	const { API } = require('typescript-7.1/sync') as typeof Sync;
 	let closes = 0;
-	const backend = new TypeScript71Backend(p.config, (options) => {
+	const backend = new TypeScript71Backend(p.config, undefined, (options) => {
 		const api = new API(options);
 		return new Proxy(api, {
 			get(target, key) {
@@ -533,3 +538,86 @@ for (const setting of ['automatic', 'typescript6'] as const) {
 		);
 	});
 }
+
+/** The spawned `tsc --api` channel behind a backend (pinned TypeScript 7.1 internals). */
+function nativeChannel(backend: TypeScript71Backend): { child: ChildProcess; close(): void } {
+	return (
+		backend as unknown as { api: { client: { channel: { child: ChildProcess; close(): void } } } }
+	).api.client.channel;
+}
+
+test(
+	'a TypeScript 7.1 process that exited never reaches the next process through reused pipe descriptors',
+	{ timeout: 20_000 },
+	async (t) => {
+		const p = project(t);
+		const failures: string[] = [];
+		const exited = new TypeScript71Backend(p.config, (reason) => failures.push(reason));
+		t.onTestFinished(() => exited.dispose());
+		exited.withSnapshot(new Map(), () =>
+			assert.equal(text(exited.compiler, p.file), 'export const disk = 1;'),
+		);
+		const { child } = nativeChannel(exited);
+		const exit = once(child, 'exit');
+		child.kill('SIGKILL');
+		await exit;
+		// Reported while idle, before any request touches the pipes.
+		assert.equal(failures.length, 1);
+		assert.equal(failures[0], 'TypeScript 7.1 process exited (signal SIGKILL)');
+		// Node has now closed the exited process's pipes; a new process takes the lowest free descriptors.
+		const next = new TypeScript71Backend(p.config);
+		t.onTestFinished(() => next.dispose());
+		next.withSnapshot(new Map(), () =>
+			assert.equal(text(next.compiler, p.file), 'export const disk = 1;'),
+		);
+		assert.throws(
+			() => exited.withSnapshot(new Map([[p.file, 'export const stale = 1;']]), () => {}),
+			(error) => error instanceof CompilerBackendFailure && /exited/.test(error.message),
+		);
+		assert.throws(
+			() => text(exited.compiler, p.file),
+			(error) => error instanceof CompilerBackendFailure,
+		);
+		exited.dispose();
+		assert.equal(failures.length, 1);
+		next.withSnapshot(new Map([[p.file, 'export const next = 2;']]), () =>
+			assert.equal(text(next.compiler, p.file), 'export const next = 2;'),
+		);
+	},
+);
+
+test(
+	'a transport error inside withOperation marks the backend failed even when the caller swallows it',
+	{ timeout: 20_000 },
+	(t) => {
+		const p = project(t);
+		const peer = path.join(p.root, 'peer.ts');
+		writeFileSync(peer, 'export const peer = 1;');
+		const failures: string[] = [];
+		const backend = new TypeScript71Backend(p.config, (reason) => failures.push(reason));
+		t.onTestFinished(() => backend.dispose());
+		const channel = nativeChannel(backend);
+		backend.withSnapshot(new Map(), () => {
+			// Analyzer catches and swallows the failure inside withSnapshot.
+			assert.throws(
+				() =>
+					backend.compiler.withOperation((operation) => {
+						channel.close();
+						return operation.sourceFile(peer);
+					}),
+				(error) => error instanceof CompilerBackendFailure,
+			);
+			assert.equal(failures.length, 1);
+			assert.match(failures[0], /closed/i);
+			assert.throws(
+				() => text(backend.compiler, p.file),
+				(error) => error instanceof CompilerBackendFailure,
+			);
+		});
+		assert.throws(
+			() => backend.withSnapshot(new Map(), () => {}),
+			(error) => error instanceof CompilerBackendFailure,
+		);
+		assert.equal(failures.length, 1);
+	},
+);

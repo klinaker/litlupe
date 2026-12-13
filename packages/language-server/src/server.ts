@@ -121,7 +121,7 @@ export function startLitLanguageServer(
 		try {
 			state.shared = readConfig(directory, workspaceRoot);
 		} catch (error) {
-			connection.console.error(String(error));
+			connection.console.error(logErrorMessage(error));
 		}
 		let plugin: ProjectOptions | undefined;
 		try {
@@ -132,7 +132,7 @@ export function startLitLanguageServer(
 				plugin = readLitLupeConfigFromCompilerOptions(options);
 			}
 		} catch (error) {
-			connection.console.warn(String(error));
+			connection.console.warn(logErrorMessage(error));
 		}
 		const settings = withWorkspaceCwd(mergeConfig(plugin, state.shared, config), workspaceRoot);
 		state.session.configure(settings);
@@ -259,7 +259,7 @@ export function startLitLanguageServer(
 						}
 					},
 					log: (message) => connection.console.log(message),
-					error: (error) => connection.console.error(String(error)),
+					error: (error) => connection.console.error(logErrorMessage(error)),
 					idle: () => forget(project),
 					fallback: (reason) => {
 						if (fallbackProjects.has(project)) {
@@ -270,6 +270,9 @@ export function startLitLanguageServer(
 							configFile: project,
 							reason,
 						});
+					},
+					paused: (reason) => {
+						connection.window.showWarningMessage(reason);
 					},
 				},
 			);
@@ -352,7 +355,7 @@ export function startLitLanguageServer(
 					watchers: [{ globPattern: WATCHED_FILES_GLOB }],
 				})
 				.catch((error) => {
-					connection.console.warn(String(error));
+					connection.console.warn(logErrorMessage(error));
 					dynamicWatchedFiles = false;
 					for (const [project, state] of projects) {
 						watchSettings(project, state);
@@ -372,7 +375,7 @@ export function startLitLanguageServer(
 						updateConfig(partial);
 					}
 				})
-				.catch((error) => connection.console.error(String(error)));
+				.catch((error) => connection.console.error(logErrorMessage(error)));
 		}
 	});
 	connection.onDidChangeConfiguration((change) => updateConfig(readPartial(change.settings)));
@@ -468,4 +471,8 @@ export function startLitLanguageServer(
 	});
 	documents.listen(connection);
 	connection.listen();
+}
+
+function logErrorMessage(error: unknown): string {
+	return (error instanceof Error ? error.message : String(error)).replace(/^(?:Error:\s*)+/, '');
 }

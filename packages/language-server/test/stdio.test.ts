@@ -7,6 +7,7 @@ import type {
 } from 'vscode-languageserver/node.js';
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -269,7 +270,19 @@ if (!isMainThread) {
 		textDocument: { uri, languageId: 'typescript', version: 1, text },
 	});
 	assert.deepEqual((await opening).diagnostics, [], errors.join('\n'));
-	return { client, uri, text, element, definition, configFile, next, timings, fallbacks, errors };
+	return {
+		client,
+		pid: stdio.pid,
+		uri,
+		text,
+		element,
+		definition,
+		configFile,
+		next,
+		timings,
+		fallbacks,
+		errors,
+	};
 }
 
 test(
@@ -410,5 +423,167 @@ test(
 		writeFileSync(f.configFile, JSON.stringify(tsconfig));
 		assert.deepEqual((await changed).diagnostics, []);
 		assert.equal(f.timings.at(-1)?.backend, 'typescript6');
+	},
+);
+
+/** Direct child processes of the server: the TypeScript 7.1 API processes its Project workers spawn. */
+function serverChildren(pid: number) {
+	return execFileSync('ps', ['-axo', 'pid=,ppid=,stat=,args='], { encoding: 'utf8' })
+		.split('\n')
+		.map((line) => /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
+		.filter((match) => match != null && Number(match[2]) === pid)
+		.map((match) => ({
+			pid: Number(match![1]),
+			zombie: match![3].startsWith('Z'),
+			args: match![4],
+		}));
+}
+
+function nativeProcessPid(serverPid: number): number {
+	const native = serverChildren(serverPid).filter(
+		(child) => !child.zombie && child.args.includes('--api'),
+	);
+	assert.equal(native.length, 1, JSON.stringify(native));
+	return native[0].pid;
+}
+
+function killNativeProcess(serverPid: number): number {
+	const pid = nativeProcessPid(serverPid);
+	process.kill(pid, 'SIGKILL');
+	return pid;
+}
+
+/** Fail with a message instead of waiting for the test timeout when the server stops answering. */
+function settle<T>(promise: Promise<T>, what: string, ms = 10_000): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([
+		promise,
+		new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error(`${what} did not settle within ${ms}ms`)), ms);
+		}),
+	]).finally(() => clearTimeout(timer));
+}
+
+test(
+	'stdio TypeScript 7.1 recovers when its native process exits between requests: restart, then TypeScript 6',
+	{ timeout: 60_000 },
+	async (t) => {
+		const f = await temporaryServer(t);
+		const typo = f.text.replace('"hello"', '123');
+		for (const [index, backend] of (['typescript71', 'typescript6'] as const).entries()) {
+			const killed = killNativeProcess(f.pid);
+			// Let the idle Project worker observe the exit (and Node close the pipes) before the next request.
+			await vi.waitFor(
+				() =>
+					assert.ok(!serverChildren(f.pid).some((child) => child.pid === killed && !child.zombie)),
+				{ timeout: 5_000 },
+			);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			const version = 2 + index * 2;
+			const changed = f.next();
+			await f.client.sendNotification('textDocument/didChange', {
+				textDocument: { uri: f.uri, version },
+				contentChanges: [{ text: typo }],
+			});
+			// Sent before the debounced diagnostics, so this request is the first to meet the exited process.
+			const line = typo.split('\n')[1];
+			const actions = await settle(
+				f.client.sendRequest<CodeAction[]>('textDocument/codeAction', {
+					textDocument: { uri: f.uri },
+					range: {
+						start: { line: 1, character: line.indexOf('123') },
+						end: { line: 1, character: line.indexOf('123') + 3 },
+					},
+					context: { diagnostics: [] },
+				}),
+				`codeAction after kill ${index + 1}`,
+			);
+			assert.ok(Array.isArray(actions));
+			const diagnostics = (await settle(changed, `diagnostics after kill ${index + 1}`))
+				.diagnostics;
+			assert.ok(
+				diagnostics.some((d) => d.source?.includes('no-incompatible-type-binding')),
+				JSON.stringify(diagnostics),
+			);
+			const reverted = f.next();
+			await f.client.sendNotification('textDocument/didChange', {
+				textDocument: { uri: f.uri, version: version + 1 },
+				contentChanges: [{ text: f.text }],
+			});
+			assert.deepEqual((await settle(reverted, 'diagnostics after revert')).diagnostics, []);
+			assert.equal(f.timings.at(-1)?.backend, backend);
+		}
+		assert.equal(f.fallbacks.length, 1);
+		assert.match(f.fallbacks[0].reason, /crashed again.*exited/);
+		assert.ok(!f.errors.some((error) => /EBADF/.test(error)), f.errors.join('\n'));
+		assert.ok(!f.errors.some((error) => /^Error:\s*/.test(error)), f.errors.join('\n'));
+	},
+);
+
+test(
+	'stdio TypeScript 7.1 recovers when its native process is killed while blocked mid-read',
+	{ timeout: 30_000 },
+	async (t) => {
+		const f = await temporaryServer(t);
+		const stoppedPid = nativeProcessPid(f.pid);
+		let killed = false;
+		t.onTestFinished(() => {
+			if (!killed) {
+				try {
+					process.kill(stoppedPid, 'SIGCONT');
+					process.kill(stoppedPid, 'SIGKILL');
+				} catch {
+					// Already gone.
+				}
+			}
+		});
+		process.kill(stoppedPid, 'SIGSTOP');
+		const typo = f.text.replace('"hello"', '123');
+		const changed = f.next();
+		await f.client.sendNotification('textDocument/didChange', {
+			textDocument: { uri: f.uri, version: 2 },
+			contentChanges: [{ text: typo }],
+		});
+		let settledEarly = false;
+		const hover = f.client
+			.sendRequest<Hover>('textDocument/hover', {
+				textDocument: { uri: f.uri },
+				position: { line: 1, character: 10 },
+			})
+			.then((result) => {
+				settledEarly = true;
+				return result;
+			});
+		// Give the worker time to send the updateSnapshot RPC and block in fs.readSync.
+		await new Promise((resolve) => setTimeout(resolve, 250));
+		assert.equal(settledEarly, false);
+		process.kill(stoppedPid, 'SIGKILL');
+		killed = true;
+		assert.ok(await settle(hover, 'hover after mid-read kill'));
+		const diagnostics = (await settle(changed, 'diagnostics after mid-read kill')).diagnostics;
+		assert.ok(
+			diagnostics.some((d) => d.source?.includes('no-incompatible-type-binding')),
+			JSON.stringify(diagnostics),
+		);
+		assert.equal(f.timings.at(-1)?.backend, 'typescript71');
+		assert.deepEqual(f.fallbacks, []);
+		assert.ok(!f.errors.some((error) => /EBADF/.test(error)), f.errors.join('\n'));
+		assert.ok(!f.errors.some((error) => /^Error:\s*/.test(error)), f.errors.join('\n'));
+	},
+);
+
+test(
+	'stdio TypeScript 7.1 processes are reaped when their Project worker is replaced',
+	{ timeout: 30_000 },
+	async (t) => {
+		const f = await temporaryServer(t);
+		assert.equal(serverChildren(f.pid).filter((child) => !child.zombie).length, 1);
+		const switched = f.next();
+		await f.client.sendNotification('workspace/didChangeConfiguration', {
+			settings: { litlupe: { compilerBackend: 'typescript6' } },
+		});
+		await settle(switched, 'diagnostics after switching to TypeScript 6');
+		assert.equal(f.timings.at(-1)?.backend, 'typescript6');
+		await vi.waitFor(() => assert.deepEqual(serverChildren(f.pid), []), { timeout: 5_000 });
 	},
 );

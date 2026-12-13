@@ -30,6 +30,8 @@ const engine = new AnalysisEngine(
 	(configChanged) => send({ type: 'changed', configChanged }),
 	compilerBackend,
 	(reason) => send({ type: 'fallback', reason }),
+	// Reported as soon as the process exits, even between Work items, so the Project restarts it before the next one.
+	(reason) => send({ type: 'backendFailure', reason }),
 );
 let previous: readonly string[] = [];
 

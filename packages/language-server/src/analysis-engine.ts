@@ -49,8 +49,15 @@ export class AnalysisEngine {
 		onDiskChange: (configChanged: boolean) => void,
 		setting: CompilerBackendSetting = 'automatic',
 		fallback: (reason: string) => void = () => {},
+		backendFailed: (reason: string) => void = () => {},
 	) {
-		this.backend = new ProjectCompilerBackend(configFile, setting, onDiskChange, fallback);
+		this.backend = new ProjectCompilerBackend(
+			configFile,
+			setting,
+			onDiskChange,
+			fallback,
+			backendFailed,
+		);
 		this.context = this.createContext();
 		this.analyzer = new LitLupe(this.context);
 	}

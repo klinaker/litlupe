@@ -1,4 +1,5 @@
 import type { LitCompiler } from '@litlupe/analyzer';
+import type { ChildProcess } from 'node:child_process';
 import type * as FileSystem from 'typescript-7.1/fs' with { 'resolution-mode': 'import' };
 import type * as Sync from 'typescript-7.1/sync' with { 'resolution-mode': 'import' };
 import type { FileEvent } from 'vscode-languageserver/node.js';
@@ -40,10 +41,15 @@ export class TypeScript71Backend implements CompilerBackend {
 	private disposed = false;
 	private closed = false;
 	private synchronized = false;
+	private readonly channel?: NativeChannel;
+	/** Set once the API process is gone or its pipe failed; no request may reach the channel afterwards. */
+	private failure?: string;
 	inputs: string[] = [];
 
 	constructor(
 		private readonly configFile: string,
+		/** Called once, possibly while idle, when the API process exits or its pipe fails. */
+		private readonly onFailure: (reason: string) => void = () => {},
 		/** @internal Dependency injection for lifecycle and startup-failure tests. */
 		createAPI: (options: Sync.APIOptions) => Sync.API = (options) => {
 			const { API } = require('typescript-7.1/sync') as typeof Sync;
@@ -53,26 +59,39 @@ export class TypeScript71Backend implements CompilerBackend {
 		const executable = typescript71Executable();
 
 		this.api = createAPI({ tsserverPath: executable, cwd: path.dirname(configFile) });
+		this.channel = nativeChannel(this.api);
+		// Node closes the pipes in the same tick that emits 'exit', and the next spawned process reuses those descriptor
+		// numbers. Close the channel before any later request can write to (or block reading from) another process.
+		this.channel?.child.once('exit', (code, signal) => {
+			if (!this.closed) {
+				this.fail(
+					`TypeScript 7.1 process exited (${signal ? `signal ${signal}` : `code ${code}`})`,
+				);
+			}
+		});
 		try {
 			const parsed = this.api.parseConfigFile(configFile);
 			this.rejectConfig(parsed.errors);
 			this.snapshot = this.api.createSnapshot({ openProjects: [configFile], ensurePrograms: true });
 			this.checkConfig();
 		} catch (error) {
-			this.api.close();
+			this.closed = true;
+			try {
+				this.api.close();
+			} finally {
+				this.reap();
+			}
 			throw error;
 		}
 		const compiler = new TypeScript71Compiler(this.api, () => this.snapshot, configFile);
 		this.compiler = {
 			withOperation: (callback) => {
-				if (this.disposed) {
-					throw new Error('Compiler backend is disposed');
-				}
+				this.ensureLive();
 				this.active++;
 				try {
 					return compiler.withOperation(callback);
 				} catch (error) {
-					throw compilerFailure(error);
+					throw this.compilerFailure(error);
 				} finally {
 					this.active--;
 					if (this.disposed && this.active === 0) {
@@ -88,9 +107,7 @@ export class TypeScript71Backend implements CompilerBackend {
 		run: () => T,
 		changes: readonly FileEvent[] = [],
 	): T {
-		if (this.disposed) {
-			throw new Error('Compiler backend is disposed');
-		}
+		this.ensureLive();
 		if (this.active > 0) {
 			throw new Error('Cannot replace a compiler Snapshot during an operation');
 		}
@@ -161,7 +178,7 @@ export class TypeScript71Backend implements CompilerBackend {
 				if (error instanceof CompilerConfigRejected) {
 					throw error;
 				}
-				throw compilerFailure(error);
+				throw this.compilerFailure(error);
 			}
 		}
 		this.active++;
@@ -206,22 +223,80 @@ export class TypeScript71Backend implements CompilerBackend {
 		}
 	}
 
+	private ensureLive(): void {
+		if (this.disposed) {
+			throw new Error('Compiler backend is disposed');
+		}
+		if (this.failure != null) {
+			throw new CompilerBackendFailure(this.failure);
+		}
+	}
+
+	/** Attribute only failures at the pinned API transport boundary to the compiler process. */
+	private compilerFailure(error: unknown): unknown {
+		if (error instanceof CompilerBackendFailure) {
+			return error;
+		}
+		return error instanceof Error && error.stack?.includes('/api/syncChannel.js')
+			? this.fail(errorMessage(error))
+			: error;
+	}
+
+	private fail(reason: string): CompilerBackendFailure {
+		if (this.failure == null) {
+			this.failure = reason;
+			this.channel?.close();
+			this.onFailure(reason);
+		}
+		return new CompilerBackendFailure(reason);
+	}
+
 	private close(): void {
 		if (this.closed) {
 			return;
 		}
 		this.closed = true;
 		try {
-			this.snapshot.dispose();
+			// A failed channel is closed already; releasing its Snapshot would need the process that is gone.
+			if (this.failure != null) {
+				return;
+			}
+			try {
+				this.snapshot.dispose();
+			} finally {
+				this.api.close();
+			}
 		} finally {
-			this.api.close();
+			this.reap();
 		}
+	}
+
+	/**
+	 * The channel unrefs its process and only signals it on close. Keep this thread's event loop alive until it has
+	 * reaped the process: a Project worker thread that exits first leaves a `<defunct>` process behind.
+	 */
+	private reap(): void {
+		const child = this.channel?.child;
+		if (child == null || child.exitCode != null || child.signalCode != null) {
+			return;
+		}
+		child.ref();
+		const timeout = setTimeout(() => child.kill('SIGKILL'), 2_000);
+		timeout.unref();
+		child.once('exit', () => clearTimeout(timeout));
 	}
 }
 
-/** Attribute only failures at the pinned API transport boundary to the compiler process. */
-function compilerFailure(error: unknown): unknown {
-	return error instanceof Error && error.stack?.includes('/api/syncChannel.js')
-		? new CompilerBackendFailure(errorMessage(error))
-		: error;
+interface NativeChannel {
+	readonly child: ChildProcess;
+	close(): void;
+}
+
+/** The spawned API process behind the pinned TypeScript 7.1 sync client, if this API instance has one. */
+function nativeChannel(api: Sync.API): NativeChannel | undefined {
+	const channel = (api as unknown as { client?: { channel?: Partial<NativeChannel> } }).client
+		?.channel;
+	return typeof channel?.close === 'function' && typeof channel.child?.once === 'function'
+		? (channel as NativeChannel)
+		: undefined;
 }

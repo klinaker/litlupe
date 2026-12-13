@@ -56,7 +56,11 @@ export interface SchedulerCallbacks {
 	error(error: Error): void;
 	idle(): void;
 	fallback?(reason: string): void;
+	paused?(reason: string): void;
 }
+
+const WORKER_FAILURE_WINDOW_MS = 120_000;
+const BACKEND_FAILURE_WINDOW_MS = 300_000;
 
 /** One queue and persistent analyzer per tsconfig; the queue never lives in a blocked worker. */
 export class ProjectScheduler {
@@ -74,8 +78,8 @@ export class ProjectScheduler {
 	private running?: Running;
 	private transport?: Transport;
 	private ready = false;
-	private restarts = 0;
-	private backendFailures = 0;
+	private workerFailures: number[] = [];
+	private backendFailures: number[] = [];
 	private disposed = false;
 	private timer?: ReturnType<typeof setTimeout>;
 	private idleTimer?: ReturnType<typeof setTimeout>;
@@ -126,8 +130,8 @@ export class ProjectScheduler {
 		this.invalidate();
 		if (backendChanged) {
 			this.stopTransport();
-			this.restarts = 0;
-			this.backendFailures = 0;
+			this.workerFailures = [];
+			this.backendFailures = [];
 			this.forcedTypeScript6 = false;
 		}
 		this.pending = this.pending.filter((job) => job.operation !== 'diagnostics');
@@ -166,8 +170,12 @@ export class ProjectScheduler {
 			job.resolve = resolve;
 			job.reject = reject;
 		});
-		if (this.disposed || this.config.disable || this.restarts > 1 || !this.documents.has(uri)) {
+		if (this.disposed || this.config.disable || !this.documents.has(uri)) {
 			job.reject!(new AnalysisCancelled(-32801, 'Document is no longer available'));
+		} else if (this.isPaused()) {
+			job.reject!(
+				new AnalysisCancelled(-32803, 'Lit analysis paused after repeated worker failures'),
+			);
 		} else {
 			this.pending.push(job);
 			if (this.running?.job.operation === 'diagnostics') {
@@ -239,7 +247,7 @@ export class ProjectScheduler {
 			return;
 		}
 		if (!this.transport) {
-			if (this.restarts > 1) {
+			if (this.isPaused()) {
 				return;
 			}
 			this.ready = false;
@@ -350,13 +358,9 @@ export class ProjectScheduler {
 			return;
 		}
 		const document = this.documents.get(running.job.uri);
-		const stale =
-			event.cancelled ||
-			Atomics.load(running.cancellation, 0) !== 0 ||
-			event.revision !== this.revision ||
-			document?.version !== running.version;
+		const stale = event.cancelled || this.isStale(running, event.revision);
 		if (!stale && event.error) {
-			this.fail(new Error(event.error));
+			this.fail(new Error(event.error.replace(/^(?:Error:\s*)+/, '')));
 			return;
 		}
 		this.running = undefined;
@@ -373,36 +377,68 @@ export class ProjectScheduler {
 		this.pump();
 	}
 
+	private isStale(running: Running, revision = running.revision): boolean {
+		return (
+			Atomics.load(running.cancellation, 0) !== 0 ||
+			revision !== this.revision ||
+			this.documents.get(running.job.uri)?.version !== running.version
+		);
+	}
+
 	private fail(error: Error): void {
 		if (this.disposed || !this.transport) {
 			return;
 		}
-		this.running?.job.reject?.(error);
-		this.stopTransport();
-		for (const job of this.pending) {
-			job.reject?.(error);
-		}
-		this.pending = [];
-		this.callbacks.error(error);
 		const automatic =
 			!this.forcedTypeScript6 && compilerBackendSetting(this.config) === 'automatic';
-		if (error instanceof CompilerBackendFailure && automatic) {
+		const recoverable = error instanceof CompilerBackendFailure && automatic;
+		const running = this.running;
+		const retryRunning =
+			running != null && running.job.operation !== 'diagnostics' && !this.isStale(running);
+		if (!recoverable) {
+			running?.job.reject?.(error);
+		}
+		this.stopTransport();
+		if (recoverable) {
+			// The replacement backend (a restarted TypeScript 7.1 process, then TypeScript 6) answers these instead.
+			if (retryRunning) {
+				this.pending.unshift(running.job);
+			}
+		} else {
+			for (const job of this.pending) {
+				job.reject?.(error);
+			}
+			this.pending = [];
+		}
+		this.callbacks.error(error);
+		const now = Date.now();
+		if (recoverable) {
 			// Compiler process recovery has its own budget; neither kind of failure consumes the other.
-			this.backendFailures++;
-			if (this.backendFailures > 1) {
+			this.backendFailures = pruneFailures(this.backendFailures, BACKEND_FAILURE_WINDOW_MS, now);
+			this.backendFailures.push(now);
+			if (this.backendFailures.length > 1) {
 				this.forcedTypeScript6 = true;
-				this.restarts = 0;
+				this.workerFailures = [];
 				this.notifyFallback(
 					`TypeScript 7.1 crashed again after its automatic restart: ${error.message}`,
 				);
 			}
 		} else {
-			this.restarts++;
+			this.workerFailures.push(now);
 		}
-		if (this.restarts <= 1) {
+		if (!this.isPaused(now)) {
 			this.scheduleDocuments();
 			this.pump();
+		} else {
+			this.callbacks.paused?.(
+				`Lit analysis paused after repeated worker failures: ${error.message}`,
+			);
 		}
+	}
+
+	private isPaused(now = Date.now()): boolean {
+		this.workerFailures = pruneFailures(this.workerFailures, WORKER_FAILURE_WINDOW_MS, now);
+		return this.workerFailures.length > 1;
 	}
 
 	private notifyFallback(reason: string): void {
@@ -451,4 +487,9 @@ export class ProjectScheduler {
 		this.stopTransport();
 		await Promise.all(this.disposals);
 	}
+}
+
+function pruneFailures(timestamps: readonly number[], windowMs: number, now: number): number[] {
+	const cutoff = now - windowMs;
+	return timestamps.filter((timestamp) => timestamp > cutoff);
 }

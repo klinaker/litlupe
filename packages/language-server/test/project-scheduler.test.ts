@@ -30,6 +30,7 @@ function fixture(t: TestContext) {
 	const publications: Array<{ document: DocumentSnapshot; result: unknown }> = [];
 	const errors: Error[] = [];
 	const fallbacks: string[] = [];
+	const pauses: string[] = [];
 	let idle = false;
 	const scheduler = new ProjectScheduler(
 		(receive, fail, backend) => {
@@ -47,6 +48,7 @@ function fixture(t: TestContext) {
 			log: () => {},
 			error: (error) => errors.push(error),
 			fallback: (reason) => fallbacks.push(reason),
+			paused: (reason) => pauses.push(reason),
 			idle: () => {
 				idle = true;
 			},
@@ -63,6 +65,7 @@ function fixture(t: TestContext) {
 		publications,
 		errors,
 		fallbacks,
+		pauses,
 		finish,
 		idle: () => idle,
 		tick: (ms: number) => vi.advanceTimersByTime(ms),
@@ -348,4 +351,136 @@ test('a compiler process restart does not reset the ordinary worker failure budg
 	assert.equal(f.workers.length, 3);
 	assert.equal(f.errors.length, 3);
 	assert.deepEqual(f.fallbacks, []);
+});
+
+test('requests in flight when TypeScript 7.1 fails are answered by the restarted backend, then TypeScript 6', async (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	for (const backend of ['automatic', 'typescript6'] as const) {
+		const hover = f.scheduler.request('hover', 'file:///app.ts', {});
+		const definition = f.scheduler.request('definition', 'file:///app.ts', {});
+		const crashed = f.workers.at(-1)!;
+		assert.equal(crashed.jobs.at(-1)!.operation, 'hover');
+		crashed.receive({
+			type: 'backendFailure',
+			reason: 'TypeScript 7.1 process exited (signal SIGKILL)',
+		});
+		const next = f.workers.at(-1)!;
+		assert.notEqual(next, crashed);
+		assert.equal(next.backend, backend);
+		f.ready();
+		f.finish(next.jobs[0], 'hover result');
+		f.finish(next.jobs[1], 'definition result');
+		assert.deepEqual(
+			next.jobs.map((job) => job.operation),
+			['hover', 'definition'],
+		);
+		assert.equal(await hover.promise, 'hover result');
+		assert.equal(await definition.promise, 'definition result');
+	}
+	assert.equal(f.fallbacks.length, 1);
+	assert.match(f.fallbacks[0], /crashed again.*exited/);
+});
+
+test('cancelled or superseded requests in flight are not re-queued when TypeScript 7.1 fails', async (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	const cancelled = f.scheduler.request('hover', 'file:///app.ts', {});
+	const cancelledRejection = assert.rejects(
+		cancelled.promise,
+		(error) => error instanceof AnalysisCancelled && error.code === -32800,
+	);
+	cancelled.cancel();
+	await cancelledRejection;
+	f.workers[0].receive({
+		type: 'backendFailure',
+		reason: 'TypeScript 7.1 process exited (signal SIGKILL)',
+	});
+	f.ready();
+	assert.deepEqual(f.workers[1].jobs, []);
+
+	const superseded = f.scheduler.request('definition', 'file:///app.ts', {});
+	const supersededRejection = assert.rejects(
+		superseded.promise,
+		(error) => error instanceof AnalysisCancelled && error.code === -32801,
+	);
+	f.scheduler.update(document('file:///app.ts', 2));
+	await supersededRejection;
+	f.workers[1].receive({
+		type: 'backendFailure',
+		reason: 'TypeScript 7.1 process exited (signal SIGKILL)',
+	});
+	f.ready();
+	assert.deepEqual(
+		f.workers[2].jobs.filter((job) => job.operation !== 'diagnostics'),
+		[],
+	);
+});
+
+test('ordinary worker failure budget resets after the sliding window and surfaces pause', async (t) => {
+	const f = fixture(t);
+	f.scheduler.configure({ compilerBackend: 'typescript6' });
+	f.scheduler.update(document());
+	f.ready();
+	f.workers[0].fail(new Error('first crash'));
+	assert.equal(f.workers.length, 2);
+	assert.deepEqual(f.pauses, []);
+	f.ready();
+	f.workers[1].fail(new Error('second crash'));
+	assert.equal(f.workers.length, 2);
+	assert.equal(f.pauses.length, 1);
+	assert.match(f.pauses[0], /paused.*second crash/i);
+	const pausedRequest = f.scheduler.request('hover', 'file:///app.ts', {});
+	await assert.rejects(
+		pausedRequest.promise,
+		(error) =>
+			error instanceof AnalysisCancelled && error.code === -32803 && /paused/i.test(error.message),
+	);
+	// Once the failure window expires, the scheduler recovers automatically on new work.
+	f.tick(120_001);
+	f.scheduler.update(document('file:///app.ts', 2));
+	assert.equal(f.workers.length, 3);
+	f.ready();
+	f.tick(150);
+	f.finish(f.workers[2].jobs[0], ['recovered']);
+	assert.equal(f.publications.length, 1);
+	// Two unrelated failures spaced beyond the window never pause the project.
+	f.workers[2].fail(new Error('isolated crash 1'));
+	assert.equal(f.workers.length, 4);
+	f.tick(120_001);
+	f.ready();
+	f.workers[3].fail(new Error('isolated crash 2'));
+	assert.equal(f.workers.length, 5);
+	assert.equal(f.pauses.length, 1);
+});
+
+test('TypeScript 7.1 crash budget resets after the sliding window', (t) => {
+	const f = fixture(t);
+	f.scheduler.update(document());
+	f.ready();
+	f.workers[0].receive({ type: 'backendFailure', reason: 'first 7.1 exit' });
+	assert.equal(f.workers[1].backend, 'automatic');
+	assert.deepEqual(f.fallbacks, []);
+	// An unrelated crash after the 5-minute window restarts 7.1 instead of pinning TS 6.
+	f.tick(300_001);
+	f.ready();
+	f.workers[1].receive({ type: 'backendFailure', reason: 'later 7.1 exit' });
+	assert.equal(f.workers[2].backend, 'automatic');
+	assert.deepEqual(f.fallbacks, []);
+	// A second crash inside the window falls back to TS 6.
+	f.ready();
+	f.workers[2].receive({ type: 'backendFailure', reason: 'repeat 7.1 exit' });
+	assert.equal(f.workers[3].backend, 'typescript6');
+	assert.equal(f.fallbacks.length, 1);
+	// Switching backend back to automatic gives TypeScript 7.1 a fresh crash budget without duplicating the notice.
+	f.scheduler.configure({ compilerBackend: 'typescript6' });
+	f.scheduler.configure({ compilerBackend: 'automatic' });
+	assert.equal(f.workers.at(-1)!.backend, 'automatic');
+	f.workers.at(-1)!.receive({ type: 'backendFailure', reason: 'new crash 1' });
+	assert.equal(f.workers.at(-1)!.backend, 'automatic');
+	f.workers.at(-1)!.receive({ type: 'backendFailure', reason: 'new crash 2' });
+	assert.equal(f.workers.at(-1)!.backend, 'typescript6');
+	assert.equal(f.fallbacks.length, 1);
 });

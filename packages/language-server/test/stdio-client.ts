@@ -46,6 +46,7 @@ export function startStdioClient(options: StdioClientOptions = {}) {
 
 	return {
 		client,
+		pid: child.pid!,
 		nextDiagnostics: (uri?: string) =>
 			new Promise<PublishDiagnosticsParams>((resolve) => {
 				waiting = { uri, resolve };

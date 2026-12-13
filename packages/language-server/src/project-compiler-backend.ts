@@ -19,15 +19,19 @@ export class ProjectCompilerBackend implements CompilerBackend {
 		setting: CompilerBackendSetting,
 		private readonly onDiskChange: (configChanged: boolean) => void,
 		private readonly fallback: (reason: string) => void,
+		/** The TypeScript 7.1 process exited or its pipe failed; the Project needs a new worker. */
+		backendFailed: (reason: string) => void = () => {},
 		/** @internal Dependency injection for startup-failure tests. */
-		create71: (configFile: string) => CompilerBackend = (configFile) =>
-			new TypeScript71Backend(configFile),
+		create71: (configFile: string, failed: (reason: string) => void) => CompilerBackend = (
+			configFile,
+			failed,
+		) => new TypeScript71Backend(configFile, failed),
 	) {
 		if (setting === 'typescript6') {
 			this.backend = this.createTypeScript6();
 		} else {
 			try {
-				this.backend = create71(configFile);
+				this.backend = create71(configFile, backendFailed);
 			} catch (error) {
 				fallback(
 					fallbackReason(
