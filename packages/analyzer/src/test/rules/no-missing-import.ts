@@ -1,3 +1,4 @@
+import { ModuleKind, ModuleResolutionKind } from 'typescript';
 import { expect } from 'vitest';
 
 import type { TestFile } from '../helpers/compile-files.js';
@@ -118,4 +119,78 @@ tsTest('Suggest adding correct import statement for element in nested folder', (
 	);
 
 	expect(correctCodeFixCreated).toBe(true);
+});
+
+tsTest('Suggest adding explicit .js extension under NodeNext moduleResolution', () => {
+	const fileContentWithMissingImport = 'html`<my-element></my-element>`';
+	const start = fileContentWithMissingImport.indexOf('my-element');
+	const end = start + 'my-element'.length - 1;
+
+	const { codeFixes } = getCodeFixesAtRange(
+		[makeElement({}), fileContentWithMissingImport],
+		{ start, end },
+		{ rules: { 'no-missing-import': true } },
+		{ module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext },
+	);
+
+	expect(
+		codeFixes.some((fix) =>
+			fix.actions.some((action) => action.newText === '\nimport "./my-element.js";'),
+		),
+	).toBe(true);
+});
+
+tsTest('Suggest adding explicit /index.js and .mjs extensions under Node16/NodeNext', () => {
+	const fileContentWithMissingImport = 'html`<my-element></my-element>`';
+	const start = fileContentWithMissingImport.indexOf('my-element');
+	const end = start + 'my-element'.length - 1;
+
+	const indexElement: TestFile = {
+		fileName: 'components/index.ts',
+		text: `class MyElement extends HTMLElement {} customElements.define("my-element", MyElement);`,
+	};
+	const { codeFixes: indexFixes } = getCodeFixesAtRange(
+		[indexElement, fileContentWithMissingImport],
+		{ start, end },
+		{ rules: { 'no-missing-import': true } },
+		{ module: ModuleKind.Node16, moduleResolution: ModuleResolutionKind.Node16 },
+	);
+	expect(
+		indexFixes.some((fix) =>
+			fix.actions.some((action) => action.newText === '\nimport "./components/index.js";'),
+		),
+	).toBe(true);
+
+	const mtsElement: TestFile = {
+		fileName: 'my-element.mts',
+		text: `class MyElement extends HTMLElement {} customElements.define("my-element", MyElement);`,
+	};
+	const { codeFixes: mtsFixes } = getCodeFixesAtRange(
+		[mtsElement, fileContentWithMissingImport],
+		{ start, end },
+		{ rules: { 'no-missing-import': true } },
+		{ module: ModuleKind.NodeNext },
+	);
+	expect(
+		mtsFixes.some((fix) =>
+			fix.actions.some((action) => action.newText === '\nimport "./my-element.mjs";'),
+		),
+	).toBe(true);
+
+	const pkgElement: TestFile = {
+		fileName: 'node_modules/my-pkg/index.d.ts',
+		text: `declare class PkgElement extends HTMLElement {} declare global { interface HTMLElementTagNameMap { "pkg-element": PkgElement; } }`,
+	};
+	const pkgUsage = 'html`<pkg-element></pkg-element>`';
+	const pkgStart = pkgUsage.indexOf('pkg-element');
+	const pkgEnd = pkgStart + 'pkg-element'.length - 1;
+	const { codeFixes: pkgFixes } = getCodeFixesAtRange(
+		[pkgElement, pkgUsage],
+		{ start: pkgStart, end: pkgEnd },
+		{ rules: { 'no-missing-import': true } },
+		{ module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext },
+	);
+	expect(
+		pkgFixes.some((fix) => fix.actions.some((action) => action.newText === '\nimport "my-pkg";')),
+	).toBe(true);
 });

@@ -37,6 +37,7 @@ import type * as AnalyzerContextTypes from './litlupe-context.js';
 
 import { GenericTypeViews } from './generic-type.js';
 import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
+import { usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
 const primitiveKinds: Record<CompilerPrimitive, SimpleTypeKind> = {
 	any: 'ANY',
@@ -82,6 +83,10 @@ export class TypeScript6CompilerOperation
 
 	private get genericViews(): GenericTypeViews {
 		return (this._genericViews ??= new GenericTypeViews(this));
+	}
+
+	usesExplicitImportExtensions(): boolean {
+		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.ts);
 	}
 
 	substitute(

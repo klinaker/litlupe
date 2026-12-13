@@ -22,6 +22,7 @@ import type {
 } from './compiler-interface.js';
 
 import { GenericTypeViews } from './generic-type.js';
+import { usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
 type VirtualType =
 	| { kind: CompilerPrimitive | 'object' }
@@ -215,6 +216,10 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 
 	private get genericViews(): GenericTypeViews {
 		return (this._genericViews ??= new GenericTypeViews(this));
+	}
+
+	usesExplicitImportExtensions(): boolean {
+		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.sync);
 	}
 
 	substitute(

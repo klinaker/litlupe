@@ -57,11 +57,14 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 				assert.ok(!('signatureHelpProvider' in initialized.capabilities));
 				await client.sendNotification('initialized', {});
 				const uri = pathToFileURL(path.join(fixtureDir, 'app.ts')).href;
-				const original = `import "./my-element";\n${readFileSync(path.join(fixtureDir, 'app.ts'), 'utf8')}`;
+				const original =
+					`import "./my-element";\n${readFileSync(path.join(fixtureDir, 'app.ts'), 'utf8')}` +
+					'\ncss`:host { color: red; }`;\n';
 				const invalid =
 					original.replace('<my-element>', '<my-element .somepropertythatdoesntexist="${true}">') +
-					'\nhtml`<div .titel=${"hello"}></div>`;\n';
-				const opened = nextDiagnostics();
+					'\nhtml`<div .titel=${"hello"}></div>`;\n' +
+					'css`\n:host { color: ; }\n`;\n';
+				const opened = nextDiagnostics(uri);
 				await client.sendNotification('textDocument/didOpen', {
 					textDocument: { uri, languageId: 'typescript', version: 1, text: invalid },
 				});
@@ -70,6 +73,10 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 					diagnostics.some((diagnostic) =>
 						diagnostic.message.includes('somepropertythatdoesntexist'),
 					),
+					JSON.stringify(diagnostics),
+				);
+				assert.ok(
+					diagnostics.some((diagnostic) => diagnostic.source === 'litlupe(no-invalid-css)'),
 					JSON.stringify(diagnostics),
 				);
 				assert.equal(status?.version, 1);
@@ -120,7 +127,7 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 					),
 					JSON.stringify(actions),
 				);
-				const changed = nextDiagnostics();
+				const changed = nextDiagnostics(uri);
 				await client.sendNotification('textDocument/didChange', {
 					textDocument: { uri, version: 2 },
 					contentChanges: [{ text: original }],
@@ -137,11 +144,7 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 					client.sendRequest('completionItem/resolve', tagItem),
 					(error: unknown) => (error as { code: number }).code === -32801,
 				);
-				assert.ok(
-					!(await changed).diagnostics.some((diagnostic) =>
-						diagnostic.message.includes('somepropertythatdoesntexist'),
-					),
-				);
+				assert.deepEqual((await changed).diagnostics, []);
 				await stdio.shutdown();
 				assert.ok(logs.some((message) => /Analyzed \d+ files/.test(message)));
 				const timings = logs

@@ -6,7 +6,7 @@ import type {
 	IPseudoElementData,
 } from 'vscode-css-languageservice';
 
-import * as vscode from 'vscode-css-languageservice';
+import vscode from 'vscode-css-languageservice';
 
 import type { LitLupeContext } from '../../litlupe-context.js';
 import type { CssDocument } from '../../parse/document/text-document/css-document/css-document.js';

@@ -37,6 +37,8 @@ export type SubstitutionResult =
 export interface LitCompilerOperation extends CompilerOperation {
 	/** Enumerate Project paths without fetching or decoding their syntax trees. */
 	sourceFileNames?(): readonly string[];
+	/** Whether relative ESM imports require explicit JS file extensions (e.g. Node16/NodeNext). */
+	usesExplicitImportExtensions?(): boolean;
 	references(type: CompilerType, parameters: readonly CompilerType[]): boolean;
 	directiveValue(type: CompilerType): CompilerType | undefined;
 	genericShape(type: CompilerType): 'array' | 'tuple' | 'object' | 'unsupported' | 'leaf';

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+scripts="$PWD/scripts"
 server="$PWD/packages/language-server"
 bridge="$PWD/intellij"
 consumer=$(mktemp -d)
@@ -31,6 +32,10 @@ tsc=(node_modules/.bin/tsc --strict --module nodenext --skipLibCheck false)
 "${tsc[@]}" consumer.mts
 node consumer.mjs
 node -e "require('node:assert/strict').equal(typeof require('@litlupe/ts-plugin'), 'function')"
+
+echo "Checking packed HTML and CSS language services in native Node"
+cp "$scripts/packed-language-services.mjs" .
+node --test packed-language-services.mjs
 
 echo "Checking the installed CLI"
 cli=node_modules/.bin/litlupe

@@ -1,4 +1,4 @@
-import * as vscode from 'vscode-html-languageservice';
+import vscode from 'vscode-html-languageservice';
 
 import type { HtmlDocument } from '../../parse/document/text-document/html-document/html-document.js';
 import type { FormatCodeSettings } from '../../types/format-code-settings.js';

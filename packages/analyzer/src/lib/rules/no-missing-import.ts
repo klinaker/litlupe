@@ -49,6 +49,7 @@ const rule: RuleModule = {
 
 		// Report diagnostic if the html tag hasn't been imported.
 		if (!isDefinitionImported) {
+			const explicitExtensions = context.operation.usesExplicitImportExtensions?.() ?? false;
 			context.report({
 				location: rangeFromHtmlNode(htmlNode),
 				message: `Missing import for <${htmlNode.tagName}>`,
@@ -59,6 +60,7 @@ const rule: RuleModule = {
 					const importPath = getRelativePathForImport(
 						file.fileName,
 						definition.sourceFile.fileName,
+						explicitExtensions,
 					);
 
 					return {
@@ -84,14 +86,30 @@ export default rule;
  * This path can be used in an import statement.
  * @param fromFileName
  * @param toFileName
+ * @param explicitExtensions
  */
-function getRelativePathForImport(fromFileName: string, toFileName: string): string {
-	const path = posix.relative(dirname(fromFileName), dirname(toFileName));
-	const filenameWithoutExt = basename(toFileName).replace(/\.[^/.]+$/, '');
-	const prefix = path.startsWith('../') ? '' : './';
-	const importPath = `${prefix}${path ? `${path}/` : ''}${filenameWithoutExt}`;
-	return importPath
-		.replace(/^.*node_modules\//, '')
-		.replace(/\.d$/, '')
-		.replace(/\/index$/, '');
+function getRelativePathForImport(
+	fromFileName: string,
+	toFileName: string,
+	explicitExtensions = false,
+): string {
+	const relativeDir = posix.relative(dirname(fromFileName), dirname(toFileName));
+	const base = basename(toFileName);
+	const filenameWithoutExt = base.replace(/(?:\.d)?\.[^/.]+$/, '');
+	const prefix = relativeDir.startsWith('../') ? '' : './';
+	const rawPath = `${prefix}${relativeDir ? `${relativeDir}/` : ''}${filenameWithoutExt}`;
+	if (rawPath.includes('node_modules/')) {
+		return rawPath.replace(/^.*node_modules\//, '').replace(/\/index$/, '');
+	}
+	return explicitExtensions ? `${rawPath}${jsExtensionFor(base)}` : rawPath.replace(/\/index$/, '');
+}
+
+function jsExtensionFor(fileName: string): string {
+	if (/\.(?:(?:d\.)?mts|mjs)$/i.test(fileName)) {
+		return '.mjs';
+	}
+	if (/\.(?:(?:d\.)?cts|cjs)$/i.test(fileName)) {
+		return '.cjs';
+	}
+	return '.js';
 }

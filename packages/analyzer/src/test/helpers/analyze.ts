@@ -55,7 +55,7 @@ export function prepareAnalyzer(
 			true,
 			ScriptKind.TS,
 		);
-		fixture = create71Fixture('', normalizedFiles, {
+		const ts71Options: Record<string, unknown> = {
 			noLib: false,
 			lib: ['esnext', 'dom'],
 			allowJs: true,
@@ -63,7 +63,24 @@ export function prepareAnalyzer(
 			moduleResolution: 'bundler',
 			target: 'esnext',
 			experimentalDecorators: true,
-		});
+		};
+		if (compilerOptions.module != null) {
+			ts71Options.module = ts.ModuleKind[compilerOptions.module].toLowerCase();
+			if (compilerOptions.moduleResolution == null) {
+				delete ts71Options.moduleResolution;
+			}
+		}
+		if (compilerOptions.moduleResolution != null) {
+			const resolution = ts.ModuleResolutionKind[compilerOptions.moduleResolution].toLowerCase();
+			ts71Options.moduleResolution = resolution;
+			if (
+				compilerOptions.module == null &&
+				(resolution === 'node16' || resolution === 'nodenext')
+			) {
+				ts71Options.module = resolution;
+			}
+		}
+		fixture = create71Fixture('', normalizedFiles, ts71Options);
 	} else {
 		const compiled = compileFiles(inputFiles, compilerOptions);
 		compiledProgram = compiled.program;
@@ -130,8 +147,9 @@ export function getCodeFixesAtRange(
 	inputFiles: TestFile[] | TestFile,
 	range: Range,
 	config: Partial<LitLupeConfig> = {},
+	compilerOptions: CompilerOptions = {},
 ): { codeFixes: LitCodeFix[]; program: Program; sourceFile: SourceFile } {
-	const prepared = prepareAnalyzer(inputFiles, config);
+	const prepared = prepareAnalyzer(inputFiles, config, compilerOptions);
 
 	return {
 		codeFixes: prepared.analyzer.getCodeFixesAtPositionRange(prepared.sourceFile.fileName, range),
