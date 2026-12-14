@@ -209,10 +209,10 @@ export class AnalysisEngine {
 		if (document == null || this.config.disable) {
 			return undefined;
 		}
-		return {
-			document,
-			fileName: fileURLToPath(uri),
-		};
+		// The nearest tsconfig can exclude an open file. Imports can bring it into a later snapshot.
+		const fileName = fileURLToPath(uri);
+		const inProgram = this.backend.compiler.withOperation((op) => op.sourceFile(fileName) != null);
+		return inProgram ? { document, fileName } : undefined;
 	}
 
 	private documentForFile(fileName: string): TextDocument | undefined {

@@ -23,7 +23,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test, vi } from 'vitest';
 
-import type { WorkerEvent } from '../lib/worker-protocol.js';
+import type { Operation, WorkerEvent } from '../lib/worker-protocol.js';
 
 import { AnalysisEngine } from '../lib/analysis-engine.js';
 import {
@@ -494,6 +494,53 @@ test('an analyzer exception inside a TypeScript 7.1 compiler operation retains i
 });
 
 for (const setting of ['automatic', 'typescript6'] as const) {
+	test(`${setting} ignores open files outside the program and still analyzes project files`, (t) => {
+		const p = project(t);
+		const worker = path.join(p.root, 'workers', 'entry.ts');
+		mkdirSync(path.dirname(worker));
+		const text = 'html`<div .litinvalidproperty=${true}></div>`;';
+		writeFileSync(worker, 'export {};');
+		const engine = new AnalysisEngine(
+			p.config,
+			() => {},
+			setting,
+			(reason) => assert.fail(reason),
+		);
+		t.onTestFinished(() => engine.dispose());
+		const documents = [worker, p.file].map((file) => ({
+			uri: pathToFileURL(file).href,
+			version: 1,
+			languageId: 'typescript',
+			text,
+		}));
+		const run = (operation: Operation, params: unknown) =>
+			engine.run(operation, params, documents, { strict: true }, () => false);
+		const { uri } = documents[0];
+		const position = { line: 0, character: text.indexOf('div') };
+		const at = { textDocument: { uri }, position };
+		assert.deepEqual(run('diagnostics', { uri }), []);
+		assert.equal(run('hover', at), null);
+		assert.equal(run('definition', at), null);
+		assert.equal(run('rename', { ...at, newName: 'x-new' }), null);
+		assert.deepEqual(run('completion', at), { isIncomplete: false, items: [] });
+		const item = { label: 'title', data: { uri, position, name: 'title' } };
+		assert.deepEqual(run('resolve', item), item);
+		assert.deepEqual(run('codeAction', { ...at, range: { start: position, end: position } }), []);
+
+		const expectDiagnostic = (uri: string) => {
+			const diagnostics = run('diagnostics', { uri });
+			assert.ok(
+				Array.isArray(diagnostics) &&
+					diagnostics.some((d) => d.message.includes('litinvalidproperty')),
+			);
+		};
+		const app = documents[1];
+		expectDiagnostic(app.uri);
+		app.text = "import './workers/entry.js';";
+		app.version++;
+		expectDiagnostic(uri);
+	});
+
 	test(`cooperative cancellation on ${setting} uses the worker's cancellation exception and recovers`, (t) => {
 		const p = project(t);
 		const engine = new AnalysisEngine(
