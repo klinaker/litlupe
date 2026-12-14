@@ -1,0 +1,173 @@
+package io.github.litlupe
+
+import com.intellij.driver.client.Driver
+import com.intellij.driver.client.Remote
+import com.intellij.driver.client.utility
+import com.intellij.driver.model.OnDispatcher.EDT
+import com.intellij.driver.sdk.Editor
+import com.intellij.driver.sdk.invokeAction
+import com.intellij.driver.sdk.openFile
+import com.intellij.driver.sdk.singleProject
+import com.intellij.driver.sdk.ui.components.common.editor
+import com.intellij.driver.sdk.ui.components.elements.list
+import com.intellij.driver.sdk.ui.remote.Component
+import com.intellij.driver.sdk.ui.ui
+import com.intellij.driver.sdk.waitFor
+import com.intellij.driver.sdk.waitForCodeAnalysis
+import com.intellij.driver.sdk.waitForIndicators
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import kotlin.io.path.*
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+@Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
+interface Probe {
+    fun backend(editor: Editor, config: String): String?
+    fun diagnostics(editor: Editor): String
+    fun choose(component: Component, index: Int)
+    fun confirm(field: Component)
+    fun focus(component: Component): Boolean
+    fun completions(editor: Editor): String
+    fun selectCompletion(editor: Editor, name: String): Boolean
+}
+
+val operationTimeout = 30.seconds
+
+fun sources(dir: Path) = Files.walk(dir).use { paths ->
+    paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
+}
+
+enum class Fixture {
+    STANDARD, TYPO, COMPLETION;
+
+    fun prepare(file: Path) {
+        val text = file.readText()
+        val binding = ".busy=\${true} unknown-attr"
+        check(binding in text) { "Missing $binding in $file" }
+        when (this) {
+            STANDARD -> return
+            TYPO -> file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
+            // Start with the prefix in the document so auto-popup cannot race explicit completion.
+            COMPLETION -> file.writeText(text.replaceFirst(binding, ".bu"))
+        }
+    }
+}
+
+abstract class EditorTest {
+    @TempDir lateinit var root: Path
+    protected lateinit var driver: Driver
+    protected lateinit var app: Editor
+    protected lateinit var original: Map<String, String>
+    protected val src get() = root.toRealPath() / "project/src"
+    private lateinit var expected: Map<String, String>
+    private val report = Path.of("build/ide-e2e-results/${javaClass.simpleName}-${UUID.randomUUID()}").createDirectories()
+    protected val actions = report / "actions.txt"
+
+    protected fun scenario(input: Fixture = Fixture.STANDARD, test: () -> Unit) {
+        val project = root.toRealPath() / "project"
+        val fixture = Path.of(System.getProperty("litlupe.fixture"))
+        check(ProcessBuilder("cp", "-R", fixture.toString(), project.toString())
+            .inheritIO().start().waitFor() == 0)
+        input.prepare(src / "app.ts")
+        original = sources(src)
+        expected = original
+        actions.writeText("${javaClass.simpleName} using ${System.getProperty("path.to.build.plugin")}\n")
+        (fixture.parent / "versions.txt").copyTo(report / "versions.txt")
+        try {
+            runIde(project, report) { processes ->
+                driver = this
+                check(Path.of(singleProject().getBasePath()).toRealPath() == project)
+                openFile("src/app.ts")
+                app = ui.editor().editor
+                waitFor("LitLupe TypeScript 7.1 project at $project", 1.minutes,
+                    getter = { withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) } },
+                    checker = { it == "typescript71" })
+                println("LitLupe reports TypeScript 7.1 at $project")
+                actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
+                // Opening a TS file can schedule a second indexing pass for node_modules.
+                waitForIndicators(5.minutes)
+                waitForCodeAnalysis(file = app.getVirtualFile(), timeout = operationTimeout)
+                processes.verify()
+                if (input != Fixture.COMPLETION) awaitDiagnostics()
+                test()
+            }
+        } catch (failure: Throwable) {
+            runCatching { writeDiff() }.onFailure(failure::addSuppressed)
+            throw failure
+        }
+    }
+
+    private fun writeDiff() {
+        val dir = report / "expected"
+        expected.forEach { (name, text) ->
+            val file = dir / name
+            file.parent.createDirectories()
+            file.writeText(text)
+        }
+        val diff = ProcessBuilder("diff", "-ru", dir.toString(), src.toString())
+            .redirectErrorStream(true).redirectOutput((report / "sources.diff").toFile())
+        check(diff.start().waitFor() in 0..1) { "Could not compare $dir with $src" }
+    }
+
+    protected fun action(id: String) {
+        driver.invokeAction(id, component = driver.ui.editor().component)
+        actions.appendText("$id\n")
+    }
+
+    protected fun at(token: String, inside: Int) {
+        val offset = app.getDocument().getText().indexOf(token)
+        check(offset >= 0) { "Missing $token" }
+        driver.withContext(EDT) { app.getCaretModel().moveToOffset(offset + inside) }
+        actions.appendText("Caret at $token + $inside\n")
+    }
+
+    protected fun choose(label: String, intention: Boolean = false) {
+        val list = driver.ui.list()
+        val items = waitFor("popup option $label", operationTimeout, 200.milliseconds,
+            getter = {
+                if (!list.present()) emptyList()
+                // Rendered intentions truncate to fit, while raw rename items omit their titles.
+                else if (intention) list.rawItems else list.items
+            },
+            checker = { options -> options.any { it.equals(label, ignoreCase = true) } })
+        actions.appendText("Choosing $label from $items\n")
+        println("Choosing $label")
+        val index = items.indexOfFirst { it.equals(label, ignoreCase = true) }
+        driver.withContext(EDT) { utility<Probe>().choose(list.component, index) }
+    }
+
+    protected fun awaitDiagnostics() {
+        val text = expected.getValue("app.ts")
+        val typo = ".busi=" in text
+        val start = text.indexOf(if (typo) ".busi=" else ".busy=") + 1
+        check(start > 0) { "Missing property binding in $text" }
+        val property = "$start..${start + 4} Unknown property "
+        val error = text.indexOf("typeError")
+        val messages = waitFor("LitLupe diagnostics at $start (typo present = $typo)", operationTimeout,
+            getter = { driver.withReadAction(EDT) { utility<Probe>().diagnostics(app) } },
+            checker = { snapshot ->
+                val lines = snapshot.lines()
+                "Unknown attribute 'unknown-attr'" in snapshot &&
+                    (error < 0 || lines.any { it.startsWith("$error..${error + 9} TS2322") }) &&
+                    if (typo) lines.any { it.startsWith("${property}'busi'") }
+                    else lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }
+            })
+        println("Verified diagnostics: $messages")
+        actions.appendText("Verified diagnostics:\n$messages\n")
+    }
+
+    protected fun checkFiles(expected: Map<String, String>) {
+        this.expected = expected
+        waitFor("app.ts editor contents", operationTimeout, 200.milliseconds,
+            getter = { app.getDocument().getText() }, checker = { it == expected.getValue("app.ts") })
+        action("SaveAll")
+        waitFor("saved source tree", operationTimeout, 200.milliseconds,
+            getter = { sources(src) }, checker = { it == expected })
+        // Let highlighting and XML intentions see each document version before Undo or Redo.
+        driver.waitForCodeAnalysis(file = app.getVirtualFile(), timeout = operationTimeout)
+    }
+}

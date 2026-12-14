@@ -1,8 +1,9 @@
+import java.util.UUID
 import java.util.zip.ZipFile
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.3.21"
-    id("org.jetbrains.intellij.platform") version "2.19.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
 group = "io.github.litlupe"
@@ -94,7 +95,7 @@ tasks.register("inspectZip") {
         files.forEach { jar ->
             ZipFile(jar).use { archive ->
                 check(archive.entries().asSequence().none {
-                    it.name.contains("node_modules/") || it.name.contains("server/") ||
+                    it.name.endsWith("/EditorProbe.class") || it.name.contains("node_modules/") || it.name.contains("server/") ||
                         it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
                 })
             }
@@ -110,4 +111,52 @@ tasks.register<JavaExec>("resolvePackedServer") {
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(requireNotNull(providers.gradleProperty("packedRoot").orNull) { "Pass -PpackedRoot=<installed consumer>" })
     })
+}
+
+// A test-only plugin lets Driver inspect highlights and interact with Swing on IDEA's EDT.
+val uiProbe = sourceSets.create("uiProbe") {
+    compileClasspath = sourceSets.main.get().run { compileClasspath + output }
+}
+val uiProbeJar = tasks.register<Jar>("uiProbeJar") {
+    from(uiProbe.output.classesDirs)
+    // processResources replaces all plugin.xml files with the production descriptor.
+    from("src/uiProbe/resources")
+    archiveClassifier.set("ui-probe")
+}
+
+val uiIdeVersion = "2026.3.1"
+val fixtureDir = layout.buildDirectory.dir("tmp/ide-fixture-${UUID.randomUUID()}")
+val cleanIdeFixture = tasks.register<Delete>("cleanIdeFixture") {
+    delete(fixtureDir)
+    mustRunAfter("testLitLupeUi")
+}
+val prepareIdeFixture = tasks.register<Exec>("prepareIdeFixture") {
+    workingDir = rootDir.parentFile
+    commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir.get().asFile)
+    finalizedBy(cleanIdeFixture)
+}
+intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
+    version = uiIdeVersion
+    task {
+        dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
+        systemProperty("litlupe.ide.version", uiIdeVersion)
+        systemProperty("litlupe.fixture", fixtureDir.get().dir("project").asFile)
+        systemProperty("litlupe.probe", uiProbeJar.get().archiveFile.get().asFile)
+        outputs.upToDateWhen { false }
+        maxParallelForks = 1
+        testLogging.showStandardStreams = true
+    }
+}
+
+// The testing extension creates the dedicated suite's configurations lazily.
+configurations.configureEach {
+    if (name == "testLitLupeUiImplementation") {
+        project.dependencies.add(name, project.dependencies.kotlin("stdlib"))
+        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:5.14.2")
+        project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.26.1")
+    }
+    if (name == "testLitLupeUiRuntimeOnly") {
+        project.dependencies.add(name, "org.junit.platform:junit-platform-launcher")
+        project.dependencies.add(name, "junit:junit:4.13.2")
+    }
 }

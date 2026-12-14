@@ -20,8 +20,7 @@ import { LitHtmlDocumentAnalyzer } from './document-analyzer/html/lit-html-docum
 import { renameLocationsForTagName } from './document-analyzer/html/rename-locations/rename-locations-for-tag-name.js';
 import { CssDocument } from './parse/document/text-document/css-document/css-document.js';
 import { HtmlDocument } from './parse/document/text-document/html-document/html-document.js';
-import { getNodeAtPosition, nodeIntersects } from './util/ast-util.js';
-import { iterableFirst } from './util/iterable-util.js';
+import { getNodeAtPosition } from './util/ast-util.js';
 import {
 	makeSourceFileRange,
 	sfRangeToDocumentRange,
@@ -99,6 +98,7 @@ export class LitLupe {
 			if (document instanceof CssDocument) {
 				return undefined;
 			} else if (document instanceof HtmlDocument) {
+				this.context.updateComponents(fileName);
 				return this.litHtmlDocumentAnalyzer.getRenameInfoAtOffset(document, offset, this.context);
 			}
 		} else {
@@ -112,23 +112,26 @@ export class LitLupe {
 			}
 
 			if (this.context.operation.is(nodeUnderCursor, 'StringLiteralLike')) {
+				this.context.updateComponents(fileName);
+				const literal = this.context.operation.location(nodeUnderCursor);
 				const tagName = String(this.context.operation.value(nodeUnderCursor, 'text'));
-				const definition = this.context.definitionStore.getDefinitionForTagName(tagName);
-
-				if (
-					definition != null &&
-					nodeIntersects(
-						nodeUnderCursor,
-						this.context.operation.nodeAt(iterableFirst(definition.tagNameNodes)!)!,
-						this.context.operation,
-					)
-				) {
+				const definition = this.context.definitionStore
+					.getDefinitionsWithDeclarationInFile({ fileName })
+					.find(
+						(item) =>
+							item.tagName === tagName &&
+							Array.from(item.tagNameNodes).some(
+								({ fileName, start, end }) =>
+									fileName === literal.fileName && start === literal.start && end === literal.end,
+							),
+					);
+				if (definition != null) {
 					return {
 						fullDisplayName: tagName,
 						displayName: tagName,
 						range: makeSourceFileRange({
-							start: this.context.operation.start(nodeUnderCursor) + 1,
-							end: this.context.operation.end(nodeUnderCursor) - 1,
+							start: literal.start + 1,
+							end: literal.end - 1,
 						}),
 						kind: 'label',
 						target: definition,
@@ -137,33 +140,6 @@ export class LitLupe {
 			}
 		}
 		return;
-	}
-
-	private getRenameLocationsAtPositionInOperation(
-		fileName: string,
-		position: SourceFilePosition,
-	): LitRenameLocation[] {
-		const renameInfo = this.getRenameInfoAtPositionInOperation(fileName, position);
-		if (renameInfo == null) {
-			return [];
-		}
-
-		if ('document' in renameInfo) {
-			const document = renameInfo.document;
-			const offset = document.virtualDocument.sfPositionToDocumentOffset(position);
-
-			if (document instanceof CssDocument) {
-				return [];
-			} else {
-				return this.litHtmlDocumentAnalyzer.getRenameLocationsAtOffset(
-					document,
-					offset,
-					this.context,
-				);
-			}
-		} else {
-			return renameLocationsForTagName(renameInfo.target.tagName, this.context);
-		}
 	}
 
 	private getClosingTagAtPositionInOperation(
@@ -383,9 +359,14 @@ export class LitLupe {
 	getRenameLocationsAtPosition(
 		fileName: string,
 		position: SourceFilePosition,
+		newName?: string,
 	): LitRenameLocation[] {
 		return this.context.withOperation(fileName, () => {
-			return this.getRenameLocationsAtPositionInOperation(fileName, position);
+			const info = this.getRenameInfoAtPositionInOperation(fileName, position);
+			if (info == null || this.context.isCancellationRequested) {
+				return [];
+			}
+			return renameLocationsForTagName(info.target.tagName, this.context, newName);
 		});
 	}
 

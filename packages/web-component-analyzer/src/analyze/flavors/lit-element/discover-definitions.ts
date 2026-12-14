@@ -47,6 +47,7 @@ export function discoverDefinitions(
 						return [
 							{
 								tagName: resolvedTagNameNode.value,
+								isRegistration: true,
 								tagNameNode: resolvedTagNameNode.node,
 								identifierNode: identifier,
 							},

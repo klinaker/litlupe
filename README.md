@@ -118,7 +118,7 @@ COMPILER_BACKEND=typescript6 pnpm --filter @litlupe/analyzer test
 COMPILER_BACKEND=typescript71 pnpm --filter @litlupe/analyzer test
 ```
 
-- **IntelliJ plugin**: see [intellij/README.md](./intellij/README.md).
+- **IntelliJ plugin & IDE E2E tests** (`pnpm test:ide`): see [intellij/README.md](./intellij/README.md).
 - **Language server benchmarks**: see [packages/language-server/README.md](./packages/language-server/README.md#benchmarks).
 
 ### Tooling

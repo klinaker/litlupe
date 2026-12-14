@@ -8,7 +8,7 @@ import type {
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +17,177 @@ import { test, vi } from 'vitest';
 import { startStdioClient } from './stdio-client.js';
 
 for (const compilerBackend of ['automatic', 'typescript6'] as const) {
+	test(
+		`stdio ${compilerBackend} refreshes registrations when an imported tag constant moves`,
+		{ timeout: 30_000 },
+		async (t) => {
+			const root = mkdtempSync(path.join(tmpdir(), 'lit-rename-import-'));
+			const stdio = startStdioClient();
+			t.onTestFinished(async () => {
+				await stdio.dispose();
+				rmSync(root, { recursive: true, force: true });
+			});
+			const { client } = stdio;
+			const app =
+				'import { NAME } from "./name"; customElements.define(NAME, class Widget extends HTMLElement {}); html`<x-first></x-first><x-other></x-other>`;';
+			const original = 'export const NAME = "x-first";';
+			// The old literal still matches at the old offset, but now belongs to a different variable.
+			const changed = 'export const FAKE = "x-first"; export const NAME = "x-other";';
+			const uri = pathToFileURL(path.join(root, 'app.ts')).href;
+			const names = pathToFileURL(path.join(root, 'name.ts')).href;
+			writeFileSync(
+				path.join(root, 'tsconfig.json'),
+				'{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler"}}',
+			);
+			writeFileSync(path.join(root, 'app.ts'), app);
+			writeFileSync(path.join(root, 'name.ts'), original);
+			await client.sendRequest('initialize', {
+				processId: null,
+				rootUri: pathToFileURL(root).href,
+				capabilities: {},
+				initializationOptions: { compilerBackend },
+			});
+			await client.sendNotification('initialized', {});
+			for (const [file, text] of [
+				[uri, app],
+				[names, original],
+			]) {
+				const ready = stdio.nextDiagnostics(file);
+				await client.sendNotification('textDocument/didOpen', {
+					textDocument: { uri: file, languageId: 'typescript', version: 1, text },
+				});
+				await ready;
+			}
+			const at = (uri: string, character: number) => ({
+				textDocument: { uri },
+				position: { line: 0, character },
+			});
+			const rename = (position: ReturnType<typeof at>) =>
+				client.sendRequest<WorkspaceEdit | null>('textDocument/rename', {
+					...position,
+					newName: 'x-new',
+				});
+			const first = at(uri, app.indexOf('x-first') + 1);
+			const other = at(uri, app.indexOf('x-other') + 1);
+			assert.equal(
+				(await rename(first))?.changes?.[names][0].range.start.character,
+				original.indexOf('x-first'),
+			);
+			const ready = stdio.nextDiagnostics(names);
+			await client.sendNotification('textDocument/didChange', {
+				textDocument: { uri: names, version: 2 },
+				contentChanges: [{ text: changed }],
+			});
+			await ready;
+			assert.equal((await rename(first))?.changes?.[names], undefined);
+			assert.equal(await rename(at(names, changed.indexOf('x-first') + 1)), null);
+			const edits = await rename(other);
+			assert.equal(edits?.changes?.[names][0].range.start.character, changed.indexOf('x-other'));
+			assert.equal(edits?.changes?.[uri].length, 2);
+			assert.deepEqual(await rename(at(names, changed.indexOf('x-other') + 1)), edits);
+			assert.equal(await client.sendRequest('textDocument/definition', first), null);
+			const target = await client.sendRequest<Location[]>('textDocument/definition', other);
+			assert.equal(target[0].range.start.character, app.indexOf('Widget'));
+			await stdio.shutdown();
+		},
+	);
+
+	test(
+		`stdio ${compilerBackend} only renames project-owned tags to unused names`,
+		{ timeout: 30_000 },
+		async (t) => {
+			const root = mkdtempSync(path.join(tmpdir(), 'lit-rename-'));
+			const clientRoot = pathToFileURL(root).href;
+			const stdio = startStdioClient();
+			t.onTestFinished(async () => {
+				await stdio.dispose();
+				rmSync(root, { recursive: true, force: true });
+			});
+			writeFileSync(
+				path.join(root, 'tsconfig.json'),
+				JSON.stringify({
+					compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler' },
+					include: ['*.ts'],
+				}),
+			);
+			const widgets = path.join(root, 'node_modules', 'widgets');
+			mkdirSync(widgets, { recursive: true });
+			writeFileSync(
+				path.join(widgets, 'index.d.ts'),
+				[
+					"export const importedName = 'x-imported';",
+					"declare global { interface HTMLElementTagNameMap { 'x-library': HTMLElement; 'x-local': HTMLElement } }",
+				].join('\n'),
+			);
+			writeFileSync(
+				path.join(widgets, 'runtime.ts'),
+				'export class Other extends HTMLElement {} customElements.define("x-other", Other);',
+			);
+			writeFileSync(
+				path.join(root, 'taken.ts'),
+				'customElements.define("x-survives", class extends HTMLElement {});',
+			);
+			const template =
+				'html`<x-local></x-local><x-library></x-library><x-imported></x-imported><x-other></x-other>`;';
+			const app = [
+				'import {importedName} from "widgets";',
+				'import {Other} from "widgets/runtime";',
+				'import "./taken";',
+				'declare global { interface HTMLElementTagNameMap { "x-other": Other } }',
+				'class Local extends HTMLElement {}',
+				'customElements.define("x-local", Local);',
+				'customElements.define("x-taken", class extends HTMLElement {});',
+				'customElements.define(importedName, class extends HTMLElement {});',
+			];
+			const withoutCollisionMap = [...app, template].join('\n');
+			const text =
+				withoutCollisionMap +
+				'\ndeclare global { interface HTMLElementTagNameMap { "x-survives": HTMLElement } }';
+			const file = path.join(root, 'app.ts');
+			writeFileSync(file, text);
+			const uri = pathToFileURL(file).href;
+			const { client } = stdio;
+			await client.sendRequest('initialize', {
+				processId: null,
+				rootUri: clientRoot,
+				capabilities: {},
+				initializationOptions: { compilerBackend },
+			});
+			await client.sendNotification('initialized', {});
+			const ready = stdio.nextDiagnostics(uri);
+			await client.sendNotification('textDocument/didOpen', {
+				textDocument: { uri, languageId: 'typescript', version: 1, text },
+			});
+			await ready;
+			const rename = (tag: string, newName = 'x-free') =>
+				client.sendRequest<WorkspaceEdit | null>('textDocument/rename', {
+					textDocument: { uri },
+					position: { line: app.length, character: template.indexOf(tag) + 1 },
+					newName,
+				});
+			const local = await rename('x-local');
+			assert.deepEqual(Object.keys(local?.changes ?? {}), [uri]);
+			assert.equal(local?.changes?.[uri].length, 3);
+			assert.equal(await rename('x-library'), null);
+			assert.equal(await rename('x-imported'), null);
+			assert.equal(await rename('x-other'), null);
+			assert.equal(await rename('x-local', 'bad name'), null);
+			assert.equal(await rename('x-local', 'font-face'), null);
+			assert.equal(await rename('x-local', 'x-taken'), null);
+			assert.equal(await rename('x-local', 'x-library'), null);
+			assert.equal(await rename('x-local', 'x-survives'), null);
+			const changed = stdio.nextDiagnostics(uri);
+			await client.sendNotification('textDocument/didChange', {
+				textDocument: { uri, version: 2 },
+				contentChanges: [{ text: withoutCollisionMap }],
+			});
+			await changed;
+			assert.deepEqual(await rename('x-local'), local);
+			assert.equal(await rename('x-local', 'x-survives'), null);
+			await stdio.shutdown();
+		},
+	);
+
 	test(
 		`stdio ${compilerBackend} serves Lit operations and clears diagnostics after an Overlay edit`,
 		{ timeout: 30_000 },
@@ -114,6 +285,14 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 					rename.changes?.[uri]?.some((edit) => edit.newText === 'renamed-element'),
 					JSON.stringify(rename),
 				);
+				const componentUri = pathToFileURL(path.join(fixtureDir, 'my-element.ts')).href;
+				assert.deepEqual(rename.changes?.[componentUri], [
+					{
+						range: { start: { line: 2, character: 23 }, end: { line: 2, character: 33 } },
+						newText: 'renamed-element',
+					},
+				]);
+				assert.equal(rename.changes?.[uri]?.length, 2);
 				const typo = diagnostics.find((diagnostic) => diagnostic.message.includes("'titel'"));
 				assert.ok(typo, JSON.stringify(diagnostics));
 				const actions = await client.sendRequest<CodeAction[]>('textDocument/codeAction', {

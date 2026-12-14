@@ -12,7 +12,6 @@ import type { LitDiagnostic } from '../../types/lit-diagnostic.js';
 import type { LitFormatEdit } from '../../types/lit-format-edit.js';
 import type { LitQuickInfo } from '../../types/lit-quick-info.js';
 import type { InternalLitRenameInfo as LitRenameInfo } from '../../types/lit-rename-info.js';
-import type { LitRenameLocation } from '../../types/lit-rename-location.js';
 import type { SourceFileRange } from '../../types/range.js';
 import type { DocumentOffset, DocumentRange } from '../../types/range.js';
 
@@ -27,7 +26,6 @@ import { validateHTMLDocument } from './diagnostic/validate-html-document.js';
 import { LitHtmlVscodeService } from './lit-html-vscode-service.js';
 import { quickInfoForHtmlAttr } from './quick-info/quick-info-for-html-attr.js';
 import { quickInfoForHtmlNode } from './quick-info/quick-info-for-html-node.js';
-import { renameLocationsAtOffset } from './rename-locations/rename-locations-at-offset.js';
 
 export class LitHtmlDocumentAnalyzer {
 	private vscodeHtmlService = new LitHtmlVscodeService();
@@ -129,14 +127,6 @@ export class LitHtmlDocumentAnalyzer {
 			};
 		}
 		return;
-	}
-
-	getRenameLocationsAtOffset(
-		document: HtmlDocument,
-		offset: DocumentOffset,
-		context: LitLupeContext,
-	): LitRenameLocation[] {
-		return renameLocationsAtOffset(document, offset, context);
 	}
 
 	getQuickInfoAtOffset(

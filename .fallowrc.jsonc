@@ -1,6 +1,8 @@
 {
 	"$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
 	"entry": [
+		"intellij/src/testLitLupeUi/fixture/src/*.ts",
+		"intellij/src/testLitLupeUi/expected/*.ts",
 		"scripts/packed-language-services.mjs",
 		"packages/language-server/src/analysis-worker.ts",
 		"packages/analyzer/src/lib/cli/cli.ts",

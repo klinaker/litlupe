@@ -181,11 +181,22 @@ export class LitLupeTsPlugin {
 			this.litLupe.getRenameLocationsAtPosition(fileName, position),
 		);
 
-		if (prev == null) {
+		if (!prev?.length) {
 			return renameLocations;
 		}
+		if (!renameLocations.length) {
+			return prev;
+		}
 
-		return [...prev, ...renameLocations];
+		// TypeScript may return the same map key, or the whole template containing both tag names.
+		const byFile = Map.groupBy(renameLocations, (edit) => edit.fileName);
+		const disjoint = prev.filter(
+			(edit) =>
+				!byFile
+					.get(edit.fileName)
+					?.some((lit) => this.context.ts.textSpanOverlapsWith(edit.textSpan, lit.textSpan)),
+		);
+		return [...disjoint, ...renameLocations];
 	}
 
 	getRenameInfo(...args: Parameters<LanguageService['getRenameInfo']>): RenameInfo {

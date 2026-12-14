@@ -69,6 +69,10 @@ function analyzeAndDedupeDefinitions(
 				tagNameDefinitionMap.set(result.tagName, definition);
 			}
 
+			if (result.isRegistration) {
+				definition.hasRegistration = true;
+			}
+
 			// Add the discovered identifier node to the definition
 			if (result.identifierNode != null) {
 				definition.identifierNodes.add(compiler.location(result.identifierNode));

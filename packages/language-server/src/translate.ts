@@ -225,21 +225,19 @@ export function translateRenameEdits(
 	documentForFile: DocumentForFile,
 ): Record<string, TextEdit[]> {
 	const changes: Record<string, TextEdit[]> = {};
-	for (const location of locations) {
-		const document = documentForFile(location.fileName);
+	for (const [fileName, edits] of Map.groupBy(locations, (location) => location.fileName)) {
+		const document = documentForFile(fileName);
 		if (document == null) {
-			continue;
+			return {};
 		}
-		const uri = pathToFileURL(location.fileName).href;
-		const edit = TextEdit.replace(
-			rangeFromOffsets(document, location.range.start, location.range.end),
-			`${location.prefixText ?? ''}${newName}${location.suffixText ?? ''}`,
-		);
-		const existing = changes[uri];
-		if (existing == null) {
-			changes[uri] = [edit];
-		} else {
-			existing.push(edit);
+		const changesForUri = (changes[document.uri] ??= []);
+		for (const { range, prefixText, suffixText } of edits) {
+			changesForUri.push(
+				TextEdit.replace(
+					rangeFromOffsets(document, range.start, range.end),
+					`${prefixText ?? ''}${newName}${suffixText ?? ''}`,
+				),
+			);
 		}
 	}
 	return changes;

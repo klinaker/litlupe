@@ -26,27 +26,31 @@ export function parseHtmlNodes(
 	context: ParseHtmlContext,
 ): HtmlNode[] {
 	const htmlNodes: HtmlNode[] = [];
-	let ignoreNextNode = false;
-	for (const p5Node of p5Nodes) {
-		// Check ts-ignore comments and indicate that we wan't to ignore the next node
-		if (isCommentNode(p5Node)) {
-			if (p5Node.data != null && p5Node.data.includes(TS_IGNORE_FLAG)) {
-				ignoreNextNode = true;
-			}
-		}
+	let suppressNext = false;
 
-		if (isTagNode(p5Node)) {
-			if (!ignoreNextNode) {
-				const htmlNode = parseHtmlNode(p5Node, parent, context);
-
-				if (htmlNode != null) {
-					htmlNodes.push(htmlNode);
-				}
-			} else {
-				ignoreNextNode = false;
+	function visit(nodes: DefaultTreeAdapterTypes.Node[]) {
+		for (const node of nodes) {
+			if (isCommentNode(node) && node.data.includes(TS_IGNORE_FLAG)) {
+				suppressNext = true;
 			}
+			if (!isTagNode(node)) {
+				continue;
+			}
+			// parse5 inserts elements like <tbody> with no corresponding source text.
+			if (node.sourceCodeLocation == null) {
+				visit(node.childNodes);
+				continue;
+			}
+			const htmlNode = parseHtmlNode(node, parent, context);
+			if (suppressNext) {
+				htmlNode.suppressDiagnostics = true;
+			}
+			suppressNext = false;
+			htmlNodes.push(htmlNode);
 		}
 	}
+
+	visit(p5Nodes);
 	return htmlNodes;
 }
 
@@ -60,12 +64,7 @@ function parseHtmlNode(
 	p5Node: DefaultTreeAdapterTypes.Element,
 	parent: HtmlNode | undefined,
 	context: ParseHtmlContext,
-): HtmlNode | undefined {
-	// `sourceCodeLocation` will be undefined if the element was implicitly created by the parser.
-	if (p5Node.sourceCodeLocation == null) {
-		return undefined;
-	}
-
+): HtmlNode {
 	const recoveredEndTag = getRecoveredEndTag(p5Node, context);
 	const htmlNodeBase: IHtmlNodeBase = {
 		tagName: p5Node.tagName.toLowerCase(),
@@ -80,7 +79,9 @@ function parseHtmlNode(
 
 	// Don't parse children of <style> and <svg> as of now
 	if (htmlNode.kind === HtmlNodeKind.NODE) {
-		htmlNode.children = parseHtmlNodes(p5Node.childNodes || [], htmlNode, context);
+		// parse5 puts HTML template children in a separate document fragment.
+		const container = (p5Node as Partial<DefaultTreeAdapterTypes.Template>).content ?? p5Node;
+		htmlNode.children = parseHtmlNodes(container.childNodes, htmlNode, context);
 	}
 
 	const attrs =

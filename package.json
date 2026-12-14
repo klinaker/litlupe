@@ -19,7 +19,8 @@
 		"test:watch": "pnpm -r --parallel run test:watch",
 		"fallow:check": "fallow dead-code --fail-on-issues",
 		"check": "pnpm test && pnpm lint && pnpm fallow:check",
-		"test:packed": "bash scripts/test-packed.sh"
+		"test:packed": "bash scripts/test-packed.sh",
+		"test:ide": "cd intellij && ./gradlew testLitLupeUi"
 	},
 	"devDependencies": {
 		"@stylistic/eslint-plugin": "catalog:",

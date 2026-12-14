@@ -58,14 +58,6 @@ export function getNodeAtPosition(
 	return node;
 }
 
-export function nodeIntersects(
-	a: CompilerNode,
-	b: CompilerNode,
-	operation: LitCompilerOperation,
-): boolean {
-	return intersects(operation.location(a), operation.location(b));
-}
-
 export function getNodeIdentifier(
 	node: CompilerNode,
 	operation: LitCompilerOperation,

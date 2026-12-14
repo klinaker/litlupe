@@ -109,6 +109,9 @@ function unpackHtmlDocument(
 		for (const rootNode of textDocument.rootNodes) {
 			if (rootNode.kind === HtmlNodeKind.STYLE && rootNode.location.endTag != null) {
 				if (position == null) {
+					if (rootNode.suppressDiagnostics) {
+						continue;
+					}
 					const nestedDocument = styleHtmlNodeToCssDocument(textDocument, rootNode, operation);
 					if (nestedDocument != null) {
 						documents.push(nestedDocument);

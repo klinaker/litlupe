@@ -24,6 +24,34 @@ From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:pac
 
 The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/project` notifications (config path, active backend, effective settings, and rule defaults) and `litlupe/compilerBackendFallback` notifications. Clients without the extension keep standard LSP functionality.
 
+### Editor end-to-end tests
+
+Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install --frozen-lockfile` first.
+
+From the repository root, run all five scenarios (separate from `pnpm check` and `./gradlew test`):
+
+```sh
+pnpm test:ide
+```
+
+On headless Linux:
+
+```sh
+xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
+```
+
+To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, or `RenameTest`), run from this directory:
+
+```sh
+./gradlew testLitLupeUi --tests '*RenameTest'
+```
+
+Both commands pack the workspace packages into a fresh npm consumer, build the unsigned plugin ZIP, and run each scenario sequentially in an isolated IDEA instance. Because completion tests bring the test window to the foreground, use separate checkouts for concurrent runs.
+
+- **Reports**: `build/reports/tests/testLitLupeUi/index.html` and `build/test-results/testLitLupeUi/`.
+- **Failure artifacts**: per-scenario logs, diffs, and screenshots are saved under `build/ide-e2e-results/<test>-<id>/` (screenshots may include the full display — review before sharing).
+- **Interrupted downloads**: remove the affected entry under `build/ui/out/ide-tests/` and rerun (`./gradlew clean` removes all downloaded IDEs and local reports).
+
 ## Distribution
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).

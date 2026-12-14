@@ -62,8 +62,19 @@ test('plain definition and rename targets resolve each file through its document
 			},
 		],
 	);
-	const edits = translateRenameEdits(targets as LitRenameLocation[], 'Renamed', (name) =>
-		documents.get(name),
+	const resolved: string[] = [];
+	const edits = translateRenameEdits(
+		[...targets, { fileName: '/first.ts', range: { start: 0, end: 7 } }] as LitRenameLocation[],
+		'Renamed',
+		(name) => {
+			resolved.push(name);
+			return documents.get(name);
+		},
+	);
+	assert.deepEqual(resolved, ['/first.ts', '/second.ts']);
+	assert.deepEqual(
+		edits[first.uri].map((edit) => edit.range.start.line),
+		[1, 0],
 	);
 	assert.deepEqual(Object.keys(edits), [first.uri, second.uri]);
 	assert.equal(edits[second.uri][0].newText, 'Renamed');
@@ -121,4 +132,17 @@ test('code actions translate edits across default and explicit files', () => {
 			newText: 'title',
 		},
 	]);
+});
+
+test('rename preserves client URI spelling and rejects incomplete document sets', () => {
+	const file = TextDocument.create('file:///repo/%61pp.ts', 'typescript', 1, 'x-tag');
+	const edit = { fileName: '/repo/app.ts', range: { start: 0, end: 5 } } as LitRenameLocation;
+	const changes = translateRenameEdits([edit], 'x-new', () => file);
+	assert.deepEqual(Object.keys(changes), [file.uri]);
+	assert.deepEqual(
+		translateRenameEdits([edit, { ...edit, fileName: 'missing.ts' }], 'x-new', (name) =>
+			name === edit.fileName ? file : undefined,
+		),
+		{},
+	);
 });

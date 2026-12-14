@@ -100,7 +100,8 @@ export function getInterfaceKeys(
 	for (const member of compiler.nodes(interfaceDeclaration, 'members')) {
 		// { "my-button": MyButton; }
 		if (compiler.is(member, 'PropertySignature') && compiler.node(member, 'type')! != null) {
-			const resolvedKey = resolveNodeValue(compiler.node(member, 'name')!, context);
+			const name = compiler.node(member, 'name')!;
+			const resolvedKey = resolveNodeValue(name, context);
 			if (resolvedKey == null) {
 				continue;
 			}
@@ -108,23 +109,21 @@ export function getInterfaceKeys(
 			let keyNode = resolvedKey.node;
 			let identifier: CompilerNode | undefined;
 			let declaration: CompilerNode | undefined;
-			if (compiler.is(compiler.node(member, 'type')!, 'TypeReferenceNode')) {
-				// { ____: MyButton; } or { ____: namespace.MyButton; }
-				identifier = compiler.node(compiler.node(member, 'type')!, 'typeName')!;
-				if (compiler.is(compiler.node(member, 'name')!, 'ComputedPropertyName')) {
-					// e.g. [MyButton.TAG] : MyButton -> use initial member name node instead of resolved node
-					keyNode = compiler.node(compiler.node(member, 'name')!, 'expression')!;
-				}
-			} else if (compiler.is(compiler.node(member, 'type')!, 'TypeLiteralNode')) {
-				identifier = undefined;
-				declaration = compiler.node(member, 'type')!;
+			const type = compiler.node(member, 'type')!;
+			if (compiler.is(type, 'TypeReferenceNode')) {
+				identifier = compiler.node(type, 'typeName');
+			} else if (compiler.is(type, 'ImportType')) {
+				identifier = compiler.node(type, 'qualifier');
+			} else if (compiler.is(type, 'TypeLiteralNode')) {
+				declaration = type;
 			} else {
 				continue;
 			}
-
-			if (declaration != null || identifier != null) {
-				extensions.push({ key: String(resolvedKey.value), keyNode, declaration, identifier });
+			if (identifier != null && compiler.is(name, 'ComputedPropertyName')) {
+				// Keep the expression for computed keys such as [MyButton.TAG].
+				keyNode = compiler.node(name, 'expression')!;
 			}
+			extensions.push({ key: String(resolvedKey.value), keyNode, declaration, identifier });
 		}
 	}
 

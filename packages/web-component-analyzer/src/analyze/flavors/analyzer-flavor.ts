@@ -17,6 +17,7 @@ export type PriorityKind = 'low' | 'medium' | 'high';
 
 export interface DefinitionNodeResult {
 	tagName: string;
+	isRegistration?: boolean;
 
 	tagNameNode?: CompilerNode; // Where to find the node that contains the name of the component
 	identifierNode?: CompilerNode; // Where to find the node that refers to the declaration node

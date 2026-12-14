@@ -137,7 +137,7 @@ export class RuleCollection {
 					return;
 				}
 				// Don't check SVG yet. We don't yet have all the data for it, and it hasn't been tested fully.
-				if (childNode.kind === HtmlNodeKind.SVG) {
+				if (childNode.suppressDiagnostics || childNode.kind === HtmlNodeKind.SVG) {
 					continue;
 				}
 

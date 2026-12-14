@@ -331,6 +331,13 @@ export class AnalysisEngine {
 	}
 
 	private rename(params: RenameParams) {
+		if (
+			typeof params.newName !== 'string' ||
+			!/^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/.test(params.newName) ||
+			reservedTagNames.has(params.newName)
+		) {
+			return null;
+		}
 		const opened = this.openedFile(params.textDocument.uri);
 		if (opened == null) {
 			return null;
@@ -338,17 +345,29 @@ export class AnalysisEngine {
 		const locations = this.analyzer.getRenameLocationsAtPosition(
 			opened.fileName,
 			opened.document.offsetAt(params.position),
+			params.newName,
 		);
-		if (locations.length === 0) {
+		if (!locations.length) {
 			return null;
 		}
-		return {
-			changes: translateRenameEdits(locations, params.newName, (fileName) =>
-				this.documentForFile(fileName),
-			),
-		};
+		const changes = translateRenameEdits(locations, params.newName, (fileName) =>
+			fileName === opened.fileName ? opened.document : this.documentForFile(fileName),
+		);
+		return Object.keys(changes).length ? { changes } : null;
 	}
 }
+
+// Keep direct LSP requests consistent with the IntelliJ rename dialog.
+const reservedTagNames = new Set([
+	'annotation-xml',
+	'color-profile',
+	'font-face',
+	'font-face-src',
+	'font-face-uri',
+	'font-face-format',
+	'font-face-name',
+	'missing-glyph',
+]);
 
 function completionData(
 	value: unknown,

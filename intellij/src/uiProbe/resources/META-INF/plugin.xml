@@ -1,0 +1,8 @@
+<idea-plugin>
+    <id>io.github.litlupe.uiProbe</id>
+    <name>LitLupe UI Test Probe</name>
+    <version>1.0</version>
+    <vendor>klinaker</vendor>
+    <depends>com.intellij.modules.lang</depends>
+    <depends>io.github.litlupe</depends>
+</idea-plugin>

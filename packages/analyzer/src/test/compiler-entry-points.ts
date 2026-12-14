@@ -1,5 +1,7 @@
 import { expect } from 'vitest';
 
+import type { LitRenameLocation } from '../lib/analyze/types/lit-rename-location.js';
+
 import { DefaultLitLupeContext } from '../lib/analyze/default-litlupe-context.js';
 import { makeConfig } from '../lib/analyze/litlupe-config.js';
 import { LitLupe } from '../lib/analyze/litlupe.js';
@@ -130,4 +132,157 @@ tsTest('Component metadata is invalidated when a file changes or disappears', ()
 	fixture71?.updateFiles([], [element.fileName]);
 	analyzer.getCompletionsAtPosition(consumer.fileName, consumer.text.indexOf('x-plain') + 2);
 	expect(context.htmlStore.getHtmlTag('x-other')).toBeFalsy();
+});
+
+function applyRename(text: string, edits: LitRenameLocation[], newName: string): string {
+	for (const { range } of edits.toSorted((a, b) => b.range.start - a.range.start)) {
+		text = text.slice(0, range.start) + newName + text.slice(range.end);
+	}
+	return text;
+}
+
+tsTest(
+	'Tag rename covers decorator, separate type map and templates without touching strings',
+	() => {
+		const files = [
+			{
+				fileName: '/button.ts',
+				text: "@customElement('save-button') class SaveButton extends HTMLElement {}",
+			},
+			{
+				fileName: '/types.ts',
+				text: "interface HTMLElementTagNameMap { 'save-button': SaveButton }",
+			},
+			{ fileName: '/other.ts', text: 'html`<save-button></save-button >`;' },
+			{
+				fileName: '/app.ts',
+				entry: true,
+				text: 'html`<save-button .busy=${true}></save-button>`; "save-button";',
+			},
+		];
+		const { analyzer, sourceFile } = prepareAnalyzer(files);
+		const edits = analyzer.getRenameLocationsAtPosition(
+			sourceFile.fileName,
+			sourceFile.text.indexOf('save-button') + 1,
+		);
+		for (const file of files.slice(0, 2)) {
+			expect(
+				analyzer.getRenameLocationsAtPosition(file.fileName, file.text.indexOf('save-button') + 1),
+			).toEqual(edits);
+		}
+		expect(
+			analyzer.getRenameLocationsAtPosition(
+				sourceFile.fileName,
+				sourceFile.text.lastIndexOf('save-button') + 1,
+			),
+		).toEqual([]);
+		for (const { fileName, text } of files) {
+			const changes = edits.filter((edit) => edit.fileName === fileName);
+			const result = applyRename(text, changes, 'save-confirm');
+			expect(result, fileName).toBe(text.replaceAll(/save-button(?!")/g, 'save-confirm'));
+		}
+	},
+);
+
+tsTest(
+	'Tag rename tracks qualified registrations and import-type keys independently of class resolution',
+	() => {
+		const fileName = '/app.ts';
+		const text = [
+			'import * as components from "./widget";',
+			'customElements.define("x-ns", components.Widget);',
+			'globalThis.customElements.define("x-global", class Global extends HTMLElement {});',
+			'customElements.define("x-factory", makeElement());',
+			'declare global { interface HTMLElementTagNameMap { "x-mapped": import("./widget").Widget } }',
+			'html`<x-ns></x-ns><x-global></x-global><x-factory></x-factory><x-mapped></x-mapped><x-origin></x-origin>`;',
+		].join('\n');
+		const widget = { fileName: '/widget.ts', text: 'export class Widget extends HTMLElement {}' };
+		const { analyzer } = prepareAnalyzer([{ fileName, text }, widget]);
+		for (const tag of ['x-ns', 'x-global', 'x-factory', 'x-mapped']) {
+			const position = text.lastIndexOf(tag) + 1;
+			const edits = analyzer.getRenameLocationsAtPosition(fileName, position, 'x-new');
+			expect.soft(applyRename(text, edits, 'x-new'), tag).toBe(text.replaceAll(tag, 'x-new'));
+			expect
+				.soft(
+					analyzer.getRenameLocationsAtPosition(fileName, text.indexOf('x-origin') + 1, tag),
+					tag,
+				)
+				.toEqual([]);
+			if (tag === 'x-factory') {
+				continue;
+			}
+			const target = analyzer.getDefinitionAtPosition(fileName, position)?.targets[0];
+			const source = tag === 'x-global' ? text : widget.text;
+			expect.soft(target?.fileName, tag).toBe(tag === 'x-global' ? fileName : widget.fileName);
+			expect
+				.soft(target && source.slice(target.range.start, target.range.end), tag)
+				.toBe(tag === 'x-global' ? 'Global' : 'Widget');
+		}
+	},
+);
+
+tsTest('Tag rename uses the source width of escaped registrations', () => {
+	const text =
+		'class Button extends HTMLElement {} customElements.define("save\\u002Dbutton", Button); html`<save-button></save-button>`;';
+	const { analyzer, sourceFile } = prepareAnalyzer({ fileName: '/escaped.ts', text });
+	const ranges = analyzer.getRenameLocationsAtPosition(
+		sourceFile.fileName,
+		text.indexOf('<save-button') + 2,
+	);
+	expect(ranges.map(({ range }) => text.slice(range.start, range.end)).sort()).toEqual([
+		'save-button',
+		'save-button',
+		'save\\u002Dbutton',
+	]);
+});
+
+tsTest('Tag rename finds nested template contents from inside and outside', () => {
+	const text =
+		'html`<x-outer></x-outer><template><template><x-outer></x-outer></template></template>`';
+	const { analyzer, sourceFile } = prepareAnalyzer({ fileName: '/nested.ts', text });
+	const starts = Array.from(text.matchAll(/x-outer/g), (match) => match.index);
+	for (const position of [starts[0], starts[2]]) {
+		const edits = analyzer.getRenameLocationsAtPosition(sourceFile.fileName, position + 1);
+		expect(edits.map((edit) => edit.range.start)).toEqual(starts);
+	}
+});
+
+tsTest('Tag rename traverses implied table bodies from inside and outside the table', () => {
+	const text = 'html`<x-row></x-row><table><tr><td><x-row></x-row></td></tr></table>`';
+	const { analyzer, sourceFile } = prepareAnalyzer({ fileName: '/table.ts', text });
+	const starts = Array.from(text.matchAll(/x-row/g), (match) => match.index);
+	for (const position of [starts[0], starts[2]]) {
+		const edits = analyzer.getRenameLocationsAtPosition(sourceFile.fileName, position + 1);
+		expect(edits.map((edit) => edit.range.start)).toEqual(starts);
+	}
+});
+
+tsTest('Tag rename includes suppressed elements and their children but excludes comments', () => {
+	const live = 'html`<!-- @ts-ignore --><x-live><x-live></x-live></x-live><x-live></x-live>';
+	const text = [
+		live + '<!-- <x-live></x-live> -->`;',
+		'// html`<x-live></x-live>`;',
+		'/* html`<x-live></x-live>`; */',
+	].join('\n');
+	const { analyzer, sourceFile } = prepareAnalyzer(
+		{ fileName: '/comments.ts', text },
+		{ rules: { 'no-unknown-tag-name': true } },
+	);
+	const starts = Array.from(live.matchAll(/x-live/g), (match) => match.index);
+	const diagnostics = analyzer.getDiagnosticsInFile(sourceFile.fileName);
+	expect(
+		diagnostics.filter((d) => d.source === 'no-unknown-tag-name').map((d) => d.location.start),
+	).toEqual([starts[4]]);
+	for (const position of [starts[0], starts[4]]) {
+		const edits = analyzer.getRenameLocationsAtPosition(sourceFile.fileName, position + 1);
+		expect(applyRename(text, edits, 'x-updated')).toBe(
+			live.replaceAll('x-live', 'x-updated') + text.slice(live.length),
+		);
+	}
+	expect(
+		analyzer.getRenameLocationsAtPosition(
+			sourceFile.fileName,
+			text.indexOf('x-live', live.length) + 1,
+		),
+	).toEqual([]);
 });

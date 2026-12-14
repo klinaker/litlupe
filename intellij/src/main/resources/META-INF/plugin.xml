@@ -15,6 +15,8 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <platform.lsp.integrationProvider implementation="io.github.litlupe.LitIntegrationProvider"/>
+        <gotoDeclarationHandler order="first" implementation="io.github.litlupe.LitTagDeclarationHandler"/>
+        <renameHandler implementation="io.github.litlupe.LitTagRenameHandler"/>
         <multiHostInjector implementation="io.github.litlupe.LitTemplateInjector"/>
         <notificationGroup id="LitLupe" displayType="BALLOON" isLogByDefault="true"/>
         <projectConfigurable

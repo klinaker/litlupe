@@ -19,35 +19,12 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	absorbAnalysisResult(sourceFile: { fileName: string }, result: AnalyzerResult): void {
 		this.analysisResultForFile.set(sourceFile.fileName, result);
 
-		result.componentDefinitions.forEach((definition) => {
+		for (const definition of result.componentDefinitions) {
 			this.definitionForTagName.set(definition.tagName, definition);
-
-			addToSetInMap(
-				this.intersectingDefinitionsForFile,
-				definition.sourceFile.fileName,
-				definition,
-			);
-
-			if (definition.declaration == null) {
-				return;
+			for (const file of definitionFiles(definition)) {
+				addToSetInMap(this.intersectingDefinitionsForFile, file, definition);
 			}
-
-			addToSetInMap(
-				this.intersectingDefinitionsForFile,
-				definition.declaration?.sourceFile.fileName,
-				definition,
-			);
-
-			visitAllHeritageClauses(definition.declaration, (clause) => {
-				if (clause.declaration != null) {
-					addToSetInMap(
-						this.intersectingDefinitionsForFile,
-						clause.declaration.sourceFile.fileName,
-						definition,
-					);
-				}
-			});
-		});
+		}
 	}
 
 	forgetAnalysisResultForFile(sourceFile: { fileName: string }): void {
@@ -56,27 +33,16 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 			return;
 		}
 
-		result.componentDefinitions.forEach((definition) => {
+		for (const definition of result.componentDefinitions) {
 			this.definitionForTagName.delete(definition.tagName);
-
-			this.intersectingDefinitionsForFile.get(definition.sourceFile.fileName)?.delete(definition);
-
-			if (definition.declaration == null) {
-				return;
-			}
-
-			this.intersectingDefinitionsForFile
-				.get(definition.declaration?.sourceFile.fileName)
-				?.delete(definition);
-
-			visitAllHeritageClauses(definition.declaration, (clause) => {
-				if (clause.declaration != null) {
-					this.intersectingDefinitionsForFile
-						.get(clause.declaration.sourceFile.fileName)
-						?.delete(definition);
+			for (const file of definitionFiles(definition)) {
+				const definitions = this.intersectingDefinitionsForFile.get(file);
+				definitions?.delete(definition);
+				if (definitions?.size === 0) {
+					this.intersectingDefinitionsForFile.delete(file);
 				}
-			});
-		});
+			}
+		}
 
 		this.analysisResultForFile.delete(sourceFile.fileName);
 	}
@@ -109,6 +75,23 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		const result = this.analysisResultForFile.get(sourceFile.fileName);
 		return (result != null && result.componentDefinitions) || [];
 	}
+}
+
+function definitionFiles(definition: ComponentDefinition): Set<string> {
+	const files = new Set([definition.sourceFile.fileName]);
+	// A resolved tag literal can live in a different file from both the registration and class.
+	for (const name of definition.tagNameNodes) {
+		files.add(name.fileName);
+	}
+	if (definition.declaration != null) {
+		files.add(definition.declaration.sourceFile.fileName);
+		visitAllHeritageClauses(definition.declaration, (clause) => {
+			if (clause.declaration != null) {
+				files.add(clause.declaration.sourceFile.fileName);
+			}
+		});
+	}
+	return files;
 }
 
 function addToSetInMap<K, V>(map: Map<K, Set<V>>, key: K, value: V) {

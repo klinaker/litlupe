@@ -8,5 +8,7 @@ export interface ComponentDefinition {
 	tagNameNodes: Set<CompilerLocation>;
 
 	tagName: string;
+	/** This file registers the element via customElements.define or @customElement. */
+	hasRegistration?: boolean;
 	declaration?: ComponentDeclaration;
 }

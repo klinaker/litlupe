@@ -43,6 +43,63 @@ jobs:
           name: litlupe-unsigned
           path: intellij/build/distributions/litlupe-*.zip
 
+  ide-e2e:
+    name: IDE E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Keep failures visible in the job and summary during the advisory rollout.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.x
+          cache: pnpm
+      - uses: actions/cache@v5
+        with:
+          path: intellij/build/ui/out/ide-tests/installers
+          key: litlupe-idea-${{ runner.os }}-${{ runner.arch }}-2026.3.1
+      - run: pnpm install --frozen-lockfile
+      - name: Run LitLupe in IDEA
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
+      - name: Require all five editor tests
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest"}
+          cases = [case for report in Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
+                   for case in ET.parse(report).iter("testcase")]
+          passed = {case.attrib["classname"].split(".")[-1] for case in cases
+                    if not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("### IDE E2E (advisory)", file=summary)
+              for name in sorted(expected):
+                  print(f"- {name} — {'passed' if name in passed else 'failed, skipped or missing'}", file=summary)
+          if len(cases) != len(expected) or passed != expected:
+              raise SystemExit(f"Expected all five IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
+          PY
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: ide-e2e-results
+          path: |
+            intellij/build/test-results/testLitLupeUi/TEST-*.xml
+            intellij/build/reports/tests/testLitLupeUi/
+            intellij/build/ide-e2e-results/
+          retention-days: 7
+
   verifier:
     runs-on: ubuntu-latest
     timeout-minutes: 45

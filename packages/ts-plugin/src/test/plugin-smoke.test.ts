@@ -55,6 +55,46 @@ function makeProgram(source: string): { program: ts.Program; filePath: string } 
 }
 
 describe('ts-plugin CJS bridge', () => {
+	it('keeps disjoint TypeScript rename references and gives overlapping spans to Lit', () => {
+		const text = [
+			'class Foo extends HTMLElement {}',
+			'interface HTMLElementTagNameMap { "x-foo": Foo }',
+			'customElements.define("x-foo", Foo);',
+			'type Also = HTMLElementTagNameMap["x-foo"];',
+			'html`<x-foo></x-foo>`;',
+		].join('\n');
+		const { program, filePath } = makeProgram(text);
+		const info = makeFakeInfo(program);
+		info.languageService = ts.createLanguageService({
+			...ts.sys,
+			getCompilationSettings: () => program.getCompilerOptions(),
+			getScriptFileNames: () => [filePath],
+			getScriptVersion: () => '1',
+			getScriptSnapshot(file) {
+				const source = ts.sys.readFile(file);
+				return source == null ? undefined : ts.ScriptSnapshot.fromString(source);
+			},
+			getDefaultLibFileName: ts.getDefaultLibFilePath,
+		});
+		const service = pluginModuleFactory({ typescript: ts }).create(info);
+		onTestFinished(() => service.dispose());
+		const spans = Array.from(text.matchAll(/x-foo/g), (m) => ({ start: m.index, length: 5 }));
+		for (const origin of [0, 3, 4]) {
+			const edits = service.findRenameLocations(
+				filePath,
+				spans[origin].start + 1,
+				false,
+				false,
+				{},
+			);
+			// Only the native rename from the map key also finds the indexed access.
+			const expected = origin === 0 ? spans : spans.filter((_, index) => index !== 2);
+			expect
+				.soft(edits?.map((edit) => edit.textSpan).sort((a, b) => a.start - b.start))
+				.toEqual(expected);
+		}
+	});
+
 	it('loads the plugin through the bridge and decorates a language service', () => {
 		const { program, filePath } = makeProgram('const x: number = 1;');
 

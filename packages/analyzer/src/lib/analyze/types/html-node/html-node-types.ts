@@ -16,6 +16,7 @@ export enum HtmlNodeKind {
 
 export interface IHtmlNodeBase {
 	tagName: string;
+	suppressDiagnostics?: boolean;
 	location: IHtmlNodeSourceCodeLocation;
 	attributes: HtmlNodeAttr[];
 	parent?: HtmlNode;

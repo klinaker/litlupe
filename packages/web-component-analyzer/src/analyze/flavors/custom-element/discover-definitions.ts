@@ -15,83 +15,57 @@ export function discoverDefinitions(
 	node: CompilerNode,
 	{ compiler }: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
-	// customElements.define("my-element", MyElement)
 	if (compiler.is(node, 'CallExpression')) {
+		const call = compiler.node(node, 'expression')!;
 		if (
-			compiler.is(compiler.node(node, 'expression')!, 'PropertyAccessExpression') &&
-			String(
-				compiler.value(compiler.node(compiler.node(node, 'expression')!, 'name')!, 'escapedText'),
-			) === 'define'
+			!compiler.is(call, 'PropertyAccessExpression') ||
+			compiler.value(compiler.node(call, 'name')!, 'escapedText') !== 'define'
 		) {
-			let leftExpression: CompilerNode = compiler.node(
-				compiler.node(node, 'expression')!,
-				'expression',
-			)!;
-
-			// Take "window.customElements" into account and return the "customElements" part
-			if (
-				compiler.is(leftExpression, 'PropertyAccessExpression') &&
-				compiler.is(compiler.node(leftExpression, 'expression')!, 'Identifier') &&
-				String(compiler.value(compiler.node(leftExpression, 'expression')!, 'escapedText')) ===
-					'window'
-			) {
-				leftExpression = compiler.node(leftExpression, 'name')!;
-			}
-
-			// Check if the "left expression" is called "customElements"
-			if (
-				compiler.is(leftExpression, 'Identifier') &&
-				String(compiler.value(leftExpression, 'escapedText')) === 'customElements' &&
-				compiler.node(compiler.node(node, 'expression')!, 'name')! != null &&
-				compiler.is(compiler.node(compiler.node(node, 'expression')!, 'name')!, 'Identifier')
-			) {
-				// Find the arguments of: define("my-element", MyElement)
-				const [unresolvedTagNameNode, identifierNode] = compiler.nodes(node, 'arguments');
-
-				// Resolve the tag name node
-				// ("my-element", MyElement)
-				const resolvedTagNameNode = resolveNodeValue(unresolvedTagNameNode, {
-					compiler,
-					strict: true,
-				});
-
-				if (
-					resolvedTagNameNode != null &&
-					identifierNode != null &&
-					typeof resolvedTagNameNode.value === 'string'
-				) {
-					const tagName = resolvedTagNameNode.value;
-					const tagNameNode = resolvedTagNameNode.node;
-
-					// (___, MyElement)
-					if (compiler.is(identifierNode, 'Identifier')) {
-						return [
-							{
-								tagName,
-								identifierNode,
-								tagNameNode,
-							},
-						];
-					}
-
-					// (___, class { ... })
-					else if (
-						compiler.is(identifierNode, 'ClassLike') ||
-						compiler.is(identifierNode, 'InterfaceDeclaration')
-					) {
-						return [
-							{
-								tagName,
-								tagNameNode,
-								declarationNode: identifierNode,
-							},
-						];
-					}
-				}
-			}
+			return;
 		}
 
-		return undefined;
+		let registry = compiler.node(call, 'expression')!;
+		if (compiler.is(registry, 'PropertyAccessExpression')) {
+			const receiver = compiler.node(registry, 'expression')!;
+			if (!compiler.is(receiver, 'Identifier')) {
+				return;
+			}
+			const name = compiler.value(receiver, 'escapedText');
+			if (name !== 'window' && name !== 'globalThis') {
+				return;
+			}
+			registry = compiler.node(registry, 'name')!;
+		}
+		if (
+			!compiler.is(registry, 'Identifier') ||
+			compiler.value(registry, 'escapedText') !== 'customElements'
+		) {
+			return;
+		}
+
+		const [name, constructor] = compiler.nodes(node, 'arguments');
+		const resolved = resolveNodeValue(name, { compiler, strict: true });
+		if (typeof resolved?.value !== 'string' || constructor == null) {
+			return;
+		}
+
+		// A factory call can register a known name even when we cannot find its class.
+		const registration: DefinitionNodeResult = {
+			tagName: resolved.value,
+			tagNameNode: resolved.node,
+			isRegistration: true,
+		};
+		if (compiler.is(constructor, 'Identifier')) {
+			registration.identifierNode = constructor;
+		} else if (compiler.is(constructor, 'PropertyAccessExpression')) {
+			registration.identifierNode = compiler.node(constructor, 'name');
+		} else if (
+			compiler.is(constructor, 'ClassLike') ||
+			compiler.is(constructor, 'InterfaceDeclaration')
+		) {
+			registration.declarationNode = constructor;
+		}
+		return [registration];
 	}
 
 	// interface HTMLElementTagNameMap { "my-button": MyButton; }

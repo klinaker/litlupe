@@ -30,6 +30,7 @@ export type CompilerNodeField =
 	| 'body'
 	| 'type'
 	| 'typeName'
+	| 'qualifier'
 	| 'constraint'
 	| 'default'
 	| 'left'
