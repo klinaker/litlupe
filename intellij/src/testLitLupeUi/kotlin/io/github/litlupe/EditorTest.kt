@@ -2,10 +2,13 @@ package io.github.litlupe
 
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
+import com.intellij.driver.client.service
 import com.intellij.driver.client.utility
 import com.intellij.driver.model.OnDispatcher.EDT
 import com.intellij.driver.sdk.Editor
+import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.invokeAction
+import com.intellij.driver.sdk.isCodeAnalysisFinished
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.editor
@@ -20,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.*
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -81,8 +85,7 @@ abstract class EditorTest {
             runIde(project, report) { processes ->
                 driver = this
                 check(Path.of(singleProject().getBasePath()).toRealPath() == project)
-                openFile("src/app.ts")
-                app = ui.editor().editor
+                app = awaitAppEditor(1.minutes)
                 waitFor("LitLupe TypeScript 7.1 project at $project", 1.minutes,
                     getter = { withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) } },
                     checker = { it == "typescript71" })
@@ -90,7 +93,7 @@ abstract class EditorTest {
                 actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
                 // Opening a TS file can schedule a second indexing pass for node_modules.
                 waitForIndicators(5.minutes)
-                waitForCodeAnalysis(file = app.getVirtualFile(), timeout = operationTimeout)
+                app = awaitAppEditor(operationTimeout)
                 processes.verify()
                 if (input != Fixture.COMPLETION) awaitDiagnostics()
                 test()
@@ -99,6 +102,23 @@ abstract class EditorTest {
             runCatching { writeDiff() }.onFailure(failure::addSuppressed)
             throw failure
         }
+    }
+
+    private fun Driver.awaitAppEditor(timeout: Duration): Editor {
+        val manager = service<FileEditorManager>(singleProject())
+        val path = src / "app.ts"
+        // The Trial tab can take selection even after activation. Driver's default openFile
+        // waits for analysis while the editor is hidden, so poll selection and analysis together.
+        val editor = waitFor("$path selected and analyzed", timeout, 200.milliseconds,
+            getter = {
+                val selected = withContext(EDT) { manager.getSelectedTextEditor() }
+                if (selected == null || Path.of(selected.getVirtualFile().getPath()) != path) {
+                    openFile("src/app.ts", waitForCodeAnalysis = false)
+                    null
+                } else selected.takeIf { isCodeAnalysisFinished(file = it.getVirtualFile()) && ui.editor().present() }
+            },
+            checker = { it != null })
+        return checkNotNull(editor)
     }
 
     private fun writeDiff() {

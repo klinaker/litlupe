@@ -1,5 +1,5 @@
 import type { ProjectOptions } from '@litlupe/analyzer/config';
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 export type Operation =
 	| 'diagnostics'

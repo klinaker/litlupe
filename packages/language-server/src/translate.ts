@@ -26,7 +26,7 @@ import {
 	Position,
 	Range,
 	TextEdit,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 export type DocumentForFile = (fileName: string) => TextDocument | undefined;
 

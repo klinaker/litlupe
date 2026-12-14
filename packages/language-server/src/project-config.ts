@@ -1,5 +1,5 @@
 import type { ProjectOptions } from '@litlupe/analyzer/config';
-import type { InitializeParams } from 'vscode-languageserver/node.js';
+import type { InitializeParams } from 'vscode-languageserver/node';
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
