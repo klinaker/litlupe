@@ -14,14 +14,14 @@ versioning:
 
 catalog:
   '@stylistic/eslint-plugin': 6.1.0
-  ajv: 8.18.0
+  ajv: 8.20.0
   '@types/node': 26.6.12
   '@vscode/web-custom-data': 0.6.4
   chalk: 6.0.1
-  fallow: 3.56.0
+  fallow: 3.57.0
   fast-glob: 3.3.3
   jsonc-parser: 3.3.1
-  lit: 3.3.2
+  lit: 3.3.3
   oxfmt: 0.82.0
   oxlint: 1.97.0
   parse5: 8.1.1
@@ -33,7 +33,7 @@ catalog:
   vscode-html-languageservice: 5.6.2
   vscode-jsonrpc: 8.2.0
   vscode-languageserver: 9.0.1
-  vscode-languageserver-textdocument: 1.0.15
+  vscode-languageserver-textdocument: 1.0.16
 
 minimumReleaseAgeExclude:
   - '@types/node@26.6.12'

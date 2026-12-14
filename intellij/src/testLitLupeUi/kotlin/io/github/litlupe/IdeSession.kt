@@ -5,6 +5,7 @@ import com.intellij.driver.client.impl.JmxHost
 import com.intellij.driver.client.service
 import com.intellij.driver.model.OnDispatcher.EDT
 import com.intellij.driver.sdk.FileEditorManager
+import com.intellij.driver.sdk.isPluginLoaded
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForIndicators
@@ -147,7 +148,9 @@ private fun IDETestContext.launchIde(
     try {
         BackgroundRun(run, driver, ide).useDriverAndCloseIde {
             try {
-                waitForIndicators(5.minutes, waitSmartLongEnough = false)
+                // First-run activation reloads plugins and can invalidate an already open TypeScript file.
+                waitFor("IDEA Ultimate plugin loaded", 2.minutes) { isPluginLoaded("com.intellij.modules.ultimate") }
+                waitForIndicators(5.minutes)
                 activation?.close()
                 test(processes)
                 processes.verify()
