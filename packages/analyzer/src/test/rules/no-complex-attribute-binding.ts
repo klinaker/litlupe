@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 
-import { getDiagnostics } from '../helpers/analyze.js';
+import { getCodeFixesAtRange, getDiagnostics } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
 import { makeElement } from '../helpers/generate-test-file.js';
 import { tsTest } from '../helpers/ts-test.js';
@@ -97,6 +97,15 @@ tsTest('Opaque string types are assignable inside a constrained generic', () => 
 	const { diagnostics } = getDiagnostics(`${opaqueType}
 function render<T extends string>(value: Opaque<"Id", T>) {
 	html\`<input value="\${value}" />\`;
+}`);
+	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Indexed access with a numeric constraint is assignable using an attribute binding', () => {
+	const { diagnostics } = getDiagnostics(`
+type NumberSettings<T> = { [K in keyof T]: number };
+function render<T extends NumberSettings<T>>(settings: T, key: keyof T) {
+	html\`<input value=\${settings[key]} />\`;
 }`);
 	hasNoDiagnostics(diagnostics);
 });
@@ -263,3 +272,63 @@ html\`<styled-element style=\${value}></styled-element>\`;
 		expect(diagnostics[0].message).toContain('Closure Safe Type enforcement');
 	},
 );
+
+const pagePicker = `
+class PagePicker extends HTMLElement {
+	static get observedAttributes() { return ["options", "items"]; }
+	get options(): number[] { return []; }
+	items!: number[];
+}
+customElements.define("page-picker", PagePicker);
+`;
+
+tsTest('Observed attribute accepts serialized text independently of a getter-only property', () => {
+	const { diagnostics } = getDiagnostics(
+		`${pagePicker}
+declare const sizes: string;
+html\`<page-picker options=\${sizes}></page-picker>\`;`,
+		{ rules: { 'no-unknown-attribute': true, 'no-incompatible-type-binding': true } },
+	);
+	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Observed attribute does not make its getter writable', () => {
+	const { diagnostics } = getDiagnostics(
+		`${pagePicker}
+html\`<page-picker .options=\${[1, 2]}></page-picker>\`;`,
+		{ rules: { 'no-unknown-property': true } },
+	);
+	hasDiagnostic(diagnostics, 'no-unknown-property');
+});
+
+tsTest('Observed attributes retain checks for complex values and writable targets', () => {
+	const source = `${pagePicker}
+html\`<page-picker options=\${[1, 2]} items="1,2"></page-picker>\`;`;
+	const { diagnostics } = getDiagnostics(source);
+	expect(diagnostics.map(({ source }) => source)).toEqual([
+		'no-complex-attribute-binding',
+		'no-complex-attribute-binding',
+	]);
+	expect(diagnostics[0].fixMessage).toBeUndefined();
+	expect(diagnostics[1].fixMessage).toBeDefined();
+	expect(getCodeFixesAtRange(source, diagnostics[0].location).codeFixes).toEqual([]);
+	expect(getCodeFixesAtRange(source, diagnostics[1].location).codeFixes).toHaveLength(1);
+});
+
+tsTest('An observed attribute uses the projected primitive union of an inherited accessor', () => {
+	const { diagnostics } = getDiagnostics(`
+class Base<T> extends HTMLElement {
+	static get observedAttributes() { return ["value"]; }
+	get value(): T { throw Error(); }
+	set value(value: T | undefined) {}
+}
+class TextPicker extends Base<string> {}
+class ListPicker extends Base<number[]> {}
+customElements.define("text-picker", TextPicker);
+customElements.define("list-picker", ListPicker);
+html\`<text-picker value="yes"></text-picker>
+	<list-picker value="1,2"></list-picker>\`;
+`);
+	hasDiagnostic(diagnostics, 'no-complex-attribute-binding');
+	expect(diagnostics[0].message).toContain('number[] | undefined');
+});

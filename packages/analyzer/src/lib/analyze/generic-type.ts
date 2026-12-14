@@ -72,9 +72,32 @@ export class GenericTypeViews {
 		}
 		let result = cache.get(type);
 		if (result == null) {
-			result = Object.freeze({ compilerHandle: 'type' as const });
+			const view = this.views.get(type);
+			if (view) {
+				// A second substitution (e.g. inference after inheritance) must
+				// project the previous arguments, keeping the underlying type native.
+				const composed = new Map<CompilerType, CompilerType>();
+				for (const [parameter, argument] of view.bindings) {
+					composed.set(
+						parameter,
+						this.affected(argument, bindings) ? this.create(argument, bindings) : argument,
+					);
+				}
+				// Only retain additional parameters that occur in the original type.
+				for (const [parameter, argument] of bindings) {
+					if (
+						!composed.has(parameter) &&
+						this.affected(view.type, new Map([[parameter, argument]]))
+					) {
+						composed.set(parameter, argument);
+					}
+				}
+				result = this.create(view.type, composed);
+			} else {
+				result = Object.freeze({ compilerHandle: 'type' as const });
+				this.views.set(result, { type, bindings });
+			}
 			cache.set(type, result);
-			this.views.set(result, { type, bindings });
 		}
 		return result;
 	}
@@ -241,17 +264,33 @@ export class GenericTypeViews {
 		if (view == null) {
 			return;
 		}
-		let text = this.operation.typeText(view.type);
+		const op = this.operation;
+		const text = op.typeText(view.type);
+		const replacements = new Map<string, CompilerType>();
 		for (const [parameter, value] of view.bindings) {
-			const name = this.operation.typeInfo(parameter).name;
+			const name = op.typeInfo(parameter).name;
 			if (name) {
-				text = text.replace(
-					new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'),
-					this.operation.typeText(value),
-				);
+				replacements.set(name, value);
 			}
 		}
-		return text;
+		// Match identifiers once, leaving quoted literals and replacement text untouched.
+		return text.replace(
+			/"(?:\\.|[^"\\])*"|[$_\p{ID_Start}][$\p{ID_Continue}]*/gu,
+			(token, offset) => {
+				const value = replacements.get(token);
+				if (!value) {
+					return token;
+				}
+				const replacement = op.typeText(value);
+				if (text.startsWith('[]', offset + token.length)) {
+					const kind = op.typeInfo(value).kind;
+					if (kind === 'union' || kind === 'intersection') {
+						return `(${replacement})`;
+					}
+				}
+				return replacement;
+			},
+		);
 	}
 
 	compare(
@@ -310,6 +349,9 @@ export class GenericTypeViews {
 			vs = op.genericShape(nativeValue);
 		if (ts === 'array' || ts === 'tuple') {
 			if (vs !== 'array' && vs !== 'tuple') {
+				return false;
+			}
+			if (op.isReadonlyArray?.(nativeValue) && !op.isReadonlyArray(nativeTarget)) {
 				return false;
 			}
 			const ta = op.typeArguments(nativeTarget),

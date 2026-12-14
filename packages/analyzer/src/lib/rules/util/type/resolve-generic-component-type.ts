@@ -1,5 +1,14 @@
-import type { CompilerNode, CompilerType } from '../../../analyze/compiler-interface.js';
-import type { HtmlAttrTarget } from '../../../analyze/parse/parse-html-data/html-tag.js';
+import type { ComponentDeclaration } from '@litlupe/web-component-analyzer';
+
+import type {
+	CompilerNode,
+	CompilerType,
+	LitCompilerOperation,
+} from '../../../analyze/compiler-interface.js';
+import type {
+	HtmlAttrTarget,
+	HtmlMember,
+} from '../../../analyze/parse/parse-html-data/html-tag.js';
 import type { HtmlNodeAttrAssignment } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
 import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-context.js';
 
@@ -10,6 +19,53 @@ import { inferTypeFromAssignment } from './infer-type-from-assignment.js';
 interface Resolution {
 	type?: CompilerType;
 	unsupported?: string;
+}
+
+// For paired accessors the instance symbol exposes the getter. Specialize the
+// setter's parameter from its declaring class back to the tag.
+function inheritedSetterType(
+	declaration: ComponentDeclaration,
+	owner: CompilerNode,
+	type: CompilerType,
+	op: LitCompilerOperation,
+): CompilerType | undefined {
+	if (op.nodeAt(declaration.node) === owner) {
+		return type;
+	}
+	for (const clause of declaration.heritageClauses) {
+		if (clause.kind !== 'extends' || !clause.declaration) {
+			continue;
+		}
+		const base = op.nodeAt(clause.declaration.node);
+		const identifier = op.nodeAt(clause.identifier);
+		const heritage = identifier && op.parent(identifier);
+		if (!base || !heritage || !op.is(heritage, 'ExpressionWithTypeArguments')) {
+			continue;
+		}
+		const inherited = inheritedSetterType(clause.declaration, owner, type, op);
+		if (!inherited) {
+			continue;
+		}
+		const parameters = op.nodes(base, 'typeParameters');
+		if (!parameters.length) {
+			return inherited;
+		}
+		const args = op.typeArguments(op.typeAt(heritage));
+		if (args.length < parameters.length) {
+			return;
+		}
+		const result = op.substitute(
+			inherited,
+			parameters.map((parameter, i) => ({
+				parameter: op.typeAt(parameter),
+				type: args[i],
+			})),
+		);
+		if (result.status === 'supported') {
+			return result.type;
+		}
+	}
+	return undefined;
 }
 
 /** Infer one tag use from sibling bindings; every operand expires with this operation. */
@@ -32,18 +88,30 @@ export function resolveGenericComponentType(
 	if (!node) {
 		return;
 	}
-	const instance = op.typeAt(node);
-	const memberType = (target: HtmlAttrTarget): CompilerType => {
-		const symbol = op.property(instance, target.name ?? '');
-		// A setter's parameter deliberately overrides its getter's return type.
-		const member = target.declaration?.node && op.nodeAt(target.declaration.node);
-		return symbol && member && !op.is(member, 'SetAccessor')
-			? op.typeOfSymbol(symbol, node)
-			: htmlType(target, op);
-	};
 	const parameters = op.nodes(node, 'typeParameters');
+	let instance: CompilerType | undefined;
+	const memberType = (target: HtmlMember): CompilerType | undefined => {
+		const property = target.declaration;
+		if (property?.kind !== 'property') {
+			return;
+		}
+		const member = property.node && op.nodeAt(property.node);
+		const setter = member && op.is(member, 'SetAccessor');
+		if (!parameters.length && !setter) {
+			return;
+		}
+		const symbol = op.property((instance ??= op.typeAt(node)), property.propName);
+		if (!symbol) {
+			return;
+		}
+		if (setter && op.declarations(symbol).some((decl) => op.is(decl, 'GetAccessor'))) {
+			const owner = op.parent(member);
+			return owner && inheritedSetterType(declaration, owner, htmlType(target, op), op);
+		}
+		return op.typeOfSymbol(symbol, node);
+	};
 	if (!parameters.length) {
-		return;
+		return { type: memberType(target) };
 	}
 	const parameterTypes = new Map(parameters.map((parameter) => [op.typeAt(parameter), parameter]));
 	// Syntax excludes unrelated native library graphs before any type expansion.
@@ -77,7 +145,7 @@ export function resolveGenericComponentType(
 			if (!target || !isHtmlMember(target) || !relevant(target)) {
 				return [];
 			}
-			const pattern = memberType(target);
+			const pattern = memberType(target) ?? htmlType(target, op);
 			const shape = op.genericShape(pattern);
 			const priority =
 				shape === 'array' || shape === 'tuple' ? 0 : op.signatures(pattern, 'call').length ? 2 : 1;
@@ -198,11 +266,12 @@ export function resolveGenericComponentType(
 			}
 		}
 	}
+	const type = memberType(target);
 	if (!bindings.size) {
-		return;
+		return { type };
 	}
 	const result = op.substitute(
-		memberType(target),
+		type ?? htmlType(target, op),
 		[...bindings].map(([parameter, type]) => ({ parameter, type })),
 	);
 	return result.status === 'supported' ? { type: result.type } : { unsupported: result.reason };

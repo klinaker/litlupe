@@ -175,6 +175,21 @@ import('./other');
 		expect(fixture.snapshot.isDisposed()).toBe(false);
 	});
 
+	test('[ts7.1] Indexed access requires a primitive constraint to be primitive', () => {
+		const fixture = create71Fixture(`
+function readObject<T extends { [K in keyof T]: { id: number } }>(items: T, key: keyof T) {
+	const item = items[key];
+}
+function readUnknown<T>(items: T, key: keyof T) {
+	const unknownItem = items[key];
+}
+`);
+		fixture.compiler.withOperation((op) => {
+			expect(op.isPrimitive(named(op, 'item'))).toBe(false);
+			expect(op.isPrimitive(named(op, 'unknownItem'))).toBe(false);
+		});
+	});
+
 	test('[ts7.1] Native display intentionally retains alias names', () => {
 		const fixture = create71Fixture(
 			compilerFixtureText + "type ChoiceAlias = 'a' | 'b'; declare const alias: ChoiceAlias;",

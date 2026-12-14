@@ -129,3 +129,128 @@ html\`<x-derived .items=\${items} .selected=\${selected}></x-derived>\`;
 		);
 	});
 }
+
+tsTest('Inherited setter retains the concrete write type through an intermediate class', () => {
+	const { diagnostics } = getDiagnostics(`
+class Base<T> extends HTMLElement {
+	set selected(value: T) {}
+}
+class Middle<U> extends Base<U> {}
+class Picker extends Middle<"two"> {}
+customElements.define("x-picker", Picker);
+html\`<x-picker .selected=\${"two"}></x-picker>
+	<x-picker .selected=\${"other"}></x-picker>
+	<x-picker .selected=\${undefined}></x-picker>\`;
+`);
+	expect(diagnostics.map(({ message }) => message)).toEqual([
+		`Type '"other"' is not assignable to '"two"'`,
+		`Type 'undefined' is not assignable to '"two"'`,
+	]);
+});
+
+const inheritedAccessor = `
+class Base<T> extends HTMLElement {
+	get value(): T { throw Error(); }
+	set value(value: T | undefined) {}
+}
+`;
+
+tsTest('Inherited setter specializes an optional array from the derived type parameter', () => {
+	const { diagnostics } = getDiagnostics(`${inheritedAccessor}
+class Picker<T extends string> extends Base<T[]> {}
+customElements.define("x-picker", Picker);
+declare const valid: string[];
+declare const invalid: number[];
+html\`<x-picker .value=\${valid}></x-picker>
+	<x-picker .value=\${undefined}></x-picker>
+	<x-picker .value=\${invalid}></x-picker>\`;
+`);
+	expect(diagnostics.map(({ message }) => message)).toEqual([
+		"Type 'number[]' is not assignable to 'string[] | undefined'",
+	]);
+});
+
+tsTest('A sibling binding constrains a generic inherited setter', () => {
+	const { diagnostics } = getDiagnostics(`
+class Base<U> extends HTMLElement {
+	set selected(value: U | undefined) {}
+}
+class Picker<T> extends Base<T> { items!: T[]; }
+customElements.define("x-picker", Picker);
+declare const items: string[];
+html\`<x-picker .items=\${items} .selected=\${"ok"}></x-picker>
+	<x-picker .items=\${items} .selected=\${123}></x-picker>\`;
+`);
+	expect(diagnostics.map(({ message }) => message)).toEqual([
+		"Type '123' is not assignable to 'string | undefined'",
+	]);
+});
+
+tsTest(
+	'TypeScript specializes conditional and array types on inherited setter-only members',
+	() => {
+		const source = `
+class Base<T> extends HTMLElement {
+	set items(value: T[]) {}
+	set kind(value: T extends string ? string : number) {}
+}
+class Picker extends Base<string> {}
+customElements.define("x-picker", Picker);
+declare const frozen: readonly string[];
+html\`<x-picker .items=\${["ok"]} .kind=\${"ok"}></x-picker>
+	<x-picker .items=\${frozen} .kind=\${123}></x-picker>\`;
+`;
+		const { diagnostics } = getDiagnostics(source);
+		expect(diagnostics.map(({ location }) => location.start)).toEqual([
+			source.lastIndexOf('items='),
+			source.lastIndexOf('kind='),
+		]);
+		expect(diagnostics[0].message).toContain("is not assignable to 'string[]'");
+		expect(diagnostics[1].message).toContain("is not assignable to 'string'");
+	},
+);
+
+tsTest('A projected mutable array rejects readonly arrays and tuples', () => {
+	const source = `${inheritedAccessor}
+class Mutable<T> extends Base<T[]> {}
+class ReadOnly<T> extends Base<readonly T[]> {}
+class Tuple<T> extends Base<[T]> {}
+customElements.define("x-mutable", Mutable);
+customElements.define("x-readonly", ReadOnly);
+customElements.define("x-tuple", Tuple);
+declare const array: readonly string[];
+declare const tuple: readonly ["hi"];
+html\`<x-mutable .value=\${array}></x-mutable>
+	<x-mutable .value=\${tuple}></x-mutable>
+	<x-readonly .value=\${array}></x-readonly>
+	<x-readonly .value=\${tuple}></x-readonly>
+	<x-readonly .value=\${["hi"]}></x-readonly>
+	<x-tuple .value=\${tuple}></x-tuple>\`;
+`;
+	const { diagnostics } = getDiagnostics(source);
+	expect(diagnostics.map(({ location }) => location.start)).toEqual([
+		source.indexOf('value=${array}'),
+		source.indexOf('value=${tuple}'),
+		source.lastIndexOf('value=${tuple}'),
+	]);
+	expect(diagnostics[2].message).toContain('readonly ["hi"]');
+});
+
+tsTest(
+	'A projected setter displays literal and union array elements without rewriting them',
+	() => {
+		const { diagnostics } = getDiagnostics(`${inheritedAccessor}
+class Literal<T extends "T"> extends Base<T[]> {}
+class Sizes<T extends "small" | "large"> extends Base<T[]> {}
+customElements.define("x-literal", Literal);
+customElements.define("x-sizes", Sizes);
+declare const invalid: number[];
+html\`<x-literal .value=\${invalid}></x-literal>
+	<x-sizes .value=\${invalid}></x-sizes>\`;
+`);
+		expect(diagnostics.map(({ message }) => message)).toEqual([
+			`Type 'number[]' is not assignable to '"T"[] | undefined'`,
+			expect.stringMatching(/to '\((?:"small" \| "large"|"large" \| "small")\)\[\] \| undefined'$/),
+		]);
+	},
+);

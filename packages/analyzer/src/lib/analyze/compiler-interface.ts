@@ -42,6 +42,8 @@ export interface LitCompilerOperation extends CompilerOperation {
 	references(type: CompilerType, parameters: readonly CompilerType[]): boolean;
 	directiveValue(type: CompilerType): CompilerType | undefined;
 	genericShape(type: CompilerType): 'array' | 'tuple' | 'object' | 'unsupported' | 'leaf';
+	/** Readonly arrays and tuples cannot flow into mutable binding targets. */
+	isReadonlyArray?(type: CompilerType): boolean;
 	substitute(
 		type: CompilerType,
 		bindings: readonly { parameter: CompilerType; type: CompilerType }[],

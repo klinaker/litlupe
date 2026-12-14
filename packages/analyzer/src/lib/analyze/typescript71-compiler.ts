@@ -668,6 +668,14 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 					: 'leaf';
 	}
 
+	isReadonlyArray(type: CompilerType): boolean {
+		const value = this.operand(this._genericViews?.get(type)?.type ?? type);
+		return (
+			'flags' in value &&
+			this.checker.getIndexInfoOfType(value, this.sync.IndexKind.Number)?.isReadonly === true
+		);
+	}
+
 	typeInfo(type: CompilerType): CompilerTypeInfo {
 		type = this._genericViews?.get(type)?.type ?? type;
 		const value = this.operand(type);
@@ -1186,19 +1194,19 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 	}
 
 	isPrimitive(type: CompilerType): boolean {
-		type = this._genericViews?.get(type)?.type ?? type;
 		const info = this.typeInfo(type);
-		const operand = this.operand(type);
-		if (!('flags' in operand) && operand.kind === 'unresolved') {
-			return true;
-		}
 		if (info.kind === 'union') {
 			return this.constituents(type).every((child) => this.isPrimitive(child));
 		}
 		if (info.kind === 'intersection') {
 			return this.constituents(type).some((child) => this.isPrimitive(child));
 		}
-		if (info.kind === 'typeParameter') {
+		type = this._genericViews?.get(type)?.type ?? type;
+		const operand = this.operand(type);
+		if (!('flags' in operand) && operand.kind === 'unresolved') {
+			return true;
+		}
+		if (info.kind === 'typeParameter' || ('flags' in operand && operand.isIndexedAccessType())) {
 			const constraint = this.constraint(type);
 			return constraint != null && constraint !== type && this.isPrimitive(constraint);
 		}

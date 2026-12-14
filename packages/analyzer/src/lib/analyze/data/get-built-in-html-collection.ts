@@ -235,6 +235,21 @@ The value must be a comma-separated list of part mappings:
 
 function addMissingAttrTypes(attrs: HtmlAttr[]): HtmlAttr[] {
 	return attrs.map((attr) => {
+		// Presence bindings toggle ordinary hiding. The enumerated values also
+		// allow a string binding to preserve find-in-page behavior.
+		if (attr.name === 'hidden') {
+			return {
+				...attr,
+				typeSpec: {
+					kind: 'union',
+					types: [
+						{ kind: 'boolean' },
+						{ kind: 'literal', value: 'hidden' },
+						{ kind: 'literal', value: 'until-found' },
+					],
+				},
+			};
+		}
 		if (hasTypeForAttrName(attr.name) || attr.typeSpec?.kind === 'any') {
 			const newType = html5TagAttrType(attr.name);
 			return {

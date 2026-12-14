@@ -63,6 +63,15 @@ const rule: RuleModule = {
 		}
 
 		const newModifier = '.';
+		const property = context.htmlStore.getHtmlAttrTarget({
+			...htmlAttr,
+			kind: HtmlNodeAttrKind.PROPERTY,
+			modifier: newModifier,
+		});
+		if (!property) {
+			context.report({ location: rangeFromHtmlNodeAttr(htmlAttr), message });
+			return;
+		}
 		context.report({
 			location: rangeFromHtmlNodeAttr(htmlAttr),
 			message,

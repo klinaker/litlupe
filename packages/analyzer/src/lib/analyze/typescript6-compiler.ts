@@ -129,6 +129,14 @@ export class TypeScript6CompilerOperation
 					: 'leaf';
 	}
 
+	isReadonlyArray(type: CompilerType): boolean {
+		const native = this.nativeType(type);
+		return (
+			native != null &&
+			this.checker.getIndexInfoOfType(native, this.ts.IndexKind.Number)?.isReadonly === true
+		);
+	}
+
 	override typeInfo(type: CompilerType): CompilerTypeInfo {
 		type = this._genericViews?.get(type)?.type ?? type;
 		const native = this.nativeType(type);
@@ -248,12 +256,19 @@ export class TypeScript6CompilerOperation
 		type: CompilerType,
 		format: 'display' | 'expanded' | 'native' = 'display',
 	): string {
-		return (
-			this._genericViews?.text(type) ??
-			(format === 'display'
-				? simpleTypeToStringSafe(this.simple(type), this.checker)
-				: super.typeText(type, format))
-		);
+		const generic = this._genericViews?.text(type);
+		if (generic != null) {
+			return generic;
+		}
+		if (format !== 'display') {
+			return super.typeText(type, format);
+		}
+		// SimpleType drops the readonly modifier from tuple diagnostics.
+		const native = this.nativeType(type);
+		if (native && this.checker.isTupleType(native) && this.isReadonlyArray(type)) {
+			return this.checker.typeToString(native);
+		}
+		return simpleTypeToStringSafe(this.simple(type), this.checker);
 	}
 
 	override close(): void {
@@ -354,6 +369,15 @@ export class TypeScript6CompilerOperation
 	}
 
 	isPrimitive(type: CompilerType): boolean {
+		if (this._genericViews?.get(type)) {
+			const kind = this.typeInfo(type).kind;
+			if (kind === 'union') {
+				return this.constituents(type).every((part) => this.isPrimitive(part));
+			}
+			if (kind === 'intersection') {
+				return this.constituents(type).some((part) => this.isPrimitive(part));
+			}
+		}
 		return isAssignableToPrimitiveType(this.simple(type), this.nativeType(type), this.checker);
 	}
 

@@ -47,7 +47,15 @@ export function mergeMembers(
 		const mergeableMember = findMemberToMerge(member, mergeMap);
 		let newMember: ComponentMember | undefined = undefined;
 
-		if (mergeableMember == null) {
+		// observedAttributes supplies names without types. A read-only property
+		// can expose a parsed value without defining the attribute's input type.
+		if (
+			mergeableMember == null ||
+			(member.kind === 'attribute' && !member.type && mergeableMember.modifiers?.has('readonly')) ||
+			(mergeableMember.kind === 'attribute' &&
+				!mergeableMember.type &&
+				member.modifiers?.has('readonly'))
+		) {
 			// No mergeable member was found, so just add this to the map
 			newMember = member;
 		} else {

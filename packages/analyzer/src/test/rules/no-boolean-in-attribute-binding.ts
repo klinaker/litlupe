@@ -38,3 +38,25 @@ tsTest(
 		hasNoDiagnostics(diagnostics);
 	},
 );
+
+tsTest('Hidden supports presence, explicit keywords and conditional removal', () => {
+	const { diagnostics } = getDiagnostics(
+		`
+declare const nothing: unique symbol;
+declare const expanded: boolean, disabled: boolean;
+html\`<div hidden></div>
+	<div ?hidden=\${disabled}></div>
+	<div hidden="hidden"></div>
+	<div hidden="until-found"></div>
+	<slot hidden=\${expanded ? nothing : disabled || "until-found"}></slot>\`;`,
+		{ rules: { 'no-boolean-in-attribute-binding': true, 'no-incompatible-type-binding': true } },
+	);
+	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Disabled still requires a boolean binding', () => {
+	const { diagnostics } = getDiagnostics('html`<button disabled=${"disabled"}></button>`', {
+		rules: { 'no-boolean-in-attribute-binding': true },
+	});
+	hasDiagnostic(diagnostics, 'no-boolean-in-attribute-binding');
+});
