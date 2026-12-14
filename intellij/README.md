@@ -40,10 +40,10 @@ On headless Linux:
 xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
 ```
 
-To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
+To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `EventListenerTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
 
 ```sh
-./gradlew testLitLupeUi --tests '*RenameTest'
+./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
 Both commands pack the workspace packages into a fresh npm consumer, build the unsigned plugin ZIP, and run each scenario sequentially in an isolated IDEA instance. Because completion tests bring the test window to the foreground, use separate checkouts for concurrent runs.

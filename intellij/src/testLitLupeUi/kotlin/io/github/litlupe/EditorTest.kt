@@ -46,7 +46,7 @@ fun sources(dir: Path) = Files.walk(dir).use { paths ->
 }
 
 enum class Fixture {
-    STANDARD, TYPO, COMPLETION, DECLARATION;
+    STANDARD, TYPO, COMPLETION, EVENTS, DECLARATION;
 
     fun prepare(file: Path) {
         val text = file.readText()
@@ -57,6 +57,11 @@ enum class Fixture {
             TYPO -> file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
             // Start with the prefix in the document so auto-popup cannot race explicit completion.
             COMPLETION -> file.writeText(text.replaceFirst(binding, ".bu"))
+            EVENTS -> file.appendText($$"""
+                const handler = () => {};
+                const events = html`<input @change=${(e: Event) => {}} badattr />
+                    <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
+            """.trimIndent() + "\n")
             DECLARATION -> {
                 file.resolveSibling("panel.ts").writeText("""
                     import { LitElement } from 'lit';
@@ -179,16 +184,20 @@ abstract class EditorTest {
         check(start > 0) { "Missing property binding in $text" }
         val property = "$start..${start + 4} Unknown property "
         val error = text.indexOf("typeError")
-        val messages = waitFor("LitLupe diagnostics at $start (typo present = $typo)", operationTimeout,
+        awaitHighlights("LitLupe diagnostics at $start (typo present = $typo)") { snapshot ->
+            val lines = snapshot.lines()
+            "Unknown attribute 'unknown-attr'" in snapshot &&
+                additional(snapshot) &&
+                (error < 0 || lines.any { it.startsWith("$error..${error + 9} TS2322") }) &&
+                if (typo) lines.any { it.startsWith("${property}'busi'") }
+                else lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }
+        }
+    }
+
+    protected fun awaitHighlights(description: String, accepts: (String) -> Boolean) {
+        val messages = waitFor(description, operationTimeout,
             getter = { driver.withReadAction(EDT) { utility<Probe>().diagnostics(app) } },
-            checker = { snapshot ->
-                val lines = snapshot.lines()
-                "Unknown attribute 'unknown-attr'" in snapshot &&
-                    additional(snapshot) &&
-                    (error < 0 || lines.any { it.startsWith("$error..${error + 9} TS2322") }) &&
-                    if (typo) lines.any { it.startsWith("${property}'busi'") }
-                    else lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }
-            })
+            checker = accepts)
         println("Verified diagnostics: $messages")
         actions.appendText("Verified diagnostics:\n$messages\n")
     }

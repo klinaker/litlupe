@@ -1,5 +1,6 @@
 import java.util.UUID
 import java.util.zip.ZipFile
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.5.0"
@@ -26,6 +27,7 @@ dependencies {
         intellijIdea("2026.1.4")
         bundledPlugin("JavaScript")
         bundledPlugin("com.intellij.css")
+        testFramework(TestFrameworkType.Platform)
     }
 }
 
@@ -152,7 +154,7 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
 configurations.configureEach {
     if (name == "testLitLupeUiImplementation") {
         project.dependencies.add(name, project.dependencies.kotlin("stdlib"))
-        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:5.14.2")
+        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:6.1.3")
         project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.33.0")
     }
     if (name == "testLitLupeUiRuntimeOnly") {
