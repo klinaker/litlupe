@@ -1,13 +1,13 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("Readonly modifier is found", t => {
+tsTest('Readonly modifier is found', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule({
-		fileName: "test.js",
+		fileName: 'test.js',
 		text: `
 		/**
 		 * @element
@@ -15,7 +15,7 @@ tsTest("Readonly modifier is found", t => {
 		class MyElement extends HTMLElement {
 			readonly myProp: string;
 		}
-	 `
+	 `,
 	});
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
@@ -24,22 +24,22 @@ tsTest("Readonly modifier is found", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
-				modifiers: new Set(["readonly"])
-			}
+				kind: 'property',
+				propName: 'myProp',
+				modifiers: new Set(['readonly']),
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("Getter have readonly modifier", t => {
+tsTest('Getter have readonly modifier', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule({
-		fileName: "test.js",
+		fileName: 'test.js',
 		text: `
 		/**
 		 * @element
@@ -49,7 +49,7 @@ tsTest("Getter have readonly modifier", t => {
 				return "foo";
 			}
 		}
-	 `
+	 `,
 	});
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
@@ -58,22 +58,22 @@ tsTest("Getter have readonly modifier", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
-				modifiers: new Set(["readonly"])
-			}
+				kind: 'property',
+				propName: 'myProp',
+				modifiers: new Set(['readonly']),
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("Getter and setter become one property without readonly modifier", t => {
+tsTest('Getter and setter become one property without readonly modifier', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule({
-		fileName: "test.js",
+		fileName: 'test.js',
 		text: `
 		/**
 		 * @element
@@ -83,7 +83,7 @@ tsTest("Getter and setter become one property without readonly modifier", t => {
 				return "foo";
 			}
 		}
-	 `
+	 `,
 	});
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
@@ -92,13 +92,13 @@ tsTest("Getter and setter become one property without readonly modifier", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
+				kind: 'property',
+				propName: 'myProp',
 				modifiers: new Set(),
-				type: () => ({ kind: "STRING" })
-			}
+				type: () => ({ kind: 'STRING' }),
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });

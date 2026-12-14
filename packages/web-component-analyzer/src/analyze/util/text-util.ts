@@ -3,7 +3,7 @@
  * @param str
  */
 export function dashToCamelCase(str: string): string {
-	return str.replace(/(-\w)/g, m => m[1].toUpperCase());
+	return str.replace(/(-\w)/g, (m) => m[1].toUpperCase());
 }
 
 /**
@@ -11,7 +11,7 @@ export function dashToCamelCase(str: string): string {
  * @param str
  */
 export function camelToDashCase(str: string): string {
-	return str.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`);
+	return str.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 }
 
 /**
@@ -19,5 +19,5 @@ export function camelToDashCase(str: string): string {
  * @param name	 * @param name
  */
 export function isNamePrivate(name: string): boolean {
-	return name.startsWith("_") || name.startsWith("#");
+	return name.startsWith('_') || name.startsWith('#');
 }

@@ -1,19 +1,21 @@
-import type { SimpleType } from "ts-simple-type";
-import { isAssignableToSimpleTypeKind, typeToString } from "ts-simple-type";
 import type {
 	ComponentCssPart,
 	ComponentCssProperty,
 	ComponentDeclaration,
 	ComponentEvent,
 	ComponentMember,
-	ComponentSlot
-} from "@jackolope/web-component-analyzer";
+	ComponentSlot,
+} from '@jackolope/web-component-analyzer';
+import type { SimpleType } from 'ts-simple-type';
+
+import { isAssignableToSimpleTypeKind, typeToString } from 'ts-simple-type';
+
 import {
 	LIT_HTML_BOOLEAN_ATTRIBUTE_MODIFIER,
 	LIT_HTML_EVENT_LISTENER_ATTRIBUTE_MODIFIER,
-	LIT_HTML_PROP_ATTRIBUTE_MODIFIER
-} from "../../constants.js";
-import { iterableDefined } from "../../util/iterable-util.js";
+	LIT_HTML_PROP_ATTRIBUTE_MODIFIER,
+} from '../../constants.js';
+import { iterableDefined } from '../../util/iterable-util.js';
 
 export interface HtmlDataFeatures {
 	attributes: HtmlAttr[];
@@ -42,7 +44,7 @@ export interface HtmlTag extends HtmlDataFeatures {
 	declaration?: ComponentDeclaration;
 }
 
-export type HtmlTagMemberKind = "attribute" | "property";
+export type HtmlTagMemberKind = 'attribute' | 'property';
 
 export interface HtmlMemberBase {
 	kind: HtmlTagMemberKind;
@@ -57,13 +59,13 @@ export interface HtmlMemberBase {
 }
 
 export interface HtmlAttr extends HtmlMemberBase {
-	kind: "attribute";
+	kind: 'attribute';
 	name: string;
 	related?: HtmlMember[];
 }
 
 export interface HtmlProp extends HtmlMemberBase {
-	kind: "property";
+	kind: 'property';
 	name: string;
 	related?: HtmlMember[];
 }
@@ -109,15 +111,15 @@ export interface HtmlCssProperty {
 export type HtmlAttrTarget = HtmlEvent | HtmlMember;
 
 export function isHtmlMember(target: HtmlAttrTarget): target is HtmlMember {
-	return "kind" in target;
+	return 'kind' in target;
 }
 
 export function isHtmlAttr(target: HtmlAttrTarget): target is HtmlAttr {
-	return isHtmlMember(target) && target.kind === "attribute";
+	return isHtmlMember(target) && target.kind === 'attribute';
 }
 
 export function isHtmlProp(target: HtmlAttrTarget): target is HtmlProp {
-	return isHtmlMember(target) && target.kind === "property";
+	return isHtmlMember(target) && target.kind === 'property';
 }
 
 export function isHtmlEvent(target: HtmlAttrTarget): target is HtmlEvent {
@@ -126,10 +128,10 @@ export function isHtmlEvent(target: HtmlAttrTarget): target is HtmlEvent {
 
 export function litAttributeModifierForTarget(target: HtmlAttrTarget): string {
 	if (isHtmlAttr(target)) {
-		if (isAssignableToSimpleTypeKind(target.getType(), "BOOLEAN")) {
+		if (isAssignableToSimpleTypeKind(target.getType(), 'BOOLEAN')) {
 			return LIT_HTML_BOOLEAN_ATTRIBUTE_MODIFIER;
 		}
-		return "";
+		return '';
 	} else if (isHtmlProp(target)) {
 		return LIT_HTML_PROP_ATTRIBUTE_MODIFIER;
 	} else {
@@ -142,22 +144,34 @@ export interface DescriptionOptions {
 }
 
 function descriptionHeader(title: string, titleLevel = 0, { markdown }: DescriptionOptions) {
-	return markdown ? (titleLevel === 0 ? `**${title.trim()}**` : `${"#".repeat(titleLevel)} ${title}`) : title;
+	return markdown
+		? titleLevel === 0
+			? `**${title.trim()}**`
+			: `${'#'.repeat(titleLevel)} ${title}`
+		: title;
 }
 
 function descriptionListItem(item: string, { markdown }: DescriptionOptions) {
-	return markdown ? ` * ${item.replace("\n", " ")}` : ` * ${item}`;
+	return markdown ? ` * ${item.replace('\n', ' ')}` : ` * ${item}`;
 }
 
-function descriptionList<T>(title: string, items: T[], toString: (item: T) => string, options: DescriptionOptions) {
-	const itemsDesc = items.map(item => descriptionListItem(toString(item), options)).join("\n");
+function descriptionList<T>(
+	title: string,
+	items: T[],
+	toString: (item: T) => string,
+	options: DescriptionOptions,
+) {
+	const itemsDesc = items.map((item) => descriptionListItem(toString(item), options)).join('\n');
 	return `${descriptionHeader(`${title}:`, 0, options)}\n${itemsDesc}`;
 }
 
-export function documentationForCssPart(cssPart: HtmlCssPart, options: DescriptionOptions = {}): string | undefined {
+export function documentationForCssPart(
+	cssPart: HtmlCssPart,
+	options: DescriptionOptions = {},
+): string | undefined {
 	const relatedText = (() => {
 		if ((cssPart.related?.length || 0) > 0) {
-			return `From multiple elements: ${cssPart.related!.map(p => `<${p.fromTagName}>`).join(", ")}`;
+			return `From multiple elements: ${cssPart.related!.map((p) => `<${p.fromTagName}>`).join(', ')}`;
 		} else if (cssPart.fromTagName != null) {
 			return `From: <${cssPart.fromTagName}>`;
 		}
@@ -165,13 +179,16 @@ export function documentationForCssPart(cssPart: HtmlCssPart, options: Descripti
 		return undefined;
 	})();
 
-	return iterableDefined([cssPart.description, relatedText]).join("\n\n");
+	return iterableDefined([cssPart.description, relatedText]).join('\n\n');
 }
 
-export function documentationForCssProperty(cssProperty: HtmlCssProperty, options: DescriptionOptions = {}): string | undefined {
+export function documentationForCssProperty(
+	cssProperty: HtmlCssProperty,
+	options: DescriptionOptions = {},
+): string | undefined {
 	const relatedText = (() => {
 		if ((cssProperty.related?.length || 0) > 0) {
-			return `From multiple elements: ${cssProperty.related!.map(p => `<${p.fromTagName}>`).join(", ")}`;
+			return `From multiple elements: ${cssProperty.related!.map((p) => `<${p.fromTagName}>`).join(', ')}`;
 		} else if (cssProperty.fromTagName != null) {
 			return `From: <${cssProperty.fromTagName}>`;
 		}
@@ -179,57 +196,74 @@ export function documentationForCssProperty(cssProperty: HtmlCssProperty, option
 		return undefined;
 	})();
 
-	return iterableDefined([cssProperty.description, cssProperty.typeHint, relatedText]).join("\n\n");
+	return iterableDefined([cssProperty.description, cssProperty.typeHint, relatedText]).join('\n\n');
 }
 
-export function documentationForHtmlTag(htmlTag: HtmlTag, options: DescriptionOptions = {}): string | undefined {
-	let desc = htmlTag.description || "";
+export function documentationForHtmlTag(
+	htmlTag: HtmlTag,
+	options: DescriptionOptions = {},
+): string | undefined {
+	let desc = htmlTag.description || '';
 
 	if (htmlTag.slots.length > 0) {
 		const items = htmlTag.slots.sort((a, b) => a.name.localeCompare(b.name));
 		desc += `\n\n${descriptionList(
-			"Slots",
+			'Slots',
 			items,
-			slot => `${descriptionHeader(`@slot ${slot.name}`, 0, options)}${slot.description ? ` - ${slot.description}` : ""}`,
-			options
+			(slot) =>
+				`${descriptionHeader(`@slot ${slot.name}`, 0, options)}${slot.description ? ` - ${slot.description}` : ''}`,
+			options,
 		)}`;
 	}
 
 	if (htmlTag.events.length > 0) {
 		const items = htmlTag.events.sort((a, b) => a.name.localeCompare(b.name));
 		desc += `\n\n${descriptionList(
-			"Events",
+			'Events',
 			items,
-			event => `${descriptionHeader(`@fires ${event.name}`, 0, options)}${event.description ? ` - ${event.description}` : ""}`,
-			options
+			(event) =>
+				`${descriptionHeader(`@fires ${event.name}`, 0, options)}${event.description ? ` - ${event.description}` : ''}`,
+			options,
 		)}`;
 	}
 
 	return desc || undefined;
 }
 
-export function documentationForTarget(target: HtmlAttrTarget, options: DescriptionOptions & { modifier?: string } = {}): string | undefined {
+export function documentationForTarget(
+	target: HtmlAttrTarget,
+	options: DescriptionOptions & { modifier?: string } = {},
+): string | undefined {
 	const typeText = targetKindAndTypeText(target, options);
 	const documentation = descriptionForTarget(target, options);
 
-	return `${typeText}${documentation != null ? ` \n\n${documentation}` : ""}`;
+	return `${typeText}${documentation != null ? ` \n\n${documentation}` : ''}`;
 }
 
-export function descriptionForTarget(target: HtmlAttrTarget, options: DescriptionOptions = {}): string | undefined {
+export function descriptionForTarget(
+	target: HtmlAttrTarget,
+	options: DescriptionOptions = {},
+): string | undefined {
 	if (target.related != null && target.related.length > 1) {
 		const subDocumentation = (target.related as HtmlAttrTarget[])
-			.map(t => `${t.fromTagName ? `<${t.fromTagName}>: ` : "(global): "}${t.description || "[no documentation]"}`)
+			.map(
+				(t) =>
+					`${t.fromTagName ? `<${t.fromTagName}>: ` : '(global): '}${t.description || '[no documentation]'}`,
+			)
 			.map((doc, i) => `${i + 1}. ${doc}`);
-		return `${descriptionHeader("Multiple declarations (best match first):", 0, options)}\n${subDocumentation.join("\n")}`;
+		return `${descriptionHeader('Multiple declarations (best match first):', 0, options)}\n${subDocumentation.join('\n')}`;
 	}
 
 	return target.description;
 }
 
-export function targetKindAndTypeText(target: HtmlAttrTarget, options: DescriptionOptions & { modifier?: string } = {}): string {
-	const prefix = `(${targetKindText(target)}) ${options.modifier || ""}${target.name}`;
+export function targetKindAndTypeText(
+	target: HtmlAttrTarget,
+	options: DescriptionOptions & { modifier?: string } = {},
+): string {
+	const prefix = `(${targetKindText(target)}) ${options.modifier || ''}${target.name}`;
 
-	if (isAssignableToSimpleTypeKind(target.getType(), "ANY")) {
+	if (isAssignableToSimpleTypeKind(target.getType(), 'ANY')) {
 		if (target.declaration?.typeHint) {
 			return `${prefix}: ${target.declaration.typeHint}`;
 		}
@@ -241,17 +275,17 @@ export function targetKindAndTypeText(target: HtmlAttrTarget, options: Descripti
 
 export function targetKindText(target: HtmlAttrTarget): string {
 	if (isHtmlMember(target)) {
-		return target.kind === "property" ? "property" : "attribute";
+		return target.kind === 'property' ? 'property' : 'attribute';
 	} else if (isHtmlEvent(target)) {
-		return "event";
+		return 'event';
 	}
 
-	return "unknown";
+	return 'unknown';
 }
 
 function mergeFirstUnique<T, U>(items: T[], uniqueOn: (item: T) => U): T[] {
 	const unique = new Set<U>();
-	return items.filter(item => {
+	return items.filter((item) => {
 		const identity = uniqueOn(item);
 		if (!unique.has(identity)) {
 			unique.add(identity);
@@ -263,27 +297,27 @@ function mergeFirstUnique<T, U>(items: T[], uniqueOn: (item: T) => U): T[] {
 }
 
 export function mergeHtmlAttrs(attrs: HtmlAttr[]): HtmlAttr[] {
-	return mergeFirstUnique(attrs, attr => attr.name);
+	return mergeFirstUnique(attrs, (attr) => attr.name);
 }
 
 export function mergeHtmlProps(props: HtmlProp[]): HtmlProp[] {
-	return mergeFirstUnique(props, prop => prop.name);
+	return mergeFirstUnique(props, (prop) => prop.name);
 }
 
 export function mergeHtmlEvents(events: HtmlEvent[]): HtmlEvent[] {
-	return mergeFirstUnique(events, event => event.name);
+	return mergeFirstUnique(events, (event) => event.name);
 }
 
 export function mergeHtmlSlots(slots: HtmlSlot[]): HtmlSlot[] {
-	return mergeFirstUnique(slots, event => event.name);
+	return mergeFirstUnique(slots, (event) => event.name);
 }
 
 export function mergeCssParts(cssParts: HtmlCssPart[]): HtmlCssPart[] {
-	return mergeFirstUnique(cssParts, cssPart => cssPart.name);
+	return mergeFirstUnique(cssParts, (cssPart) => cssPart.name);
 }
 
 export function mergeCssProperties(cssProperties: HtmlCssProperty[]): HtmlCssProperty[] {
-	return mergeFirstUnique(cssProperties, cssProp => cssProp.name);
+	return mergeFirstUnique(cssProperties, (cssProp) => cssProp.name);
 }
 
 export function mergeHtmlTags(tags: HtmlTag[]): HtmlTag[] {
@@ -300,7 +334,7 @@ export function mergeHtmlTags(tags: HtmlTag[]): HtmlTag[] {
 				attributes: mergeHtmlAttrs([...tag.attributes, ...existingTag.attributes]),
 				properties: mergeHtmlProps([...tag.properties, ...existingTag.properties]),
 				events: mergeHtmlEvents([...tag.events, ...existingTag.events]),
-				slots: mergeHtmlSlots([...tag.slots, ...existingTag.slots])
+				slots: mergeHtmlSlots([...tag.slots, ...existingTag.slots]),
 			});
 		} else {
 			mergedTags.set(tag.tagName, tag);

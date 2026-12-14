@@ -1,10 +1,11 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { inspect } from "util";
+import { inspect } from 'util';
 
-tsTest("jsdoc: Correctly discovers the description in the jsdoc", t => {
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+
+tsTest('jsdoc: Correctly discovers the description in the jsdoc', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * layout to full document height as follows:
@@ -24,7 +25,7 @@ tsTest("jsdoc: Correctly discovers the description in the jsdoc", t => {
 
 	const declaration = result.componentDefinitions[0].declaration!;
 
-	const description = declaration.jsDoc?.description ?? "";
+	const description = declaration.jsDoc?.description ?? '';
 	const allowed = new Set<string>([
 		`layout to full document height as follows:
 \`\`\`
@@ -43,7 +44,10 @@ This is an example`,
    }
 }
 \`\`\`
-This is an example`
+This is an example`,
 	]);
-	t.true(allowed.has(description), `Expected ${inspect(description)} to be one of ${inspect(allowed)}`);
+	t.true(
+		allowed.has(description),
+		`Expected ${inspect(description)} to be one of ${inspect(allowed)}`,
+	);
 });

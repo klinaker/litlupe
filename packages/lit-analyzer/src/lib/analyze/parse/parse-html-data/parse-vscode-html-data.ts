@@ -1,30 +1,47 @@
-import type { SimpleType, SimpleTypeStringLiteral } from "ts-simple-type";
-import type { HTMLDataV1, IAttributeData, ITagData, IValueData, IValueSet } from "vscode-html-languageservice";
-import type { MarkupContent } from "vscode-languageserver-types";
-import { lazy } from "../../util/general-util.js";
-import type { HtmlAttr, HtmlDataCollection, HtmlEvent, HtmlTag } from "./html-tag.js";
-import type { LitAnalyzerContext } from "../../lit-analyzer-context.js";
+import type { SimpleType, SimpleTypeStringLiteral } from 'ts-simple-type';
+import type {
+	HTMLDataV1,
+	IAttributeData,
+	ITagData,
+	IValueData,
+	IValueSet,
+} from 'vscode-html-languageservice';
+import type { MarkupContent } from 'vscode-languageserver-types';
+
+import type { LitAnalyzerContext } from '../../lit-analyzer-context.js';
+import type { HtmlAttr, HtmlDataCollection, HtmlEvent, HtmlTag } from './html-tag.js';
+
+import { lazy } from '../../util/general-util.js';
 
 export interface ParseVscodeHtmlDataConfig {
 	builtIn?: boolean;
 	typeMap?: Map<string, SimpleType>;
 }
 
-export function parseVscodeHtmlData(data: HTMLDataV1, context: LitAnalyzerContext, config: ParseVscodeHtmlDataConfig = {}): HtmlDataCollection {
+export function parseVscodeHtmlData(
+	data: HTMLDataV1,
+	context: LitAnalyzerContext,
+	config: ParseVscodeHtmlDataConfig = {},
+): HtmlDataCollection {
 	switch (data.version) {
 		case 1:
 		case 1.1:
 			return parseVscodeDataV1(data, config);
 		default:
-			context.logger.warn(`Unsupported Version ${data.version} found for VSCodeHtmlData. Supported versions are 1 and 1.1. Not including ${data}`);
+			context.logger.warn(
+				`Unsupported Version ${data.version} found for VSCodeHtmlData. Supported versions are 1 and 1.1. Not including ${data}`,
+			);
 
 			return { tags: [], global: {} };
 	}
 }
 
-function parseVscodeDataV1(data: HTMLDataV1, config: ParseVscodeHtmlDataConfig): HtmlDataCollection {
+function parseVscodeDataV1(
+	data: HTMLDataV1,
+	config: ParseVscodeHtmlDataConfig,
+): HtmlDataCollection {
 	const valueSetTypeMap = valueSetsToTypeMap(data.valueSets || []);
-	valueSetTypeMap.set("v", { kind: "BOOLEAN" });
+	valueSetTypeMap.set('v', { kind: 'BOOLEAN' });
 
 	// Transfer existing typemap to new typemap
 	if (config.typeMap != null) {
@@ -35,26 +52,30 @@ function parseVscodeDataV1(data: HTMLDataV1, config: ParseVscodeHtmlDataConfig):
 
 	const newConfig = {
 		...config,
-		typeMap: valueSetTypeMap
+		typeMap: valueSetTypeMap,
 	};
 
-	const globalAttributes = (data.globalAttributes || []).map(tagDataAttr => tagDataToHtmlTagAttr(tagDataAttr, newConfig));
+	const globalAttributes = (data.globalAttributes || []).map((tagDataAttr) =>
+		tagDataToHtmlTagAttr(tagDataAttr, newConfig),
+	);
 
-	const globalEvents = attrsToEvents(globalAttributes).map(evt => ({ ...evt, global: true }));
+	const globalEvents = attrsToEvents(globalAttributes).map((evt) => ({ ...evt, global: true }));
 
 	return {
-		tags: (data.tags || []).map(tagData => tagDataToHtmlTag(tagData, newConfig)),
+		tags: (data.tags || []).map((tagData) => tagDataToHtmlTag(tagData, newConfig)),
 		global: {
 			attributes: globalAttributes,
-			events: globalEvents
-		}
+			events: globalEvents,
+		},
 	};
 }
 
 function tagDataToHtmlTag(tagData: ITagData, config: ParseVscodeHtmlDataConfig): HtmlTag {
 	const { name, description } = tagData;
 
-	const attributes = tagData.attributes.map(tagDataAttr => tagDataToHtmlTagAttr(tagDataAttr, config, name));
+	const attributes = tagData.attributes.map((tagDataAttr) =>
+		tagDataToHtmlTagAttr(tagDataAttr, config, name),
+	);
 
 	const events = attrsToEvents(attributes);
 
@@ -67,46 +88,59 @@ function tagDataToHtmlTag(tagData: ITagData, config: ParseVscodeHtmlDataConfig):
 		slots: [],
 		builtIn: config.builtIn,
 		cssParts: [],
-		cssProperties: []
+		cssProperties: [],
 	};
 }
 
-function tagDataToHtmlTagAttr(tagDataAttr: IAttributeData, config: ParseVscodeHtmlDataConfig, fromTagName?: string): HtmlAttr {
+function tagDataToHtmlTagAttr(
+	tagDataAttr: IAttributeData,
+	config: ParseVscodeHtmlDataConfig,
+	fromTagName?: string,
+): HtmlAttr {
 	const { name, description, valueSet, values } = tagDataAttr;
 
-	const type = valueSet != null ? config.typeMap?.get(valueSet) : values != null ? attrValuesToUnion(values) : undefined;
+	const type =
+		valueSet != null
+			? config.typeMap?.get(valueSet)
+			: values != null
+				? attrValuesToUnion(values)
+				: undefined;
 
 	return {
-		kind: "attribute",
+		kind: 'attribute',
 		name,
 		description: stringOrMarkupContentToString(description),
 		fromTagName,
-		getType: lazy(() => type || { kind: "ANY" }),
-		builtIn: config.builtIn
+		getType: lazy(() => type || { kind: 'ANY' }),
+		builtIn: config.builtIn,
 	};
 }
 
 function valueSetsToTypeMap(valueSets: IValueSet[]): Map<string, SimpleType> {
-	const entries = valueSets.map(valueSet => [valueSet.name, attrValuesToUnion(valueSet.values)] as [string, SimpleType]);
+	const entries = valueSets.map(
+		(valueSet) => [valueSet.name, attrValuesToUnion(valueSet.values)] as [string, SimpleType],
+	);
 
 	return new Map(entries);
 }
 
 function attrValuesToUnion(attrValues: IValueData[]): SimpleType {
 	return {
-		kind: "UNION",
+		kind: 'UNION',
 		types: attrValues.map(
-			value =>
+			(value) =>
 				({
 					value: value.name,
-					kind: "STRING_LITERAL"
-				}) as SimpleTypeStringLiteral
-		)
+					kind: 'STRING_LITERAL',
+				}) as SimpleTypeStringLiteral,
+		),
 	};
 }
 
-function stringOrMarkupContentToString(str: string | MarkupContent | undefined): string | undefined {
-	if (str == null || typeof str === "string") {
+function stringOrMarkupContentToString(
+	str: string | MarkupContent | undefined,
+): string | undefined {
+	if (str == null || typeof str === 'string') {
 		return str;
 	}
 
@@ -115,12 +149,12 @@ function stringOrMarkupContentToString(str: string | MarkupContent | undefined):
 
 function attrsToEvents(htmlAttrs: HtmlAttr[]): HtmlEvent[] {
 	return htmlAttrs
-		.filter(htmlAttr => htmlAttr.name.startsWith("on"))
-		.map(htmlAttr => ({
-			name: htmlAttr.name.replace(/^on/, ""),
+		.filter((htmlAttr) => htmlAttr.name.startsWith('on'))
+		.map((htmlAttr) => ({
+			name: htmlAttr.name.replace(/^on/, ''),
 			description: htmlAttr.description,
 			fromTagName: htmlAttr.fromTagName,
-			getType: lazy(() => ({ kind: "ANY" }) as SimpleType),
-			builtIn: htmlAttr.builtIn
+			getType: lazy(() => ({ kind: 'ANY' }) as SimpleType),
+			builtIn: htmlAttr.builtIn,
 		}));
 }

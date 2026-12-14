@@ -1,4 +1,4 @@
-import type { TestFile } from "./compile-files.js";
+import type { TestFile } from './compile-files.js';
 
 /**
  * Allows you to configure and test options that you would provide to Lit's @property decorator by setting `fullPropertyDeclaration` to true.
@@ -9,7 +9,7 @@ import type { TestFile } from "./compile-files.js";
 export function makeElement({
 	properties,
 	slots,
-	fullPropertyDeclaration
+	fullPropertyDeclaration,
 }: {
 	properties?: string[];
 	slots?: string[];
@@ -18,21 +18,21 @@ export function makeElement({
 	let propertiesString: string | undefined;
 
 	if (fullPropertyDeclaration) {
-		propertiesString = properties?.join("\n");
+		propertiesString = properties?.join('\n');
 	} else {
-		propertiesString = properties?.map(prop => `@property() ${prop}`).join("\n");
+		propertiesString = properties?.map((prop) => `@property() ${prop}`).join('\n');
 	}
 
 	return {
-		fileName: "my-element.ts",
+		fileName: 'my-element.ts',
 		text: `
 		/**
-${(slots || []).map(slot => `        * @slot ${slot}`)}
+${(slots || []).map((slot) => `        * @slot ${slot}`)}
 		 */
 		class MyElement extends HTMLElement {
 			${propertiesString}
 		};
 		customElements.define("my-element", MyElement);	
-		`
+		`,
 	};
 }

@@ -1,5 +1,5 @@
-import type { TextDocument } from "../parse/document/text-document/text-document.js";
-import type { DocumentOffset } from "../types/range.js";
+import type { TextDocument } from '../parse/document/text-document/text-document.js';
+import type { DocumentOffset } from '../types/range.js';
 
 export interface DocumentPositionContext {
 	text: string;
@@ -16,23 +16,26 @@ export interface DocumentPositionContext {
  * @param document
  * @param offset
  */
-export function getPositionContextInDocument(document: TextDocument, offset: DocumentOffset): DocumentPositionContext {
+export function getPositionContextInDocument(
+	document: TextDocument,
+	offset: DocumentOffset,
+): DocumentPositionContext {
 	const text = document.virtualDocument.text;
 
 	const stopChar = /[/=<>\s"${}():]/;
 
 	const leftWord = grabWordInDirection({
-		direction: "left",
+		direction: 'left',
 		startOffset: offset,
 		stopChar,
-		text
+		text,
 	});
 
 	const rightWord = grabWordInDirection({
-		direction: "right",
+		direction: 'right',
 		startOffset: offset,
 		stopChar,
-		text
+		text,
 	});
 
 	const word = leftWord + rightWord;
@@ -47,7 +50,7 @@ export function getPositionContextInDocument(document: TextDocument, offset: Doc
 		leftWord,
 		rightWord,
 		beforeWord,
-		afterWord
+		afterWord,
 	};
 }
 
@@ -63,19 +66,23 @@ export function grabWordInDirection({
 	startOffset,
 	stopChar,
 	direction,
-	text
+	text,
 }: {
 	stopChar: RegExp;
-	direction: "left" | "right";
+	direction: 'left' | 'right';
 	text: string;
 	startOffset: DocumentOffset;
 }): string {
-	const dir = direction === "left" ? -1 : 1;
+	const dir = direction === 'left' ? -1 : 1;
 	let curPosition = startOffset - (dir < 0 ? 1 : 0);
 	while (curPosition > 0 && curPosition < text.length) {
-		if (text[curPosition].match(stopChar)) break;
+		if (text[curPosition].match(stopChar)) {
+			break;
+		}
 		curPosition += dir;
-		if (curPosition > text.length || curPosition < 0) return "";
+		if (curPosition > text.length || curPosition < 0) {
+			return '';
+		}
 	}
 
 	const a = curPosition;

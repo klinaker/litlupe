@@ -1,15 +1,20 @@
-import type { SourceFile } from "typescript";
-import type { AnalyzerVisitContext } from "../analyzer-visit-context";
-import type { ComponentDeclaration } from "../types/component-declaration";
-import { resolveSymbolDeclarations } from "../util/resolve-declarations";
-import { analyzeComponentDeclaration } from "./analyze-declaration";
+import type { SourceFile } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../analyzer-visit-context';
+import type { ComponentDeclaration } from '../types/component-declaration';
+
+import { resolveSymbolDeclarations } from '../util/resolve-declarations';
+import { analyzeComponentDeclaration } from './analyze-declaration';
 
 /**
  * Visits the source file and finds all component definitions using flavors
  * @param sourceFile
  * @param context
  */
-export function discoverDeclarations(sourceFile: SourceFile, context: AnalyzerVisitContext): ComponentDeclaration[] {
+export function discoverDeclarations(
+	sourceFile: SourceFile,
+	context: AnalyzerVisitContext,
+): ComponentDeclaration[] {
 	const declarations: ComponentDeclaration[] = [];
 
 	const symbol = context.checker.getSymbolAtLocation(sourceFile);

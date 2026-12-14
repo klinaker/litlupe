@@ -1,26 +1,30 @@
-import type { LitCompletionDetails } from "@jackolope/lit-analyzer";
-import type { CompletionEntryDetails } from "typescript";
-import type { LitPluginContext } from "../lit-plugin-context.js";
+import type { LitCompletionDetails } from '@jackolope/lit-analyzer';
+import type { CompletionEntryDetails } from 'typescript';
 
-export function translateCompletionDetails(completionDetails: LitCompletionDetails, context: LitPluginContext): CompletionEntryDetails {
+import type { LitPluginContext } from '../lit-plugin-context.js';
+
+export function translateCompletionDetails(
+	completionDetails: LitCompletionDetails,
+	context: LitPluginContext,
+): CompletionEntryDetails {
 	return {
 		name: completionDetails.name,
 		kind: context.ts.ScriptElementKind.label,
-		kindModifiers: "",
+		kindModifiers: '',
 		displayParts: [
 			{
 				text: completionDetails.primaryInfo,
-				kind: "text"
-			}
+				kind: 'text',
+			},
 		],
 		documentation:
 			completionDetails.secondaryInfo == null
 				? []
 				: [
 						{
-							kind: "text",
-							text: completionDetails.secondaryInfo
-						}
-					]
+							kind: 'text',
+							text: completionDetails.secondaryInfo,
+						},
+					],
 	};
 }

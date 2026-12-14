@@ -1,34 +1,40 @@
-import type { SimpleTypeStringLiteral } from "ts-simple-type";
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentCssPart } from "../../types/features/component-css-part";
-import type { ComponentCssProperty } from "../../types/features/component-css-property";
-import type { ComponentEvent } from "../../types/features/component-event";
-import type { ComponentMember, ComponentMemberAttribute, ComponentMemberProperty } from "../../types/features/component-member";
-import type { ComponentSlot } from "../../types/features/component-slot";
-import { getNodeSourceFileLang } from "../../util/ast-util";
-import { parseSimpleJsDocTypeExpression } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import type { FeatureDiscoverVisitMap } from "../analyzer-flavor";
-import { parseJsDocForNode } from "./parse-js-doc-for-node";
+import type { SimpleTypeStringLiteral } from 'ts-simple-type';
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { ComponentCssPart } from '../../types/features/component-css-part';
+import type { ComponentCssProperty } from '../../types/features/component-css-property';
+import type { ComponentEvent } from '../../types/features/component-event';
+import type {
+	ComponentMember,
+	ComponentMemberAttribute,
+	ComponentMemberProperty,
+} from '../../types/features/component-member';
+import type { ComponentSlot } from '../../types/features/component-slot';
+import type { FeatureDiscoverVisitMap } from '../analyzer-flavor';
+
+import { getNodeSourceFileLang } from '../../util/ast-util';
+import { parseSimpleJsDocTypeExpression } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
+import { parseJsDocForNode } from './parse-js-doc-for-node';
 
 export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitContext>> = {
 	csspart: (node: Node, context: AnalyzerVisitContext): ComponentCssPart[] | undefined => {
 		if (context.ts.isInterfaceDeclaration(node) || context.ts.isClassDeclaration(node)) {
 			return parseJsDocForNode(
 				node,
-				["csspart"],
+				['csspart'],
 				(tagNode, { name, description }) => {
 					if (name != null && name.length > 0) {
 						return {
 							name: name,
-							jsDoc: description != null ? { description } : undefined
+							jsDoc: description != null ? { description } : undefined,
 						};
 					}
 
 					return;
 				},
-				context
+				context,
 			);
 		}
 
@@ -38,19 +44,19 @@ export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitCont
 		if (context.ts.isInterfaceDeclaration(node) || context.ts.isClassDeclaration(node)) {
 			return parseJsDocForNode(
 				node,
-				["cssprop", "cssproperty", "cssvar", "cssvariable"],
+				['cssprop', 'cssproperty', 'cssvar', 'cssvariable'],
 				(tagNode, { name, description, type, default: def }) => {
 					if (name != null && name.length > 0) {
 						return {
 							name: name,
 							jsDoc: description != null ? { description } : undefined,
 							typeHint: type || undefined,
-							default: def
+							default: def,
 						};
 					}
 					return;
 				},
-				context
+				context,
 			);
 		}
 		return;
@@ -59,20 +65,23 @@ export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitCont
 		if (context.ts.isInterfaceDeclaration(node) || context.ts.isClassDeclaration(node)) {
 			return parseJsDocForNode(
 				node,
-				["event", "fires", "emits"],
+				['event', 'fires', 'emits'],
 				(tagNode, { name, description, type }) => {
 					if (name != null && name.length > 0 && tagNode != null) {
 						return {
 							name: name,
 							jsDoc: description != null ? { description } : undefined,
-							type: type != null ? lazy(() => parseSimpleJsDocTypeExpression(type, context) || { kind: "ANY" }) : undefined,
+							type:
+								type != null
+									? lazy(() => parseSimpleJsDocTypeExpression(type, context) || { kind: 'ANY' })
+									: undefined,
 							typeHint: type,
-							node: tagNode
+							node: tagNode,
 						};
 					}
 					return;
 				},
-				context
+				context,
 			);
 		}
 		return;
@@ -81,28 +90,29 @@ export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitCont
 		if (context.ts.isInterfaceDeclaration(node) || context.ts.isClassDeclaration(node)) {
 			return parseJsDocForNode(
 				node,
-				["slot"],
+				['slot'],
 				(tagNode, { name, type, description }) => {
 					// Treat "-" as unnamed slot
-					if (name === "-") {
+					if (name === '-') {
 						name = undefined;
 					}
 
 					// Grab the type from jsdoc and use it to find permitted tag names
 					// Example: @slot {"div"|"span"} myslot
-					const permittedTagNameType = type == null ? undefined : parseSimpleJsDocTypeExpression(type, context);
+					const permittedTagNameType =
+						type == null ? undefined : parseSimpleJsDocTypeExpression(type, context);
 					const permittedTagNames: string[] | undefined = (() => {
 						if (permittedTagNameType == null) {
 							return undefined;
 						}
 
 						switch (permittedTagNameType.kind) {
-							case "STRING_LITERAL":
+							case 'STRING_LITERAL':
 								return [permittedTagNameType.value];
-							case "UNION":
+							case 'UNION':
 								return permittedTagNameType.types
-									.filter((type): type is SimpleTypeStringLiteral => type.kind === "STRING_LITERAL")
-									.map(type => type.value);
+									.filter((type): type is SimpleTypeStringLiteral => type.kind === 'STRING_LITERAL')
+									.map((type) => type.value);
 							default:
 								return undefined;
 						}
@@ -111,68 +121,72 @@ export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitCont
 					return {
 						name: name,
 						jsDoc: description != null ? { description } : undefined,
-						permittedTagNames
+						permittedTagNames,
 					};
 				},
-				context
+				context,
 			);
 		}
 		return;
 	},
 	member: (node: Node, context: AnalyzerVisitContext): ComponentMember[] | undefined => {
 		if (context.ts.isInterfaceDeclaration(node) || context.ts.isClassDeclaration(node)) {
-			const priority = getNodeSourceFileLang(node) === "js" ? "high" : "medium";
+			const priority = getNodeSourceFileLang(node) === 'js' ? 'high' : 'medium';
 
 			const properties = parseJsDocForNode(
 				node,
-				["prop", "property"],
+				['prop', 'property'],
 				(tagNode, { name, default: def, type, description }) => {
 					if (name != null && name.length > 0) {
 						return {
 							priority,
-							kind: "property",
+							kind: 'property',
 							propName: name,
 							jsDoc: description != null ? { description } : undefined,
 							typeHint: type,
-							type: lazy(() => (type && parseSimpleJsDocTypeExpression(type, context)) || { kind: "ANY" }),
+							type: lazy(
+								() => (type && parseSimpleJsDocTypeExpression(type, context)) || { kind: 'ANY' },
+							),
 							node: tagNode,
 							default: def,
 							visibility: undefined,
 							reflect: undefined,
 							required: undefined,
-							deprecated: undefined
+							deprecated: undefined,
 						} as ComponentMemberProperty;
 					}
 
 					return;
 				},
-				context
+				context,
 			);
 
 			const attributes = parseJsDocForNode(
 				node,
-				["attr", "attribute"],
+				['attr', 'attribute'],
 				(tagNode, { name, default: def, type, description }) => {
 					if (name != null && name.length > 0) {
 						return {
 							priority,
-							kind: "attribute",
+							kind: 'attribute',
 							attrName: name,
 							jsDoc: description != null ? { description } : undefined,
-							type: lazy(() => (type && parseSimpleJsDocTypeExpression(type, context)) || { kind: "ANY" }),
+							type: lazy(
+								() => (type && parseSimpleJsDocTypeExpression(type, context)) || { kind: 'ANY' },
+							),
 							typeHint: type,
 							node: tagNode,
 							default: def,
 							visibility: undefined,
 							reflect: undefined,
 							required: undefined,
-							deprecated: undefined
+							deprecated: undefined,
 						} as ComponentMemberAttribute;
 					}
 
 					return;
 				},
-				context
+				context,
 			);
 
 			if (attributes != null || properties != null) {
@@ -183,5 +197,5 @@ export const discoverFeatures: Partial<FeatureDiscoverVisitMap<AnalyzerVisitCont
 		}
 
 		return;
-	}
+	},
 };

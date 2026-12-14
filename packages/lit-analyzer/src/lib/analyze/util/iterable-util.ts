@@ -12,7 +12,10 @@ export function* iterableMap<T, U>(iterable: Iterable<T>, map: (item: T) => U): 
 	}
 }
 
-export function* iterableFilter<T>(iterable: Iterable<T>, filter: (item: T) => boolean): Iterable<T> {
+export function* iterableFilter<T>(
+	iterable: Iterable<T>,
+	filter: (item: T) => boolean,
+): Iterable<T> {
 	for (const item of iterable) {
 		if (filter(item)) {
 			yield item;
@@ -44,7 +47,9 @@ export function iterableDefined<T>(iterable: (T | undefined | null)[]): T[] {
 	return iterable.filter((i): i is T => i != null);
 }
 
-export function iterableFirst<T>(iterable: Iterator<T> | Set<T> | Map<unknown, T> | undefined): T | undefined {
+export function iterableFirst<T>(
+	iterable: Iterator<T> | Set<T> | Map<unknown, T> | undefined,
+): T | undefined {
 	if (iterable == null) {
 		return iterable;
 	}

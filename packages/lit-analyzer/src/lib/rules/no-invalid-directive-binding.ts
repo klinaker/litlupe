@@ -1,32 +1,38 @@
-import { isAssignableToType } from "ts-simple-type";
-import { HtmlNodeAttrAssignmentKind } from "../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrKind } from "../analyze/types/html-node/html-node-attr-types.js";
-import type { RuleModule } from "../analyze/types/rule/rule-module.js";
-import { rangeFromHtmlNodeAttr } from "../analyze/util/range-util.js";
-import { getDirective } from "./util/directive/get-directive.js";
+import { isAssignableToType } from 'ts-simple-type';
+
+import type { RuleModule } from '../analyze/types/rule/rule-module.js';
+
+import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
+import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+import { getDirective } from './util/directive/get-directive.js';
 
 /**
  * This rule validates that directives are used properly.
  */
 const rule: RuleModule = {
-	id: "no-invalid-directive-binding",
+	id: 'no-invalid-directive-binding',
 	meta: {
-		priority: "high"
+		priority: 'high',
 	},
 	visitHtmlAssignment(assignment, context) {
 		const { htmlAttr } = assignment;
 
 		// Only validate expression because this is where directives can be used.
-		if (assignment.kind !== HtmlNodeAttrAssignmentKind.EXPRESSION) return;
+		if (assignment.kind !== HtmlNodeAttrAssignmentKind.EXPRESSION) {
+			return;
+		}
 
 		// Check if the expression is a directive
 		const directive = getDirective(assignment, context);
-		if (directive == null) return;
+		if (directive == null) {
+			return;
+		}
 
 		// Validate built-in directive kind
-		if (typeof directive.kind === "string") {
+		if (typeof directive.kind === 'string') {
 			switch (directive.kind) {
-				case "ifDefined":
+				case 'ifDefined':
 					// Example: html`<img src="${ifDefined(imageUrl)}">`;
 					// Take the argument to ifDefined and remove undefined from the type union (if possible).
 					// Then test if this result is now assignable to the attribute type.
@@ -35,22 +41,22 @@ const rule: RuleModule = {
 						if (htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE) {
 							context.report({
 								location: rangeFromHtmlNodeAttr(htmlAttr),
-								message: `The 'ifDefined' directive has no effect here.`
+								message: `The 'ifDefined' directive has no effect here.`,
 							});
 						}
 					}
 
 					break;
 
-				case "live":
+				case 'live':
 					switch (htmlAttr.kind) {
 						case HtmlNodeAttrKind.ATTRIBUTE: {
 							// Make sure that only strings are passed in when using the live directive in attribute bindings
 							const typeB = directive.actualType?.();
-							if (typeB != null && !isAssignableToType({ kind: "STRING" }, typeB)) {
+							if (typeB != null && !isAssignableToType({ kind: 'STRING' }, typeB)) {
 								context.report({
 									location: rangeFromHtmlNodeAttr(htmlAttr),
-									message: `If you use the 'live' directive in an attribute binding, make sure that only strings are passed in, or the binding will update every render`
+									message: `If you use the 'live' directive in an attribute binding, make sure that only strings are passed in, or the binding will update every render`,
 								});
 							}
 
@@ -60,44 +66,44 @@ const rule: RuleModule = {
 						case HtmlNodeAttrKind.EVENT_LISTENER:
 							context.report({
 								location: rangeFromHtmlNodeAttr(htmlAttr),
-								message: `The 'live' directive can only be used in attribute and property bindings`
+								message: `The 'live' directive can only be used in attribute and property bindings`,
 							});
 					}
 
 					break;
 
-				case "classMap":
+				case 'classMap':
 					// Report error if "classMap" is not being used on the "class" attribute.
-					if (htmlAttr.name !== "class" || htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE) {
+					if (htmlAttr.name !== 'class' || htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE) {
 						context.report({
 							location: rangeFromHtmlNodeAttr(htmlAttr),
-							message: `The 'classMap' directive can only be used in an attribute binding for the 'class' attribute`
+							message: `The 'classMap' directive can only be used in an attribute binding for the 'class' attribute`,
 						});
 					}
 					break;
 
-				case "styleMap":
+				case 'styleMap':
 					// Report error if "styleMap" is not being used on the "style" attribute.
-					if (htmlAttr.name !== "style" || htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE) {
+					if (htmlAttr.name !== 'style' || htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE) {
 						context.report({
 							location: rangeFromHtmlNodeAttr(htmlAttr),
-							message: `The 'styleMap' directive can only be used in an attribute binding for the 'style' attribute`
+							message: `The 'styleMap' directive can only be used in an attribute binding for the 'style' attribute`,
 						});
 					}
 					break;
 
-				case "unsafeHTML":
-				case "unsafeSVG":
-				case "cache":
-				case "repeat":
-				case "templateContent":
-				case "asyncReplace":
-				case "asyncAppend":
+				case 'unsafeHTML':
+				case 'unsafeSVG':
+				case 'cache':
+				case 'repeat':
+				case 'templateContent':
+				case 'asyncReplace':
+				case 'asyncAppend':
 					// These directives can only be used within a text binding.
 					// This function validating assignments is per definition used NOT in a text binding
 					context.report({
 						location: rangeFromHtmlNodeAttr(htmlAttr),
-						message: `The '${directive.kind}' directive can only be used within a text binding.`
+						message: `The '${directive.kind}' directive can only be used within a text binding.`,
 					});
 			}
 		} else {
@@ -108,7 +114,7 @@ const rule: RuleModule = {
 				context.break();
 			}
 		}
-	}
+	},
 };
 
 export default rule;

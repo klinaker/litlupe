@@ -1,13 +1,14 @@
-import test from "ava";
-import * as ts from "typescript";
-import { analyzeText } from "../../src/analyze/analyze-text";
-import { findChildren } from "../../src/analyze/util/ast-util";
-import { resolveNodeValue } from "../../src/analyze/util/resolve-node-value";
+import test from 'ava';
+import * as ts from 'typescript';
 
-test("resolveNodeValue util returns correct values", t => {
+import { analyzeText } from '../../src/analyze/analyze-text';
+import { findChildren } from '../../src/analyze/util/ast-util';
+import { resolveNodeValue } from '../../src/analyze/util/resolve-node-value';
+
+test('resolveNodeValue util returns correct values', (t) => {
 	const {
 		analyzedSourceFiles: [sourceFile],
-		program
+		program,
 	} = analyzeText(` 
 const a = [1,2,3, -1, -2, -3];
 const b = -1;
@@ -22,10 +23,10 @@ const g = a;
 		a: [1, 2, 3, -1, -2, -3],
 		b: -1,
 		c: 1,
-		d: "hello",
+		d: 'hello',
 		e: true,
-		f: { foo: "foo", bar: true },
-		g: [1, 2, 3, -1, -2, -3]
+		f: { foo: 'foo', bar: true },
+		g: [1, 2, 3, -1, -2, -3],
 	};
 	const checker = program.getTypeChecker();
 
@@ -36,10 +37,10 @@ const g = a;
 	});
 });
 
-test("resolveNodeValue resolves type literals", t => {
+test('resolveNodeValue resolves type literals', (t) => {
 	const {
 		analyzedSourceFiles: [sourceFile],
-		program
+		program,
 	} = analyzeText(`
 type StringLiteral = "popsicles";
 type AliasedLiteral = StringLiteral;
@@ -49,14 +50,14 @@ type AliasedLiteral = StringLiteral;
 
 	findChildren(sourceFile, ts.isTypeAliasDeclaration, ({ name, type }) => {
 		const actualValue = resolveNodeValue(type, { checker, ts })?.value;
-		t.is(actualValue, "popsicles", `Resolved value for '${name.getText()}' is invalid`);
+		t.is(actualValue, 'popsicles', `Resolved value for '${name.getText()}' is invalid`);
 	});
 });
 
-test("resolveNodeValue resolves class properties", t => {
+test('resolveNodeValue resolves class properties', (t) => {
 	const {
 		analyzedSourceFiles: [sourceFile],
-		program
+		program,
 	} = analyzeText(`
 class FooClass {
 	static readonly FOO_BAR = "foo-bar";
@@ -69,12 +70,16 @@ class FooClass {
 
 	const assertPropertyNodeValue = (node: ts.ClassElement, expectedValue: string) => {
 		const propertyNodeValue = resolveNodeValue(node, { checker, ts })?.value;
-		t.is(propertyNodeValue, expectedValue, `Resolved value for '${node.name?.getText()}' is invalid`);
+		t.is(
+			propertyNodeValue,
+			expectedValue,
+			`Resolved value for '${node.name?.getText()}' is invalid`,
+		);
 	};
 
 	findChildren(sourceFile, ts.isClassDeclaration, ({ name, members }) => {
-		assertPropertyNodeValue(members[0], "foo-bar");
-		assertPropertyNodeValue(members[1], "bar-baz");
-		assertPropertyNodeValue(members[2], "foo-baz");
+		assertPropertyNodeValue(members[0], 'foo-bar');
+		assertPropertyNodeValue(members[1], 'bar-baz');
+		assertPropertyNodeValue(members[2], 'foo-baz');
 	});
 });

@@ -1,8 +1,11 @@
-import chalk from "chalk";
-import type { SourceFile } from "typescript";
-import type { LitDiagnostic } from "../../analyze/types/lit-diagnostic.js";
-import type { AnalysisStats, DiagnosticFormatter } from "./diagnostic-formatter.mjs";
-import { generalReport, relativeFileName, textPad } from "./util.mjs";
+import type { SourceFile } from 'typescript';
+
+import chalk from 'chalk';
+
+import type { LitDiagnostic } from '../../analyze/types/lit-diagnostic.js';
+import type { AnalysisStats, DiagnosticFormatter } from './diagnostic-formatter.mjs';
+
+import { generalReport, relativeFileName, textPad } from './util.mjs';
 
 export class ListDiagnosticFormatter implements DiagnosticFormatter {
 	report(stats: AnalysisStats): string | undefined {
@@ -10,14 +13,18 @@ export class ListDiagnosticFormatter implements DiagnosticFormatter {
 	}
 
 	diagnosticTextForFile(file: SourceFile, diagnostics: LitDiagnostic[]): string | undefined {
-		if (diagnostics.length === 0) return undefined;
+		if (diagnostics.length === 0) {
+			return undefined;
+		}
 
 		return diagnosticTextForFile(file, diagnostics);
 	}
 }
 
 function diagnosticTextForFile(file: SourceFile, diagnostics: LitDiagnostic[]): string {
-	const diagnosticText = diagnostics.map(diagnostic => litDiagnosticToErrorText(file, diagnostic)).join("\n");
+	const diagnosticText = diagnostics
+		.map((diagnostic) => litDiagnosticToErrorText(file, diagnostic))
+		.join('\n');
 
 	return `
 ${chalk.underline(`${relativeFileName(file.fileName)}`)}
@@ -26,14 +33,20 @@ ${diagnosticText}`;
 
 function litDiagnosticToErrorText(file: SourceFile, diagnostic: LitDiagnostic): string {
 	const lineContext = file.getLineAndCharacterOfPosition(diagnostic.location.start);
-	const linePart = `${textPad(`${lineContext.line + 1}`, { width: 5 })}:${textPad(`${lineContext.character}`, {
-		width: 4,
-		dir: "right"
-	})}`;
-	const severityPart = `${textPad(diagnostic.severity === "warning" ? chalk.yellow("warning") : chalk.red("error"), {
-		width: 18,
-		dir: "right"
-	})}`;
+	const linePart = `${textPad(`${lineContext.line + 1}`, { width: 5 })}:${textPad(
+		`${lineContext.character}`,
+		{
+			width: 4,
+			dir: 'right',
+		},
+	)}`;
+	const severityPart = `${textPad(
+		diagnostic.severity === 'warning' ? chalk.yellow('warning') : chalk.red('error'),
+		{
+			width: 18,
+			dir: 'right',
+		},
+	)}`;
 	const messagePart = diagnostic.message;
 	return `${linePart} ${severityPart} ${messagePart}`;
 }

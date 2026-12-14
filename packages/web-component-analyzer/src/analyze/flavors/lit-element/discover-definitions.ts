@@ -1,9 +1,11 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import { getDecorators } from "../../util/ast-util";
-import { getNodeIdentifier } from "../../util/resolve-declarations";
-import { resolveNodeValue } from "../../util/resolve-node-value";
-import type { DefinitionNodeResult } from "../analyzer-flavor";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { DefinitionNodeResult } from '../analyzer-flavor';
+
+import { getDecorators } from '../../util/ast-util';
+import { getNodeIdentifier } from '../../util/resolve-declarations';
+import { resolveNodeValue } from '../../util/resolve-node-value';
 
 /**
  * Visits lit-element related definitions.
@@ -11,7 +13,10 @@ import type { DefinitionNodeResult } from "../analyzer-flavor";
  * @param node
  * @param context
  */
-export function discoverDefinitions(node: Node, context: AnalyzerVisitContext): DefinitionNodeResult[] | undefined {
+export function discoverDefinitions(
+	node: Node,
+	context: AnalyzerVisitContext,
+): DefinitionNodeResult[] | undefined {
 	const { ts, checker } = context;
 
 	// @customElement("my-element")
@@ -25,19 +30,23 @@ export function discoverDefinitions(node: Node, context: AnalyzerVisitContext): 
 				const decoratorIdentifierName = callExpression.expression.escapedText;
 
 				// Decorators called "customElement"
-				if (decoratorIdentifierName === "customElement") {
+				if (decoratorIdentifierName === 'customElement') {
 					// Resolve the value of the first argument. This is the tag name.
 					const unresolvedTagNameNode = callExpression.arguments[0];
-					const resolvedTagNameNode = resolveNodeValue(unresolvedTagNameNode, { ts, checker, strict: true });
+					const resolvedTagNameNode = resolveNodeValue(unresolvedTagNameNode, {
+						ts,
+						checker,
+						strict: true,
+					});
 					const identifier = getNodeIdentifier(node, context);
 
-					if (resolvedTagNameNode != null && typeof resolvedTagNameNode.value === "string") {
+					if (resolvedTagNameNode != null && typeof resolvedTagNameNode.value === 'string') {
 						return [
 							{
 								tagName: resolvedTagNameNode.value,
 								tagNameNode: resolvedTagNameNode.node,
-								identifierNode: identifier
-							}
+								identifierNode: identifier,
+							},
 						];
 					}
 				}
@@ -47,7 +56,7 @@ export function discoverDefinitions(node: Node, context: AnalyzerVisitContext): 
 		return;
 	}
 
-	node.forEachChild(child => {
+	node.forEachChild((child) => {
 		discoverDefinitions(child, context);
 	});
 

@@ -1,7 +1,6 @@
-import { existsSync, readFileSync } from "fs";
-import type { CompilerOptions, Program, SourceFile } from "typescript";
-import type { LitAnalyzerConfig } from "../analyze/lit-analyzer-config.js";
+import type { CompilerOptions, Program, SourceFile } from 'typescript';
 
+import { existsSync, readFileSync } from 'fs';
 // Since we use the project version of TypeScript `typescript`, we must use a default import here for compatibility. Not all of these modules are exported by name in older versions.
 // If we only supported TypeScript >= 5.5, then we could change this back to a normal, non-default, import.
 // The update that fixed this: https://devblogs.microsoft.com/typescript/announcing-typescript-5-5/#easier-api-consumption-from-ecmascript-modules
@@ -9,8 +8,20 @@ import type { LitAnalyzerConfig } from "../analyze/lit-analyzer-config.js";
 // Without this, the error message we can run into is:
 // SyntaxError: Named export 'ModuleKind' not found. The requested module 'typescript' is a CommonJS module, which may not support all module.exports as named exports.
 // CommonJS modules can always be imported via the default export, for example using:
-import pkg from "typescript";
-const { parseJsonConfigFileContent, sys, createProgram, findConfigFile, ModuleKind, ModuleResolutionKind, readConfigFile, ScriptTarget } = pkg;
+import pkg from 'typescript';
+
+import type { LitAnalyzerConfig } from '../analyze/lit-analyzer-config.js';
+
+const {
+	parseJsonConfigFileContent,
+	sys,
+	createProgram,
+	findConfigFile,
+	ModuleKind,
+	ModuleResolutionKind,
+	readConfigFile,
+	ScriptTarget,
+} = pkg;
 
 const requiredCompilerOptions: CompilerOptions = {
 	noEmitOnError: false,
@@ -18,7 +29,7 @@ const requiredCompilerOptions: CompilerOptions = {
 	allowJs: true,
 	//maxNodeModuleJsDepth: 3,
 	strictNullChecks: true, // Type checking will remove all "null" and "undefined" from types if "strictNullChecks" is false
-	skipLibCheck: true
+	skipLibCheck: true,
 };
 
 /**
@@ -35,7 +46,7 @@ const defaultCompilerOptions: CompilerOptions = {
 	allowSyntheticDefaultImports: true,
 	allowUnreachableCode: true,
 	allowUnusedLabels: true,
-	lib: ["lib.es2023.d.ts", "lib.dom.d.ts"]
+	lib: ['lib.es2023.d.ts', 'lib.dom.d.ts'],
 };
 
 export interface CompileResult {
@@ -54,7 +65,7 @@ export function compileTypescript(filePaths: string | string[]): CompileResult {
 	const program = createProgram(filePaths, options);
 	const files = program
 		.getSourceFiles()
-		.filter(sf => filePaths.includes(sf.fileName))
+		.filter((sf) => filePaths.includes(sf.fileName))
 		.sort((sfA, sfB) => (sfA.fileName > sfB.fileName ? 1 : -1));
 
 	return { program, files };
@@ -71,7 +82,7 @@ export function getCompilerOptions(): CompilerOptions {
 	if (compilerOptions != null) {
 		const options = {
 			...compilerOptions,
-			...requiredCompilerOptions
+			...requiredCompilerOptions,
 		};
 		// set module resolution to nodejs if it is classic
 		// but if the user has set it to something else, don't override it
@@ -90,11 +101,11 @@ export function getCompilerOptions(): CompilerOptions {
  */
 export function resolveTsConfigCompilerOptions(): CompilerOptions | undefined {
 	// Find the nearest tsconfig.json file if possible
-	const tsConfigFilePath = findConfigFile(process.cwd(), existsSync, "tsconfig.json");
+	const tsConfigFilePath = findConfigFile(process.cwd(), existsSync, 'tsconfig.json');
 
 	if (tsConfigFilePath != null) {
 		// Read the tsconfig.json file
-		const parsedConfig = readConfigFile(tsConfigFilePath, path => readFileSync(path, "utf8"));
+		const parsedConfig = readConfigFile(tsConfigFilePath, (path) => readFileSync(path, 'utf8'));
 		if (parsedConfig != null && parsedConfig.config != null) {
 			// Parse the tsconfig.json file
 			const parsedJson = parseJsonConfigFileContent(parsedConfig.config, sys, process.cwd());
@@ -112,9 +123,9 @@ export function readLitAnalyzerConfigFromTsConfig(): Partial<LitAnalyzerConfig> 
 	const compilerOptions = resolveTsConfigCompilerOptions();
 
 	// Finds the plugin section
-	if (compilerOptions != null && "plugins" in compilerOptions) {
+	if (compilerOptions != null && 'plugins' in compilerOptions) {
 		const plugins = compilerOptions.plugins as ({ name: string } & Partial<LitAnalyzerConfig>)[];
-		const tsLitPluginOptions = plugins.find(plugin => plugin.name === "@jackolope/ts-lit-plugin");
+		const tsLitPluginOptions = plugins.find((plugin) => plugin.name === '@jackolope/ts-lit-plugin');
 		if (tsLitPluginOptions != null) {
 			return tsLitPluginOptions;
 		}

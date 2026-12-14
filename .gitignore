@@ -18,6 +18,7 @@ out
 /packages/*/scripts
 /packages/*/test
 /packages/*/index.*
+!/packages/ts-lit-plugin/index.js
 
 /packages/vscode-lit-plugin/built
 

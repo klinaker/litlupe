@@ -1,8 +1,10 @@
-import type { LitAnalyzerConfig, LitAnalyzerContext } from "@jackolope/lit-analyzer";
-import { DefaultLitAnalyzerContext, LitAnalyzer, makeConfig } from "@jackolope/lit-analyzer";
-import type { Diagnostic } from "typescript";
-import ts from "typescript";
-import { translateDiagnostics } from "./ts-lit-plugin/translate/translate-diagnostics.js";
+import type { LitAnalyzerConfig, LitAnalyzerContext } from '@jackolope/lit-analyzer';
+import type { Diagnostic } from 'typescript';
+
+import { DefaultLitAnalyzerContext, LitAnalyzer, makeConfig } from '@jackolope/lit-analyzer';
+import ts from 'typescript';
+
+import { translateDiagnostics } from './ts-lit-plugin/translate/translate-diagnostics.js';
 
 // See https://github.com/bazelbuild/rules_typescript/blob/master/internal/tsc_wrapped/plugin_api.ts
 interface DiagnosticPlugin {
@@ -15,17 +17,17 @@ interface DiagnosticPlugin {
  * the ts-lit-plugin checks as part of bazel compilation.
  */
 export class Plugin implements DiagnosticPlugin {
-	public readonly name = "lit";
+	public readonly name = 'lit';
 
 	private readonly context: LitAnalyzerContext;
 	private readonly analyzer: LitAnalyzer;
 
 	constructor(program: ts.Program, config: LitAnalyzerConfig) {
-		this.name = "lit";
+		this.name = 'lit';
 		const context = new DefaultLitAnalyzerContext({
 			getProgram() {
 				return program;
-			}
+			},
 		});
 		context.updateConfig(makeConfig(config));
 		this.context = context;

@@ -1,13 +1,23 @@
-import { existsSync, readFileSync } from "fs";
-import { dirname, join } from "path";
-import * as tsModule from "typescript";
-import type { CompilerOptions, Program, ScriptTarget, SourceFile, System, TypeChecker } from "typescript";
-import { ScriptKind } from "typescript";
+import type {
+	CompilerOptions,
+	Program,
+	ScriptTarget,
+	SourceFile,
+	System,
+	TypeChecker,
+} from 'typescript';
+
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import * as tsModule from 'typescript';
+import { ScriptKind } from 'typescript';
+
+import type { AnalyzerOptions } from './types/analyzer-options';
+import type { AnalyzerResult } from './types/analyzer-result';
+
 //import * as ts from "typescript";
-import { arrayDefined } from "../util/array-util";
-import { analyzeSourceFile } from "./analyze-source-file";
-import type { AnalyzerOptions } from "./types/analyzer-options";
-import type { AnalyzerResult } from "./types/analyzer-result";
+import { arrayDefined } from '../util/array-util';
+import { analyzeSourceFile } from './analyze-source-file';
 
 export interface IVirtualSourceFile {
 	fileName: string;
@@ -30,7 +40,10 @@ export interface AnalyzeTextResult {
  * @param {IVirtualSourceFile[]|VirtualSourceFile} inputFiles
  * @param config
  */
-export function analyzeText(inputFiles: VirtualSourceFile[] | VirtualSourceFile, config: Partial<AnalyzerOptions> = {}): AnalyzeTextResult {
+export function analyzeText(
+	inputFiles: VirtualSourceFile[] | VirtualSourceFile,
+	config: Partial<AnalyzerOptions> = {},
+): AnalyzeTextResult {
 	const ts = config.ts || tsModule;
 
 	// "sys" can be undefined when running in the browser
@@ -38,39 +51,41 @@ export function analyzeText(inputFiles: VirtualSourceFile[] | VirtualSourceFile,
 
 	// Convert arguments into virtual source files
 	const files: IVirtualSourceFile[] = (Array.isArray(inputFiles) ? inputFiles : [inputFiles])
-		.map(file =>
-			typeof file === "string"
+		.map((file) =>
+			typeof file === 'string'
 				? {
 						text: file,
 						fileName: `auto-generated-${Math.floor(Math.random() * 100000)}.ts`,
-						entry: true
+						entry: true,
 					}
-				: file
+				: file,
 		)
-		.map(file => ({ ...file, fileName: file.fileName }));
+		.map((file) => ({ ...file, fileName: file.fileName }));
 
-	const includeLib = files.some(file => file.includeLib);
+	const includeLib = files.some((file) => file.includeLib);
 
 	const readFile = (fileName: string): string | undefined => {
-		const matchedFile = files.find(currentFile => currentFile.fileName === fileName);
+		const matchedFile = files.find((currentFile) => currentFile.fileName === fileName);
 		if (matchedFile != null) {
 			return matchedFile.text;
 		}
 
 		if (includeLib) {
 			// TODO: find better method of finding the current typescript module path
-			fileName = fileName.match(/[/\\]/) ? fileName : join(dirname(require.resolve("typescript")), fileName);
+			fileName = fileName.match(/[/\\]/)
+				? fileName
+				: join(dirname(require.resolve('typescript')), fileName);
 		}
 
 		if (existsSync(fileName)) {
-			return readFileSync(fileName, "utf8").toString();
+			return readFileSync(fileName, 'utf8').toString();
 		}
 
 		return undefined;
 	};
 
 	const fileExists = (fileName: string): boolean => {
-		return files.some(currentFile => currentFile.fileName === fileName);
+		return files.some((currentFile) => currentFile.fileName === fileName);
 	};
 
 	const compilerOptions: CompilerOptions = {
@@ -78,11 +93,11 @@ export function analyzeText(inputFiles: VirtualSourceFile[] | VirtualSourceFile,
 		target: ts.ScriptTarget.ESNext,
 		allowJs: true,
 		sourceMap: false,
-		strictNullChecks: true
+		strictNullChecks: true,
 	};
 
 	const program = ts.createProgram({
-		rootNames: files.map(file => file.fileName),
+		rootNames: files.map((file) => file.fileName),
 		options: compilerOptions,
 		host: {
 			writeFile: () => {},
@@ -90,13 +105,21 @@ export function analyzeText(inputFiles: VirtualSourceFile[] | VirtualSourceFile,
 			fileExists,
 			getSourceFile(fileName: string, languageVersion: ScriptTarget): SourceFile | undefined {
 				const sourceText = this.readFile(fileName);
-				if (sourceText == null) return undefined;
+				if (sourceText == null) {
+					return undefined;
+				}
 
-				return ts.createSourceFile(fileName, sourceText, languageVersion, true, fileName.endsWith(".js") ? ScriptKind.JS : ScriptKind.TS);
+				return ts.createSourceFile(
+					fileName,
+					sourceText,
+					languageVersion,
+					true,
+					fileName.endsWith('.js') ? ScriptKind.JS : ScriptKind.TS,
+				);
 			},
 
 			getCurrentDirectory() {
-				return ".";
+				return '.';
 			},
 
 			getDirectories(directoryName: string) {
@@ -112,20 +135,24 @@ export function analyzeText(inputFiles: VirtualSourceFile[] | VirtualSourceFile,
 			},
 
 			getNewLine(): string {
-				return system?.newLine ?? "\n";
+				return system?.newLine ?? '\n';
 			},
 
 			useCaseSensitiveFileNames() {
 				return system?.useCaseSensitiveFileNames ?? false;
-			}
-		}
+			},
+		},
 	});
 
 	const checker = program.getTypeChecker();
 
 	// Analyze source files
-	const sourceFilesToAnalyze = arrayDefined(files.filter(file => file.analyze !== false).map(file => program.getSourceFile(file.fileName)));
-	const results = sourceFilesToAnalyze.map(sf => analyzeSourceFile(sf, { program, ...config }));
+	const sourceFilesToAnalyze = arrayDefined(
+		files
+			.filter((file) => file.analyze !== false)
+			.map((file) => program.getSourceFile(file.fileName)),
+	);
+	const results = sourceFilesToAnalyze.map((sf) => analyzeSourceFile(sf, { program, ...config }));
 
 	return { checker, program, results, analyzedSourceFiles: sourceFilesToAnalyze };
 }

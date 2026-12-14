@@ -1,19 +1,25 @@
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentMember, ComponentMemberReflectKind } from "../../types/features/component-member";
-import type { JsDoc } from "../../types/js-doc";
-import type { VisibilityKind } from "../../types/visibility-kind";
-import { parseSimpleJsDocTypeExpression } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import type { AnalyzerFlavor } from "../analyzer-flavor";
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type {
+	ComponentMember,
+	ComponentMemberReflectKind,
+} from '../../types/features/component-member';
+import type { JsDoc } from '../../types/js-doc';
+import type { VisibilityKind } from '../../types/visibility-kind';
+import type { AnalyzerFlavor } from '../analyzer-flavor';
+
+import { parseSimpleJsDocTypeExpression } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
 
 type ApplyFuncType<T> = (event: T, jsDoc: JsDoc | undefined, context: AnalyzerVisitContext) => T;
 
 /**
  * Refines features by looking at the jsdoc tags on the feature
  */
-export const refineFeature: AnalyzerFlavor["refineFeature"] = {
+export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 	event: (event, context) => {
-		if (event.jsDoc == null || event.jsDoc.tags == null) return event;
+		if (event.jsDoc == null || event.jsDoc.tags == null) {
+			return event;
+		}
 
 		// Check if the feature has "@ignore" jsdoc tag
 		if (hasIgnoreJsDocTag(event.jsDoc)) {
@@ -22,11 +28,13 @@ export const refineFeature: AnalyzerFlavor["refineFeature"] = {
 
 		return [applyJsDocDeprecated, applyJsDocVisibility, applyJsDocType].reduce(
 			(event, applyFunc) => (applyFunc as ApplyFuncType<typeof event>)(event, event.jsDoc, context),
-			event
+			event,
 		);
 	},
 	method: (method, context) => {
-		if (method.jsDoc == null || method.jsDoc.tags == null) return method;
+		if (method.jsDoc == null || method.jsDoc.tags == null) {
+			return method;
+		}
 
 		// Check if the feature has "@ignore" jsdoc tag
 		if (hasIgnoreJsDocTag(method.jsDoc)) {
@@ -34,15 +42,18 @@ export const refineFeature: AnalyzerFlavor["refineFeature"] = {
 		}
 
 		method = [applyJsDocDeprecated, applyJsDocVisibility].reduce(
-			(method, applyFunc) => (applyFunc as ApplyFuncType<typeof method>)(method, method.jsDoc, context),
-			method
+			(method, applyFunc) =>
+				(applyFunc as ApplyFuncType<typeof method>)(method, method.jsDoc, context),
+			method,
 		);
 
 		return method;
 	},
 	member: (member, context) => {
 		// Return right away if the member doesn't have jsdoc
-		if (member.jsDoc == null || member.jsDoc.tags == null) return member;
+		if (member.jsDoc == null || member.jsDoc.tags == null) {
+			return member;
+		}
 
 		// Check if the feature has "@ignore" jsdoc tag
 		if (hasIgnoreJsDocTag(member.jsDoc)) {
@@ -57,9 +68,13 @@ export const refineFeature: AnalyzerFlavor["refineFeature"] = {
 			applyJsDocReflect,
 			applyJsDocType,
 			applyJsDocAttribute,
-			applyJsDocModifiers
-		].reduce((member, applyFunc) => (applyFunc as ApplyFuncType<typeof member>)(member, member.jsDoc, context), member);
-	}
+			applyJsDocModifiers,
+		].reduce(
+			(member, applyFunc) =>
+				(applyFunc as ApplyFuncType<typeof member>)(member, member.jsDoc, context),
+			member,
+		);
+	},
 };
 
 /**
@@ -67,13 +82,16 @@ export const refineFeature: AnalyzerFlavor["refineFeature"] = {
  * @param feature
  * @param jsDoc
  */
-function applyJsDocDeprecated<T extends Partial<Pick<ComponentMember, "deprecated">>>(feature: T, jsDoc: JsDoc): T {
-	const deprecatedTag = jsDoc.tags?.find(tag => tag.tag === "deprecated");
+function applyJsDocDeprecated<T extends Partial<Pick<ComponentMember, 'deprecated'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const deprecatedTag = jsDoc.tags?.find((tag) => tag.tag === 'deprecated');
 
 	if (deprecatedTag != null) {
 		return {
 			...feature,
-			deprecated: deprecatedTag.comment || true
+			deprecated: deprecatedTag.comment || true,
 		};
 	}
 
@@ -85,37 +103,42 @@ function applyJsDocDeprecated<T extends Partial<Pick<ComponentMember, "deprecate
  * @param feature
  * @param jsDoc
  */
-function applyJsDocVisibility<T extends Partial<Pick<ComponentMember, "visibility">>>(feature: T, jsDoc: JsDoc): T {
-	const visibilityTag = jsDoc.tags?.find(tag => ["public", "protected", "private", "package", "access"].includes(tag.tag)); // member + method
+function applyJsDocVisibility<T extends Partial<Pick<ComponentMember, 'visibility'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const visibilityTag = jsDoc.tags?.find((tag) =>
+		['public', 'protected', 'private', 'package', 'access'].includes(tag.tag),
+	); // member + method
 
 	if (visibilityTag != null) {
 		return {
 			...feature,
 			visibility: ((): VisibilityKind | undefined => {
 				switch (visibilityTag.tag) {
-					case "public":
-						return "public";
-					case "protected":
-						return "protected";
-					case "package":
-					case "private":
-						return "private";
-					case "access":
+					case 'public':
+						return 'public';
+					case 'protected':
+						return 'protected';
+					case 'package':
+					case 'private':
+						return 'private';
+					case 'access':
 						switch (visibilityTag.parsed().name) {
-							case "public":
-								return "public";
-							case "protected":
-								return "protected";
-							case "private":
-							case "package":
-								return "private";
+							case 'public':
+								return 'public';
+							case 'protected':
+								return 'protected';
+							case 'private':
+							case 'package':
+								return 'private';
 							default:
 								return undefined;
 						}
 					default:
 						return undefined;
 				}
-			})()
+			})(),
 		};
 	}
 
@@ -128,12 +151,12 @@ function applyJsDocVisibility<T extends Partial<Pick<ComponentMember, "visibilit
  * @param jsDoc
  * @param context
  */
-function applyJsDocAttribute<T extends Partial<Pick<ComponentMember, "propName" | "attrName" | "default" | "type" | "typeHint">>>(
-	feature: T,
-	jsDoc: JsDoc,
-	context: AnalyzerVisitContext
-): T {
-	const attributeTag = jsDoc.tags?.find(tag => ["attr", "attribute"].includes(tag.tag));
+function applyJsDocAttribute<
+	T extends Partial<
+		Pick<ComponentMember, 'propName' | 'attrName' | 'default' | 'type' | 'typeHint'>
+	>,
+>(feature: T, jsDoc: JsDoc, context: AnalyzerVisitContext): T {
+	const attributeTag = jsDoc.tags?.find((tag) => ['attr', 'attribute'].includes(tag.tag));
 
 	if (attributeTag != null && feature.attrName == null) {
 		const parsed = attributeTag.parsed();
@@ -141,13 +164,14 @@ function applyJsDocAttribute<T extends Partial<Pick<ComponentMember, "propName" 
 		const result: T = {
 			...feature,
 			attrName: attributeTag.parsed().name || feature.propName,
-			default: feature.default ?? parsed.default
+			default: feature.default ?? parsed.default,
 		};
 
 		// @attr jsdoc tag can also include the type of attribute
 		if (parsed.type != null && result.typeHint == null) {
 			result.typeHint = parsed.type;
-			result.type = feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || "", context));
+			result.type =
+				feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || '', context));
 		}
 
 		return result;
@@ -161,13 +185,16 @@ function applyJsDocAttribute<T extends Partial<Pick<ComponentMember, "propName" 
  * @param feature
  * @param jsDoc
  */
-function applyJsDocRequired<T extends Partial<Pick<ComponentMember, "required">>>(feature: T, jsDoc: JsDoc): T {
-	const requiredTag = jsDoc.tags?.find(tag => ["optional", "required"].includes(tag.tag));
+function applyJsDocRequired<T extends Partial<Pick<ComponentMember, 'required'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const requiredTag = jsDoc.tags?.find((tag) => ['optional', 'required'].includes(tag.tag));
 
 	if (requiredTag != null) {
 		return {
 			...feature,
-			required: requiredTag.tag === "required"
+			required: requiredTag.tag === 'required',
 		};
 	}
 
@@ -179,13 +206,18 @@ function applyJsDocRequired<T extends Partial<Pick<ComponentMember, "required">>
  * @param feature
  * @param jsDoc
  */
-function applyJsDocModifiers<T extends Partial<Pick<ComponentMember, "modifiers">>>(feature: T, jsDoc: JsDoc): T {
-	const readonlyTag = jsDoc.tags?.find(tag => tag.tag === "readonly");
+function applyJsDocModifiers<T extends Partial<Pick<ComponentMember, 'modifiers'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const readonlyTag = jsDoc.tags?.find((tag) => tag.tag === 'readonly');
 
 	if (readonlyTag != null) {
 		return {
 			...feature,
-			modifiers: (feature.modifiers != null ? new Set(feature.modifiers) : new Set()).add("readonly")
+			modifiers: (feature.modifiers != null ? new Set(feature.modifiers) : new Set()).add(
+				'readonly',
+			),
 		};
 	}
 
@@ -197,13 +229,16 @@ function applyJsDocModifiers<T extends Partial<Pick<ComponentMember, "modifiers"
  * @param feature
  * @param jsDoc
  */
-function applyJsDocDefault<T extends Partial<Pick<ComponentMember, "default">>>(feature: T, jsDoc: JsDoc): T {
-	const defaultTag = jsDoc.tags?.find(tag => tag.tag === "default");
+function applyJsDocDefault<T extends Partial<Pick<ComponentMember, 'default'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const defaultTag = jsDoc.tags?.find((tag) => tag.tag === 'default');
 
 	if (defaultTag != null) {
 		return {
 			...feature,
-			default: defaultTag.comment
+			default: defaultTag.comment,
 		};
 	}
 
@@ -215,24 +250,27 @@ function applyJsDocDefault<T extends Partial<Pick<ComponentMember, "default">>>(
  * @param feature
  * @param jsDoc
  */
-function applyJsDocReflect<T extends Partial<Pick<ComponentMember, "reflect">>>(feature: T, jsDoc: JsDoc): T {
-	const reflectTag = jsDoc.tags?.find(tag => tag.tag === "reflect");
+function applyJsDocReflect<T extends Partial<Pick<ComponentMember, 'reflect'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+): T {
+	const reflectTag = jsDoc.tags?.find((tag) => tag.tag === 'reflect');
 
 	if (reflectTag != null && feature.reflect == null) {
 		return {
 			...feature,
 			reflect: ((): ComponentMemberReflectKind | undefined => {
 				switch (reflectTag.comment) {
-					case "to-attribute":
-						return "to-attribute";
-					case "to-property":
-						return "to-property";
-					case "both":
-						return "both";
+					case 'to-attribute':
+						return 'to-attribute';
+					case 'to-property':
+						return 'to-property';
+					case 'both':
+						return 'both';
 					default:
 						return undefined;
 				}
-			})()
+			})(),
 		};
 	}
 
@@ -245,8 +283,12 @@ function applyJsDocReflect<T extends Partial<Pick<ComponentMember, "reflect">>>(
  * @param jsDoc
  * @param context
  */
-function applyJsDocType<T extends Partial<Pick<ComponentMember, "type" | "typeHint">>>(feature: T, jsDoc: JsDoc, context: AnalyzerVisitContext): T {
-	const typeTag = jsDoc.tags?.find(tag => tag.tag === "type");
+function applyJsDocType<T extends Partial<Pick<ComponentMember, 'type' | 'typeHint'>>>(
+	feature: T,
+	jsDoc: JsDoc,
+	context: AnalyzerVisitContext,
+): T {
+	const typeTag = jsDoc.tags?.find((tag) => tag.tag === 'type');
 
 	if (typeTag != null && feature.typeHint == null) {
 		const parsed = typeTag.parsed();
@@ -255,7 +297,8 @@ function applyJsDocType<T extends Partial<Pick<ComponentMember, "type" | "typeHi
 			return {
 				...feature,
 				typeHint: parsed.type,
-				type: feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || "", context))
+				type:
+					feature.type ?? lazy(() => parseSimpleJsDocTypeExpression(parsed.type || '', context)),
 			};
 		}
 	}
@@ -268,5 +311,5 @@ function applyJsDocType<T extends Partial<Pick<ComponentMember, "type" | "typeHi
  * @param jsDoc
  */
 function hasIgnoreJsDocTag(jsDoc: JsDoc): boolean {
-	return jsDoc?.tags?.find(tag => tag.tag === "ignore") != null;
+	return jsDoc?.tags?.find((tag) => tag.tag === 'ignore') != null;
 }

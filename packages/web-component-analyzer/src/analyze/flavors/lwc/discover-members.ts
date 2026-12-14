@@ -1,12 +1,20 @@
-import type { GetAccessorDeclaration, Node, PropertyDeclaration, PropertySignature, SetAccessorDeclaration } from "typescript";
-import type { ComponentMember } from "../../types/features/component-member";
-import { getMemberVisibilityFromNode, getModifiersFromNode } from "../../util/ast-util";
-import { getJsDoc } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import { resolveNodeValue } from "../../util/resolve-node-value";
-import { camelToDashCase } from "../../util/text-util";
-import type { AnalyzerDeclarationVisitContext } from "../analyzer-flavor";
-import { hasLwcApiPropertyDecorator } from "./utils";
+import type {
+	GetAccessorDeclaration,
+	Node,
+	PropertyDeclaration,
+	PropertySignature,
+	SetAccessorDeclaration,
+} from 'typescript';
+
+import type { ComponentMember } from '../../types/features/component-member';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
+
+import { getMemberVisibilityFromNode, getModifiersFromNode } from '../../util/ast-util';
+import { getJsDoc } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
+import { resolveNodeValue } from '../../util/resolve-node-value';
+import { camelToDashCase } from '../../util/text-util';
+import { hasLwcApiPropertyDecorator } from './utils';
 
 /**
  * Parses LWC related declaration members.
@@ -14,7 +22,10 @@ import { hasLwcApiPropertyDecorator } from "./utils";
  * @param node
  * @param context
  */
-export function discoverMembers(node: Node, context: AnalyzerDeclarationVisitContext): ComponentMember[] | undefined {
+export function discoverMembers(
+	node: Node,
+	context: AnalyzerDeclarationVisitContext,
+): ComponentMember[] | undefined {
 	const { ts } = context;
 
 	// Never pick up members not declared directly on the declaration node being traversed
@@ -22,7 +33,12 @@ export function discoverMembers(node: Node, context: AnalyzerDeclarationVisitCon
 		return undefined;
 	}
 	// @api myProp = "hello";
-	if (ts.isSetAccessor(node) || ts.isGetAccessor(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) {
+	if (
+		ts.isSetAccessor(node) ||
+		ts.isGetAccessor(node) ||
+		ts.isPropertyDeclaration(node) ||
+		ts.isPropertySignature(node)
+	) {
 		return parsePropertyDecorator(node, context);
 	}
 
@@ -36,7 +52,7 @@ export function discoverMembers(node: Node, context: AnalyzerDeclarationVisitCon
  */
 function parsePropertyDecorator(
 	node: SetAccessorDeclaration | GetAccessorDeclaration | PropertyDeclaration | PropertySignature,
-	context: AnalyzerDeclarationVisitContext
+	context: AnalyzerDeclarationVisitContext,
 ): ComponentMember[] | undefined {
 	const { ts, checker } = context;
 
@@ -51,8 +67,9 @@ function parsePropertyDecorator(
 		const attrName = lwcAttrName(propName);
 
 		// Find the default value for this property
-		const initializer = "initializer" in node ? node.initializer : undefined;
-		const resolvedDefaultValue = initializer != null ? resolveNodeValue(initializer, context) : undefined;
+		const initializer = 'initializer' in node ? node.initializer : undefined;
+		const resolvedDefaultValue =
+			initializer != null ? resolveNodeValue(initializer, context) : undefined;
 		const def = resolvedDefaultValue != null ? resolvedDefaultValue.value : initializer?.getText();
 
 		// Find if the property/attribute is required
@@ -64,8 +81,8 @@ function parsePropertyDecorator(
 		// Emit a property with "attrName"
 		return [
 			{
-				priority: "high",
-				kind: "property",
+				priority: 'high',
+				kind: 'property',
 				propName,
 				attrName,
 				type: lazy(() => {
@@ -78,8 +95,8 @@ function parsePropertyDecorator(
 				jsDoc,
 				visibility: getMemberVisibilityFromNode(node, ts),
 				reflect: undefined,
-				modifiers: getModifiersFromNode(node, ts)
-			}
+				modifiers: getModifiersFromNode(node, ts),
+			},
 		];
 	}
 
@@ -87,22 +104,22 @@ function parsePropertyDecorator(
 }
 
 const HTMLAttrs: { [name: string]: string } = {
-	accessKey: "accesskey",
-	bgColor: "bgcolor",
-	colSpan: "colspan",
-	contentEditable: "contenteditable",
-	crossOrigin: "crossorigin",
-	dateTime: "datetime",
-	htmlFor: "for",
-	formAction: "formaction",
-	isMap: "ismap",
-	maxLength: "maxlength",
-	minLength: "minlength",
-	noValidate: "novalidate",
-	readOnly: "readonly",
-	rowSpan: "rowspan",
-	tabIndex: "tabindex",
-	useMap: "usemap"
+	accessKey: 'accesskey',
+	bgColor: 'bgcolor',
+	colSpan: 'colspan',
+	contentEditable: 'contenteditable',
+	crossOrigin: 'crossorigin',
+	dateTime: 'datetime',
+	htmlFor: 'for',
+	formAction: 'formaction',
+	isMap: 'ismap',
+	maxLength: 'maxlength',
+	minLength: 'minlength',
+	noValidate: 'novalidate',
+	readOnly: 'readonly',
+	rowSpan: 'rowspan',
+	tabIndex: 'tabindex',
+	useMap: 'usemap',
 };
 
 // LWC attribute names

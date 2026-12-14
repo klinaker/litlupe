@@ -1,6 +1,6 @@
-import type * as tsModule from "typescript";
-import type tsServerModule from "typescript/lib/tsserverlibrary.js";
-import type { Node, Program, SourceFile } from "typescript";
+import type * as tsModule from 'typescript';
+import type { Node, Program, SourceFile } from 'typescript';
+import type tsServerModule from 'typescript/lib/tsserverlibrary.js';
 
 interface IVisitDependenciesContext {
 	program: Program;
@@ -20,7 +20,10 @@ interface IVisitDependenciesContext {
  * @param sourceFile
  * @param context
  */
-export function visitIndirectImportsFromSourceFile(sourceFile: SourceFile, context: IVisitDependenciesContext): void {
+export function visitIndirectImportsFromSourceFile(
+	sourceFile: SourceFile,
+	context: IVisitDependenciesContext,
+): void {
 	const currentDepth = context.depth ?? 0;
 
 	// Emit a visit. If this file has been seen already, the function will return false, and traversal will stop
@@ -48,7 +51,7 @@ export function visitIndirectImportsFromSourceFile(sourceFile: SourceFile, conte
 			...context,
 			emitDirectImport(file: SourceFile) {
 				directImports!.add(file);
-			}
+			},
 		};
 
 		// Emit all direct imports
@@ -95,7 +98,7 @@ export function visitIndirectImportsFromSourceFile(sourceFile: SourceFile, conte
 		// Visit direct imported source files recursively
 		visitIndirectImportsFromSourceFile(file, {
 			...context,
-			depth: newDepth
+			depth: newDepth,
 		});
 	}
 }
@@ -107,11 +110,20 @@ export function visitIndirectImportsFromSourceFile(sourceFile: SourceFile, conte
  * @param context
  */
 function visitDirectImports(node: Node, context: IVisitDependenciesContext): void {
-	if (node == null) return;
+	if (node == null) {
+		return;
+	}
 
 	// Handle top level imports/exports: (import "..."), (import { ... } from "..."), (export * from "...")
-	if ((context.ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) || (context.ts.isExportDeclaration(node) && !node.isTypeOnly)) {
-		if (node.moduleSpecifier != null && context.ts.isStringLiteral(node.moduleSpecifier) && context.ts.isSourceFile(node.parent)) {
+	if (
+		(context.ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly) ||
+		(context.ts.isExportDeclaration(node) && !node.isTypeOnly)
+	) {
+		if (
+			node.moduleSpecifier != null &&
+			context.ts.isStringLiteral(node.moduleSpecifier) &&
+			context.ts.isSourceFile(node.parent)
+		) {
 			// Potentially ignore all imports/exports with named imports/exports because importing an interface would not
 			//    necessarily result in the custom element being defined. An even better solution would be to ignore all
 			//    import declarations with only interface-like/type-alias imports.
@@ -119,14 +131,15 @@ function visitDirectImports(node: Node, context: IVisitDependenciesContext): voi
 			 return;
 			 }*/
 
-			const namedBindings = context.ts.isImportDeclaration(node) && node.importClause?.namedBindings;
+			const namedBindings =
+				context.ts.isImportDeclaration(node) && node.importClause?.namedBindings;
 
 			// Exclude files that only have type imports like `import { type MyElement } from "./file1"`
 			if (
 				namedBindings &&
 				context.ts.isNamedImports(namedBindings) &&
 				namedBindings.elements.length > 0 &&
-				namedBindings.elements.every(e => e.isTypeOnly)
+				namedBindings.elements.every((e) => e.isTypeOnly)
 			) {
 				return;
 			}
@@ -136,14 +149,17 @@ function visitDirectImports(node: Node, context: IVisitDependenciesContext): voi
 	}
 
 	// Handle async imports (await import(...))
-	else if (context.ts.isCallExpression(node) && node.expression.kind === context.ts.SyntaxKind.ImportKeyword) {
+	else if (
+		context.ts.isCallExpression(node) &&
+		node.expression.kind === context.ts.SyntaxKind.ImportKeyword
+	) {
 		const moduleSpecifier = node.arguments[0];
 		if (moduleSpecifier != null && context.ts.isStringLiteralLike(moduleSpecifier)) {
 			emitDirectModuleImportWithName(moduleSpecifier.text, node, context);
 		}
 	}
 
-	node.forEachChild(child => visitDirectImports(child, context));
+	node.forEachChild((child) => visitDirectImports(child, context));
 }
 
 interface MaybeModernProgram extends tsModule.Program {
@@ -156,29 +172,48 @@ interface MaybeModernProgram extends tsModule.Program {
  * @param node
  * @param context
  */
-function emitDirectModuleImportWithName(moduleSpecifier: string, node: Node, context: IVisitDependenciesContext) {
+function emitDirectModuleImportWithName(
+	moduleSpecifier: string,
+	node: Node,
+	context: IVisitDependenciesContext,
+) {
 	const fromSourceFile = node.getSourceFile();
 
 	// Resolve the imported string
 	let result: tsModule.ResolvedModuleWithFailedLookupLocations | undefined;
 
-	if (context.project && "getResolvedModuleWithFailedLookupLocationsFromCache" in context.project) {
+	if (context.project && 'getResolvedModuleWithFailedLookupLocationsFromCache' in context.project) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		result = (context.project as any).getResolvedModuleWithFailedLookupLocationsFromCache(moduleSpecifier, fromSourceFile.fileName);
-	} else if ("getResolvedModuleWithFailedLookupLocationsFromCache" in context.program) {
+		result = (context.project as any).getResolvedModuleWithFailedLookupLocationsFromCache(
+			moduleSpecifier,
+			fromSourceFile.fileName,
+		);
+	} else if ('getResolvedModuleWithFailedLookupLocationsFromCache' in context.program) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		result = (context.program as any)["getResolvedModuleWithFailedLookupLocationsFromCache"](moduleSpecifier, fromSourceFile.fileName);
+		result = (context.program as any)['getResolvedModuleWithFailedLookupLocationsFromCache'](
+			moduleSpecifier,
+			fromSourceFile.fileName,
+		);
 	} else {
 		const cache = (context.program as MaybeModernProgram).getModuleResolutionCache?.();
 		let mode: tsModule.ModuleKind.CommonJS | tsModule.ModuleKind.ESNext | undefined = undefined;
 		if (context.ts.isImportDeclaration(node) || context.ts.isExportDeclaration(node)) {
-			if (node.moduleSpecifier != null && context.ts.isStringLiteral(node.moduleSpecifier) && context.ts.isSourceFile(node.parent)) {
+			if (
+				node.moduleSpecifier != null &&
+				context.ts.isStringLiteral(node.moduleSpecifier) &&
+				context.ts.isSourceFile(node.parent)
+			) {
 				mode = context.program.getModeForUsageLocation(fromSourceFile, node.moduleSpecifier);
 			}
 		}
 
 		if (cache != null) {
-			result = context.ts.resolveModuleNameFromCache(moduleSpecifier, node.getSourceFile().fileName, cache, mode);
+			result = context.ts.resolveModuleNameFromCache(
+				moduleSpecifier,
+				node.getSourceFile().fileName,
+				cache,
+				mode,
+			);
 		}
 		if (result == null) {
 			// Result could not be found from the cache, try and resolve module without using the
@@ -187,7 +222,7 @@ function emitDirectModuleImportWithName(moduleSpecifier: string, node: Node, con
 				moduleSpecifier,
 				node.getSourceFile().fileName,
 				context.program.getCompilerOptions(),
-				context.ts.createCompilerHost(context.program.getCompilerOptions())
+				context.ts.createCompilerHost(context.program.getCompilerOptions()),
 			);
 		}
 	}
@@ -209,7 +244,7 @@ function emitDirectModuleImportWithName(moduleSpecifier: string, node: Node, con
  */
 export function isFacadeModule(sourceFile: SourceFile, ts: typeof tsModule): boolean {
 	const statements = sourceFile.statements;
-	const isFacade = statements.every(statement => {
+	const isFacade = statements.every((statement) => {
 		return ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement);
 	});
 	return isFacade;

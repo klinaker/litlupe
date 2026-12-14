@@ -1,10 +1,10 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { getComponentProp } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { getComponentProp } from '../../helpers/util';
 
-tsTest("jsDoc: Handles visibility modifier on internal event", t => {
+tsTest('jsDoc: Handles visibility modifier on internal event', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		/**
 		 * @element
@@ -20,18 +20,18 @@ tsTest("jsDoc: Handles visibility modifier on internal event", t => {
 	 `);
 
 	const {
-		events: [event]
+		events: [event],
 	} = result.componentDefinitions[0].declaration!;
 
 	t.truthy(event);
-	t.is(event.visibility, "private");
+	t.is(event.visibility, 'private');
 });
 
-tsTest("jsDoc: Handles visibility modifier on constructor assignment", t => {
+tsTest('jsDoc: Handles visibility modifier on constructor assignment', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule({
-		fileName: "test.js",
+		fileName: 'test.js',
 		text: `
 		/**
 		 * @element
@@ -45,13 +45,13 @@ tsTest("jsDoc: Handles visibility modifier on constructor assignment", t => {
 				this.foo = "bar";
 			}	
 		}
-	 `
+	 `,
 	});
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 
-	const member = getComponentProp(members, "foo");
+	const member = getComponentProp(members, 'foo');
 
 	t.truthy(member);
-	t.is(member!.visibility, "protected");
+	t.is(member!.visibility, 'protected');
 });

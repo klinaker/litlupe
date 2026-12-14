@@ -1,15 +1,16 @@
-import type { ImplementationFn } from "ava";
-import test from "ava";
-import { dirname } from "path";
-import type * as tsModule from "typescript";
+import type { ImplementationFn } from 'ava';
+import type * as tsModule from 'typescript';
+
+import test from 'ava';
+import { dirname } from 'path';
 
 type TestFunction = (title: string, implementation: ImplementationFn<unknown[]>) => void;
 
-const TS_MODULES_ALL = ["current", "5.4", "5.5", "5.6", "5.7"] as const;
+const TS_MODULES_ALL = ['current', '5.4', '5.5', '5.6', '5.7'] as const;
 
-type TsModuleKind = typeof TS_MODULES_ALL[number];
+type TsModuleKind = (typeof TS_MODULES_ALL)[number];
 
-const TS_MODULES_DEFAULT: TsModuleKind[] = ["current", "5.4", "5.5", "5.6", "5.7"];
+const TS_MODULES_DEFAULT: TsModuleKind[] = ['current', '5.4', '5.5', '5.6', '5.7'];
 
 /**
  * Returns the name of the module to require for a specific ts module kind
@@ -18,16 +19,16 @@ const TS_MODULES_DEFAULT: TsModuleKind[] = ["current", "5.4", "5.5", "5.6", "5.7
 function getTsModuleNameWithKind(kind: TsModuleKind | undefined): string {
 	// Return the corresponding ts module
 	switch (kind) {
-		case "5.4":
-		case "5.5":
-		case "5.6":
-		case "5.7":
+		case '5.4':
+		case '5.5':
+		case '5.6':
+		case '5.7':
 			return `typescript-${kind}`;
-		case "current":
+		case 'current':
 		case undefined:
 		case null:
 			// Fall back to "default"
-			return "typescript";
+			return 'typescript';
 		default: {
 			const never: never = kind;
 			throw new Error(`Unknown ts module "${never}"`);
@@ -87,7 +88,12 @@ export function getCurrentTsModuleDirectory(): string {
  * @param title
  * @param cb
  */
-function setupTest(testFunction: TestFunction, tsModuleKind: TsModuleKind | undefined, title: string, cb: ImplementationFn<unknown[]>) {
+function setupTest(
+	testFunction: TestFunction,
+	tsModuleKind: TsModuleKind | undefined,
+	title: string,
+	cb: ImplementationFn<unknown[]>,
+) {
 	// Generate title based on the ts module
 	const version = getTsModuleWithKind(tsModuleKind).version;
 	const titleWithModule = `[ts${version}] ${title}`;
@@ -114,7 +120,11 @@ function setupTest(testFunction: TestFunction, tsModuleKind: TsModuleKind | unde
  * @param title
  * @param cb
  */
-function setupTests(testFunction: (title: string, implementation: ImplementationFn<unknown[]>) => void, title: string, cb: ImplementationFn<unknown[]>) {
+function setupTests(
+	testFunction: (title: string, implementation: ImplementationFn<unknown[]>) => void,
+	title: string,
+	cb: ImplementationFn<unknown[]>,
+) {
 	// Find the user specified TS_MODULE at setup time
 	const moduleKinds: readonly TsModuleKind[] = (() => {
 		const currentTsModuleKind = getCurrentTsModuleKind();
@@ -144,5 +154,5 @@ export function wrapAvaTest(testFunction: TestFunction): TestFunction {
  */
 export const tsTest = Object.assign(wrapAvaTest(test), {
 	only: wrapAvaTest(test.only),
-	skip: wrapAvaTest(test.skip)
+	skip: wrapAvaTest(test.skip),
 });

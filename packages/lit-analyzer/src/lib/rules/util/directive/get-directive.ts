@@ -1,26 +1,29 @@
-import type { SimpleType } from "ts-simple-type";
-import { toSimpleType } from "ts-simple-type";
-import type { Expression } from "typescript";
-import type { HtmlNodeAttrAssignment } from "../../../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrAssignmentKind } from "../../../analyze/types/html-node/html-node-attr-assignment-types.js";
-import type { RuleModuleContext } from "../../../analyze/types/rule/rule-module-context.js";
-import { lazy } from "../../../analyze/util/general-util.js";
-import { removeUndefinedFromType } from "../type/remove-undefined-from-type.js";
-import { isLit1Directive, isLitDirective } from "./is-lit-directive.js";
+import type { SimpleType } from 'ts-simple-type';
+import type { Expression } from 'typescript';
+
+import { toSimpleType } from 'ts-simple-type';
+
+import type { HtmlNodeAttrAssignment } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
+import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-context.js';
+
+import { HtmlNodeAttrAssignmentKind } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { lazy } from '../../../analyze/util/general-util.js';
+import { removeUndefinedFromType } from '../type/remove-undefined-from-type.js';
+import { isLit1Directive, isLitDirective } from './is-lit-directive.js';
 
 export type BuiltInDirectiveKind =
-	| "ifDefined"
-	| "guard"
-	| "classMap"
-	| "styleMap"
-	| "unsafeHTML"
-	| "cache"
-	| "repeat"
-	| "live"
-	| "templateContent"
-	| "unsafeSVG"
-	| "asyncReplace"
-	| "asyncAppend";
+	| 'ifDefined'
+	| 'guard'
+	| 'classMap'
+	| 'styleMap'
+	| 'unsafeHTML'
+	| 'cache'
+	| 'repeat'
+	| 'live'
+	| 'templateContent'
+	| 'unsafeSVG'
+	| 'asyncReplace'
+	| 'asyncAppend';
 
 export interface UserDefinedDirectiveKind {
 	name: string;
@@ -32,45 +35,58 @@ interface Directive {
 	args: Expression[];
 }
 
-export function getDirective(assignment: HtmlNodeAttrAssignment, context: RuleModuleContext): Directive | undefined {
+export function getDirective(
+	assignment: HtmlNodeAttrAssignment,
+	context: RuleModuleContext,
+): Directive | undefined {
 	const { ts, program } = context;
 	const checker = program.getTypeChecker();
 
-	if (assignment.kind !== HtmlNodeAttrAssignmentKind.EXPRESSION) return;
+	if (assignment.kind !== HtmlNodeAttrAssignmentKind.EXPRESSION) {
+		return;
+	}
 
 	// Type check lit-html directives
 	if (ts.isCallExpression(assignment.expression)) {
-		const functionName = assignment.expression.expression.getText() as BuiltInDirectiveKind | string;
+		const functionName = assignment.expression.expression.getText() as
+			| BuiltInDirectiveKind
+			| string;
 		const args = Array.from(assignment.expression.arguments);
 
 		switch (functionName) {
-			case "ifDefined": {
+			case 'ifDefined': {
 				// Example: html`<img src="${ifDefined(imageUrl)}">`;
 				// Take the argument to ifDefined and remove undefined from the type union (if possible).
 				// This new type becomes the actual type of the expression
 				const actualType = lazy(() => {
 					if (args.length >= 1) {
-						const exprType = toSimpleType(checker.getTypeAtLocation(assignment.expression), checker);
+						const exprType = toSimpleType(
+							checker.getTypeAtLocation(assignment.expression),
+							checker,
+						);
 
 						if (isLit1Directive(exprType)) {
 							const returnType = toSimpleType(checker.getTypeAtLocation(args[0]), checker);
 							return removeUndefinedFromType(returnType);
 						}
 
-						return toSimpleType(checker.getNonNullableType(checker.getTypeAtLocation(args[0])), checker);
+						return toSimpleType(
+							checker.getNonNullableType(checker.getTypeAtLocation(args[0])),
+							checker,
+						);
 					}
 
 					return undefined;
 				});
 
 				return {
-					kind: "ifDefined",
+					kind: 'ifDefined',
 					actualType,
-					args
+					args,
 				};
 			}
 
-			case "live": {
+			case 'live': {
 				// Example: html`<input .value=${live(x)}>`
 				// The actual type will be the type of the first argument to live
 				const actualType = lazy(() => {
@@ -82,23 +98,23 @@ export function getDirective(assignment: HtmlNodeAttrAssignment, context: RuleMo
 				});
 
 				return {
-					kind: "live",
+					kind: 'live',
 					actualType,
-					args
+					args,
 				};
 			}
 
-			case "guard": {
+			case 'guard': {
 				// Example: html`<img src="${guard([imageUrl], () => Math.random() > 0.5 ? imageUrl : "nothing.png")}>`;
 				// The return type of the function becomes the actual type of the expression
 				const actualType = lazy(() => {
 					if (args.length >= 2) {
 						let returnFunctionType = toSimpleType(checker.getTypeAtLocation(args[1]), checker);
-						if ("call" in returnFunctionType && returnFunctionType.call != null) {
+						if ('call' in returnFunctionType && returnFunctionType.call != null) {
 							returnFunctionType = returnFunctionType.call;
 						}
 
-						if (returnFunctionType.kind === "FUNCTION") {
+						if (returnFunctionType.kind === 'FUNCTION') {
 							return returnFunctionType.returnType;
 						}
 					}
@@ -107,30 +123,30 @@ export function getDirective(assignment: HtmlNodeAttrAssignment, context: RuleMo
 				});
 
 				return {
-					kind: "guard",
+					kind: 'guard',
 					actualType,
-					args
+					args,
 				};
 			}
 
-			case "classMap":
-			case "styleMap":
+			case 'classMap':
+			case 'styleMap':
 				return {
 					kind: functionName,
-					actualType: () => ({ kind: "STRING" }),
-					args
+					actualType: () => ({ kind: 'STRING' }),
+					args,
 				};
 
-			case "unsafeHTML":
-			case "unsafeSVG":
-			case "cache":
-			case "repeat":
-			case "templateContent":
-			case "asyncReplace":
-			case "asyncAppend":
+			case 'unsafeHTML':
+			case 'unsafeSVG':
+			case 'cache':
+			case 'repeat':
+			case 'templateContent':
+			case 'asyncReplace':
+			case 'asyncAppend':
 				return {
 					kind: functionName,
-					args
+					args,
 				};
 
 			default:
@@ -143,17 +159,19 @@ export function getDirective(assignment: HtmlNodeAttrAssignment, context: RuleMo
 						// Here we get the actual type of the directive if the it is a generic directive with type. Example: DirectiveFn<string>
 						// Read more: https://github.com/Polymer/lit-html/pull/1151
 						const actualType =
-							typeB.kind === "GENERIC_ARGUMENTS" && typeB.target.name === "DirectiveFn" && typeB.typeArguments.length > 0 // && typeB.typeArguments[0].kind !== "UNKNOWN"
+							typeB.kind === 'GENERIC_ARGUMENTS' &&
+							typeB.target.name === 'DirectiveFn' &&
+							typeB.typeArguments.length > 0 // && typeB.typeArguments[0].kind !== "UNKNOWN"
 								? () => typeB.typeArguments[0]
 								: undefined;
 
 						// Now we have an unknown (user defined) directive.
 						return {
 							kind: {
-								name: functionName
+								name: functionName,
 							},
 							args,
-							actualType
+							actualType,
 						};
 					}
 				}

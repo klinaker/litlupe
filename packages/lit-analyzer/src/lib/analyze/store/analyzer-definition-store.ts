@@ -1,5 +1,9 @@
-import type { SourceFile } from "typescript";
-import type { AnalyzerResult, ComponentDeclaration, ComponentDefinition } from "@jackolope/web-component-analyzer";
+import type {
+	AnalyzerResult,
+	ComponentDeclaration,
+	ComponentDefinition,
+} from '@jackolope/web-component-analyzer';
+import type { SourceFile } from 'typescript';
 
 export interface AnalyzerDefinitionStore {
 	getAnalysisResultForFile(sourceFile: SourceFile): AnalyzerResult | undefined;

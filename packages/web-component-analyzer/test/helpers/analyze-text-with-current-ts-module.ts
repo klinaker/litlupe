@@ -1,7 +1,8 @@
-import type { AnalyzeTextResult, VirtualSourceFile } from "../../src/analyze/analyze-text";
-import { analyzeText } from "../../src/analyze/analyze-text";
-import type { AnalyzerOptions } from "../../src/analyze/types/analyzer-options";
-import { getCurrentTsModule } from "./ts-test";
+import type { AnalyzeTextResult, VirtualSourceFile } from '../../src/analyze/analyze-text';
+import type { AnalyzerOptions } from '../../src/analyze/types/analyzer-options';
+
+import { analyzeText } from '../../src/analyze/analyze-text';
+import { getCurrentTsModule } from './ts-test';
 
 /**
  * Calls the "analyzeText" function, but with the current ts module
@@ -10,11 +11,11 @@ import { getCurrentTsModule } from "./ts-test";
  */
 export function analyzeTextWithCurrentTsModule(
 	inputFiles: VirtualSourceFile[] | VirtualSourceFile,
-	config: Partial<AnalyzerOptions> = {}
+	config: Partial<AnalyzerOptions> = {},
 ): AnalyzeTextResult {
 	const tsModule = getCurrentTsModule();
 	return analyzeText(inputFiles, {
 		ts: tsModule,
-		...config
+		...config,
 	});
 }

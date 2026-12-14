@@ -1,32 +1,37 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentEvent } from "../../types/features/component-event";
-import type { ComponentMember } from "../../types/features/component-member";
-import { getJsDoc } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import { resolveNodeValue } from "../../util/resolve-node-value";
-import type { AnalyzerFlavor } from "../analyzer-flavor";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { ComponentEvent } from '../../types/features/component-event';
+import type { ComponentMember } from '../../types/features/component-member';
+import type { AnalyzerFlavor } from '../analyzer-flavor';
+
+import { getJsDoc } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
+import { resolveNodeValue } from '../../util/resolve-node-value';
 
 /**
  * Discovers global feature defined on "HTMLElementEventMap" or "HTMLElement"
  */
-export const discoverGlobalFeatures: AnalyzerFlavor["discoverGlobalFeatures"] = {
+export const discoverGlobalFeatures: AnalyzerFlavor['discoverGlobalFeatures'] = {
 	event: (node: Node, context: AnalyzerVisitContext): ComponentEvent[] | undefined => {
 		const { ts, checker } = context;
 
-		if (context.ts.isInterfaceDeclaration(node) && ["HTMLElementEventMap", "GlobalEventHandlersEventMap"].includes(node.name.text)) {
+		if (
+			context.ts.isInterfaceDeclaration(node) &&
+			['HTMLElementEventMap', 'GlobalEventHandlersEventMap'].includes(node.name.text)
+		) {
 			const events: ComponentEvent[] = [];
 
 			for (const member of node.members) {
 				if (ts.isPropertySignature(member)) {
 					const name = resolveNodeValue(member.name, context)?.value;
 
-					if (name != null && typeof name === "string") {
+					if (name != null && typeof name === 'string') {
 						events.push({
 							node: member,
 							jsDoc: getJsDoc(member, ts),
 							name: name,
-							type: lazy(() => checker.getTypeAtLocation(member))
+							type: lazy(() => checker.getTypeAtLocation(member)),
 						});
 					}
 				}
@@ -42,21 +47,21 @@ export const discoverGlobalFeatures: AnalyzerFlavor["discoverGlobalFeatures"] = 
 	member: (node: Node, context: AnalyzerVisitContext): ComponentMember[] | undefined => {
 		const { ts } = context;
 
-		if (context.ts.isInterfaceDeclaration(node) && node.name.text === "HTMLElement") {
+		if (context.ts.isInterfaceDeclaration(node) && node.name.text === 'HTMLElement') {
 			const members: ComponentMember[] = [];
 
 			for (const member of node.members) {
 				if (ts.isPropertySignature(member)) {
 					const name = resolveNodeValue(member.name, context)?.value;
 
-					if (name != null && typeof name === "string") {
+					if (name != null && typeof name === 'string') {
 						members.push({
-							priority: "medium",
+							priority: 'medium',
 							node: member,
 							jsDoc: getJsDoc(member, ts),
-							kind: "property",
+							kind: 'property',
 							propName: name,
-							type: lazy(() => context.checker.getTypeAtLocation(member))
+							type: lazy(() => context.checker.getTypeAtLocation(member)),
 						});
 					}
 				}
@@ -68,5 +73,5 @@ export const discoverGlobalFeatures: AnalyzerFlavor["discoverGlobalFeatures"] = 
 		}
 
 		return;
-	}
+	},
 };

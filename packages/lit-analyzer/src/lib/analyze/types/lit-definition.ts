@@ -1,20 +1,21 @@
-import type { Node, SourceFile } from "typescript";
-import type { SourceFileRange } from "./range.js";
+import type { Node, SourceFile } from 'typescript';
 
-export type LitDefinitionTargetKind = "node" | "range";
+import type { SourceFileRange } from './range.js';
+
+export type LitDefinitionTargetKind = 'node' | 'range';
 
 export interface LitDefinitionTargetBase {
 	kind: LitDefinitionTargetKind;
 }
 
 export interface LitDefinitionTargetNode extends LitDefinitionTargetBase {
-	kind: "node";
+	kind: 'node';
 	node: Node;
 	name?: string;
 }
 
 export interface LitDefinitionTargetRange {
-	kind: "range";
+	kind: 'range';
 	sourceFile: SourceFile;
 	range: SourceFileRange;
 	name?: string;

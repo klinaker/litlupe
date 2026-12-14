@@ -6,7 +6,12 @@ packages:
   - 'dev'
 
 allowBuilds:
-  "@vscode/vsce-sign": true
+  '@vscode/vsce-sign': true
   esbuild: true
   husky: true
   keytar: true
+
+catalog:
+  '@stylistic/eslint-plugin': 5.10.0
+  oxfmt: 0.82.0
+  oxlint: 1.97.0

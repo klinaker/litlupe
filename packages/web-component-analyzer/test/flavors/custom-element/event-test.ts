@@ -1,15 +1,17 @@
-import type { SimpleType} from "ts-simple-type";
-import { typeToString } from "ts-simple-type";
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
+import type { SimpleType } from 'ts-simple-type';
 
-tsTest("Correctly discovers dispatched events and corresponding event types", t => {
+import { typeToString } from 'ts-simple-type';
+
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+
+tsTest('Correctly discovers dispatched events and corresponding event types', (t) => {
 	const {
 		results: [result],
-		program
+		program,
 	} = analyzeTextWithCurrentTsModule({
 		includeLib: true,
-		fileName: "test.d.ts",
+		fileName: 'test.d.ts',
 		text: `
 		class MyElement extends HTMLElement {
 			myMethod() {
@@ -21,13 +23,13 @@ tsTest("Correctly discovers dispatched events and corresponding event types", t 
 			}
 		}
 		customElements.define("my-element", MyElement);
-	 `
+	 `,
 	});
 
 	const { events } = result.componentDefinitions[0].declaration!;
 
 	const assertEvent = (name: string, typeName: string) => {
-		const event = events.find(e => e.name === name);
+		const event = events.find((e) => e.name === name);
 		if (event == null) {
 			t.fail(`Couldn't find event with name: ${name}`);
 			return;
@@ -38,9 +40,9 @@ tsTest("Correctly discovers dispatched events and corresponding event types", t 
 
 	t.is(events.length, 5);
 
-	assertEvent("my-event", "CustomEvent<unknown>");
-	assertEvent("my-event-2", "CustomEvent<string>");
-	assertEvent("my-event-3", "CustomEvent<number>");
-	assertEvent("my-event-4", "MouseEvent");
-	assertEvent("my-event-5", "Event");
+	assertEvent('my-event', 'CustomEvent<unknown>');
+	assertEvent('my-event-2', 'CustomEvent<string>');
+	assertEvent('my-event-3', 'CustomEvent<number>');
+	assertEvent('my-event-4', 'MouseEvent');
+	assertEvent('my-event-5', 'Event');
 });

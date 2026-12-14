@@ -2,24 +2,54 @@
 	"name": "@jackolope/ts-lit-plugin",
 	"version": "3.1.6",
 	"description": "Typescript plugin that adds type checking and code completion to lit-html. Fork of the original ts-lit-plugin.",
-	"author": "JackRobards",
+	"keywords": [
+		"components",
+		"javascript",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"tagged",
+		"template",
+		"typescript",
+		"web",
+		"web components"
+	],
 	"license": "MIT",
+	"author": "JackRobards",
+	"contributors": [
+		{
+			"name": "Rune Mehlsen",
+			"url": "https://twitter.com/runemehlsen",
+			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
+		},
+		{
+			"name": "Andreas Mehlsen",
+			"url": "https://twitter.com/andreasmehlsen",
+			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
+		},
+		{
+			"name": "You?",
+			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
+			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
+		}
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/JackRobards/lit-analyzer.git"
 	},
-	"keywords": [
-		"lit-html",
-		"lit",
-		"lit-element",
-		"javascript",
-		"typescript",
-		"web components",
-		"web",
-		"components",
-		"tagged",
-		"template"
+	"files": [
+		"/lib/",
+		"/html-documentation/"
 	],
+	"type": "commonjs",
+	"main": "index.js",
+	"types": "lib/src/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/src/index.d.ts",
+			"default": "./index.js"
+		}
+	},
 	"scripts": {
 		"watch": "tsc --watch",
 		"build": "wireit",
@@ -48,18 +78,6 @@
 			]
 		}
 	},
-	"main": "index.js",
-	"types": "lib/src/index.d.ts",
-	"exports": {
-		".": {
-			"types": "./lib/src/index.d.ts",
-			"default": "./index.js"
-		}
-	},
-	"files": [
-		"/lib/",
-		"/html-documentation/"
-	],
 	"dependencies": {
 		"@jackolope/lit-analyzer": "^3.2.1",
 		"@jackolope/web-component-analyzer": "^4.0.4"
@@ -70,25 +88,7 @@
 		"typescript": "~5.8.3",
 		"wireit": "^0.14.12"
 	},
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://twitter.com/runemehlsen",
-			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
-		},
-		{
-			"name": "Andreas Mehlsen",
-			"url": "https://twitter.com/andreasmehlsen",
-			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
-		},
-		{
-			"name": "You?",
-			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
-			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
-		}
-	],
 	"engines": {
 		"node": ">=20"
-	},
-	"type": "commonjs"
+	}
 }

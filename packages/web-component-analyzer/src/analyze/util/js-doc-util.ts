@@ -1,11 +1,13 @@
-import type { SimpleType, SimpleTypeStringLiteral } from "ts-simple-type";
-import type * as tsModule from "typescript";
-import type { JSDoc, JSDocParameterTag, JSDocTypeTag, Node, Program } from "typescript";
-import { arrayDefined } from "../../util/array-util";
-import type { JsDoc, JsDocTag, JsDocTagParsed } from "../types/js-doc";
-import { getLeadingCommentForNode } from "./ast-util";
-import { lazy } from "./lazy";
-import { getLibTypeWithName } from "./type-util";
+import type { SimpleType, SimpleTypeStringLiteral } from 'ts-simple-type';
+import type * as tsModule from 'typescript';
+import type { JSDoc, JSDocParameterTag, JSDocTypeTag, Node, Program } from 'typescript';
+
+import type { JsDoc, JsDocTag, JsDocTagParsed } from '../types/js-doc';
+
+import { arrayDefined } from '../../util/array-util';
+import { getLeadingCommentForNode } from './ast-util';
+import { lazy } from './lazy';
+import { getLibTypeWithName } from './type-util';
 
 /**
  * Returns typescript jsdoc node for a given node
@@ -45,7 +47,7 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
 
 			return {
 				...jsDoc,
-				tags: jsDoc.tags?.filter(t => tagNames.includes(t.tag))
+				tags: jsDoc.tags?.filter((t) => tagNames.includes(t.tag)),
 			};
 		}
 
@@ -61,39 +63,48 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
 			jsDocNode.tags == null
 				? []
 				: arrayDefined(
-						jsDocNode.tags.map(node => {
+						jsDocNode.tags.map((node) => {
 							const tag = String(node.tagName.escapedText);
 
 							// Filter by tag name
-							if (tagNames != null && tagNames.length > 0 && !tagNames.includes(tag.toLowerCase())) {
+							if (
+								tagNames != null &&
+								tagNames.length > 0 &&
+								!tagNames.includes(tag.toLowerCase())
+							) {
 								return undefined;
 							}
 
 							// If Typescript generated a "type expression" or "name", comment will not include those.
 							// We can't just use what typescript parsed because it doesn't include things like optional jsdoc: name notation [...]
 							// Therefore we need to manually get the text and remove newlines/*
-							const typeExpressionPart = "typeExpression" in node ? (node as JSDocTypeTag).typeExpression?.getText() : undefined;
-							const namePart = "name" in node ? (node as JSDocParameterTag).name?.getText() : undefined;
+							const typeExpressionPart =
+								'typeExpression' in node
+									? (node as JSDocTypeTag).typeExpression?.getText()
+									: undefined;
+							const namePart =
+								'name' in node ? (node as JSDocParameterTag).name?.getText() : undefined;
 
-							const fullComment = typeExpressionPart?.startsWith("@")
+							const fullComment = typeExpressionPart?.startsWith('@')
 								? // To make matters worse, if Typescript can't parse a certain jsdoc, it will include the rest of the jsdocs tag from there in "typeExpressionPart"
 									// Therefore we check if there are multiple jsdoc tags in the string to only take the first one
 									// This will discard the following jsdocs, but at least we don't crash :-)
-									typeExpressionPart.split(/\n\s*\*\s?@/)[0] || ""
-								: `@${tag}${typeExpressionPart != null ? ` ${typeExpressionPart} ` : ""}${namePart != null ? ` ${namePart} ` : ""} ${
-										node.comment || ""
+									typeExpressionPart.split(/\n\s*\*\s?@/)[0] || ''
+								: `@${tag}${typeExpressionPart != null ? ` ${typeExpressionPart} ` : ''}${namePart != null ? ` ${namePart} ` : ''} ${
+										node.comment || ''
 									}`;
 
-							const comment = typeof node.comment === "string" ? node.comment.replace(/^\s*-\s*/, "").trim() : "";
+							const comment =
+								typeof node.comment === 'string' ? node.comment.replace(/^\s*-\s*/, '').trim() : '';
 
 							return {
 								node,
 								tag,
 								comment,
-								parsed: lazy(() => parseJsDocTagString(fullComment))
+								parsed: lazy(() => parseJsDocTagString(fullComment)),
 							};
-						})
-					)
+						}),
+					),
 	};
 }
 
@@ -104,57 +115,60 @@ export function getJsDoc(node: Node, ts: typeof tsModule, tagNames?: string[]): 
  * @param str
  * @param context
  */
-export function parseSimpleJsDocTypeExpression(str: string, context: { program: Program; ts: typeof tsModule }): SimpleType {
+export function parseSimpleJsDocTypeExpression(
+	str: string,
+	context: { program: Program; ts: typeof tsModule },
+): SimpleType {
 	// Fail safe if "str" is somehow undefined
 	if (str == null) {
-		return { kind: "ANY" };
+		return { kind: 'ANY' };
 	}
 
 	// Parse normal types
 	switch (str.toLowerCase()) {
-		case "undefined":
-			return { kind: "UNDEFINED" };
-		case "null":
-			return { kind: "NULL" };
-		case "string":
-			return { kind: "STRING" };
-		case "number":
-			return { kind: "NUMBER" };
-		case "boolean":
-			return { kind: "BOOLEAN" };
-		case "array":
-			return { kind: "ARRAY", type: { kind: "ANY" } };
-		case "object":
-			return { kind: "OBJECT", members: [] };
-		case "any":
-		case "*":
-			return { kind: "ANY" };
+		case 'undefined':
+			return { kind: 'UNDEFINED' };
+		case 'null':
+			return { kind: 'NULL' };
+		case 'string':
+			return { kind: 'STRING' };
+		case 'number':
+			return { kind: 'NUMBER' };
+		case 'boolean':
+			return { kind: 'BOOLEAN' };
+		case 'array':
+			return { kind: 'ARRAY', type: { kind: 'ANY' } };
+		case 'object':
+			return { kind: 'OBJECT', members: [] };
+		case 'any':
+		case '*':
+			return { kind: 'ANY' };
 	}
 
 	// Match
 	//  {  string  }
-	if (str.startsWith(" ") || str.endsWith(" ")) {
+	if (str.startsWith(' ') || str.endsWith(' ')) {
 		return parseSimpleJsDocTypeExpression(str.trim(), context);
 	}
 
 	// Match:
 	//   {string|number}
-	if (str.includes("|")) {
+	if (str.includes('|')) {
 		return {
-			kind: "UNION",
-			types: str.split("|").map(str => {
+			kind: 'UNION',
+			types: str.split('|').map((str) => {
 				const childType = parseSimpleJsDocTypeExpression(str, context);
 
 				// Convert ANY types to string literals so that {on|off} is "on"|"off" and not ANY|ANY
-				if (childType.kind === "ANY") {
+				if (childType.kind === 'ANY') {
 					return {
-						kind: "STRING_LITERAL",
-						value: str
+						kind: 'STRING_LITERAL',
+						value: str,
 					} as SimpleTypeStringLiteral;
 				}
 
 				return childType;
-			})
+			}),
 		};
 	}
 
@@ -168,22 +182,22 @@ export function parseSimpleJsDocTypeExpression(str: string, context: { program: 
 		const modifier = prefixMatch[1];
 		const type = parseSimpleJsDocTypeExpression(prefixMatch[3], context);
 		switch (modifier) {
-			case "?":
+			case '?':
 				return {
-					kind: "UNION",
+					kind: 'UNION',
 					types: [
 						{
-							kind: "NULL"
+							kind: 'NULL',
 						},
-						type
-					]
+						type,
+					],
 				};
-			case "!":
+			case '!':
 				return type;
-			case "...":
+			case '...':
 				return {
-					kind: "ARRAY",
-					type
+					kind: 'ARRAY',
+					type,
 				};
 		}
 	}
@@ -200,8 +214,8 @@ export function parseSimpleJsDocTypeExpression(str: string, context: { program: 
 	const stringLiteralMatch = str.match(/^["'](.+)["']$/);
 	if (stringLiteralMatch != null) {
 		return {
-			kind: "STRING_LITERAL",
-			value: stringLiteralMatch[1]
+			kind: 'STRING_LITERAL',
+			value: stringLiteralMatch[1],
 		};
 	}
 
@@ -210,8 +224,8 @@ export function parseSimpleJsDocTypeExpression(str: string, context: { program: 
 	const arrayMatch = str.match(/^\[(.+)]$/);
 	if (arrayMatch != null) {
 		return {
-			kind: "ARRAY",
-			type: parseSimpleJsDocTypeExpression(arrayMatch[1], context)
+			kind: 'ARRAY',
+			type: parseSimpleJsDocTypeExpression(arrayMatch[1], context),
 		};
 	}
 
@@ -236,14 +250,16 @@ export function parseSimpleJsDocTypeExpression(str: string, context: { program: 
 		}
 
 		return {
-			kind: "GENERIC_ARGUMENTS",
+			kind: 'GENERIC_ARGUMENTS',
 			target: parseSimpleJsDocTypeExpression(genericArgsMatch[1], context),
-			typeArguments: typeArgStrings.map(typeArg => parseSimpleJsDocTypeExpression(typeArg, context))
+			typeArguments: typeArgStrings.map((typeArg) =>
+				parseSimpleJsDocTypeExpression(typeArg, context),
+			),
 		};
 	}
 
 	// If nothing else, try to find the type in Typescript global lib or else return "any"
-	return getLibTypeWithName(str, context) || { kind: "ANY" };
+	return getLibTypeWithName(str, context) || { kind: 'ANY' };
 }
 
 /**
@@ -251,13 +267,16 @@ export function parseSimpleJsDocTypeExpression(str: string, context: { program: 
  * @param jsDoc
  * @param context
  */
-export function getJsDocType(jsDoc: JsDoc, context: { program: Program; ts: typeof tsModule }): SimpleType | undefined {
+export function getJsDocType(
+	jsDoc: JsDoc,
+	context: { program: Program; ts: typeof tsModule },
+): SimpleType | undefined {
 	if (jsDoc.tags != null) {
-		const typeJsDocTag = jsDoc.tags.find(t => t.tag === "type");
+		const typeJsDocTag = jsDoc.tags.find((t) => t.tag === 'type');
 
 		if (typeJsDocTag != null) {
 			// We get the text of the node because typescript strips the type jsdoc tag under certain circumstances
-			const parsedJsDoc = parseJsDocTagString(typeJsDocTag.node?.getText() || "");
+			const parsedJsDoc = parseJsDocTagString(typeJsDocTag.node?.getText() || '');
 
 			if (parsedJsDoc.type != null) {
 				return parseSimpleJsDocTypeExpression(parsedJsDoc.type, context);
@@ -267,7 +286,7 @@ export function getJsDocType(jsDoc: JsDoc, context: { program: Program; ts: type
 	return;
 }
 
-const JSDOC_TAGS_WITH_REQUIRED_NAME: string[] = ["param", "fires", "@element", "@customElement"];
+const JSDOC_TAGS_WITH_REQUIRED_NAME: string[] = ['param', 'fires', '@element', '@customElement'];
 
 /**
  * Takes a string that represents a value in jsdoc and transforms it to a javascript value
@@ -286,13 +305,13 @@ function parseJsDocValue(value: string | undefined): unknown {
 
 	// Parse keywords
 	switch (value) {
-		case "false":
+		case 'false':
 			return false;
-		case "true":
+		case 'true':
 			return true;
-		case "undefined":
+		case 'undefined':
 			return undefined;
-		case "null":
+		case 'null':
 			return null;
 	}
 
@@ -310,15 +329,15 @@ function parseJsDocValue(value: string | undefined): unknown {
  */
 function parseJsDocTagString(str: string): JsDocTagParsed {
 	const jsDocTag: JsDocTagParsed = {
-		tag: ""
+		tag: '',
 	};
 
-	if (str[0] !== "@") {
+	if (str[0] !== '@') {
 		return jsDocTag;
 	}
 
 	const moveStr = (byLength: string | number) => {
-		str = str.substring(typeof byLength === "number" ? byLength : byLength.length);
+		str = str.substring(typeof byLength === 'number' ? byLength : byLength.length);
 	};
 
 	const unqouteStr = (quotedStr: string) => {
@@ -366,7 +385,7 @@ function parseJsDocTagString(str: string): JsDocTagParsed {
 
 			// Split the inner content between [...] into parts
 			// Example:  "myname=mydefault" => "myname", "mydefault"
-			const parts = defaultNameResult[2].split("=");
+			const parts = defaultNameResult[2].split('=');
 			if (parts.length === 2) {
 				// Both name and default were given
 				jsDocTag.name = unqouteStr(parts[0]);
@@ -381,7 +400,9 @@ function parseJsDocTagString(str: string): JsDocTagParsed {
 
 			// A name is needed some jsdoc tags making it possible to include omit "-"
 			// Therefore we don't look for "-" or line end if the name is required - in that case we only need to eat the first word to find the name.
-			const regex = JSDOC_TAGS_WITH_REQUIRED_NAME.includes(jsDocTag.tag) ? /^(\s*(\S+))/ : /^(\s*(\S+))((\s*-[\s\S]+)|\s*)($|[\r\n])/;
+			const regex = JSDOC_TAGS_WITH_REQUIRED_NAME.includes(jsDocTag.tag)
+				? /^(\s*(\S+))/
+				: /^(\s*(\S+))((\s*-[\s\S]+)|\s*)($|[\r\n])/;
 			const nameResult = str.match(regex);
 			if (nameResult != null) {
 				// Move string to end of match
@@ -396,7 +417,7 @@ function parseJsDocTagString(str: string): JsDocTagParsed {
 		// Match comment
 		if (str.length > 0) {
 			// The rest of the string is parsed as comment. Remove "-" if needed.
-			jsDocTag.description = str.replace(/^\s*-\s*/, "").trim() || undefined;
+			jsDocTag.description = str.replace(/^\s*-\s*/, '').trim() || undefined;
 		}
 
 		// Expand the name based on namespace and classname
@@ -435,10 +456,10 @@ function parseJsDocTagString(str: string): JsDocTagParsed {
  */
 function parseJsDocString(doc: string): JsDoc | undefined {
 	// Prepare lines
-	const lines = doc.split("\n").map(line => line.trim());
-	let description = "";
+	const lines = doc.split('\n').map((line) => line.trim());
+	let description = '';
 	let readDescription = true;
-	let currentTag = "";
+	let currentTag = '';
 	const tags: JsDocTag[] = [];
 
 	/**
@@ -455,10 +476,10 @@ function parseJsDocString(doc: string): JsDoc | undefined {
 					parsed: lazy(() => parseJsDocTagString(tagToCommit)),
 					node: undefined,
 					tag: tagMatch[1],
-					comment: tagToCommit.substr(tagMatch[0].length)
+					comment: tagToCommit.substr(tagMatch[0].length),
 				});
 			}
-			currentTag = "";
+			currentTag = '';
 		}
 	};
 
@@ -482,7 +503,7 @@ function parseJsDocString(doc: string): JsDoc | undefined {
 			// If we are not reading the description, we are currently reading a multiline tag
 			const commentMatch = line.match(/^\s*\*\s*/);
 			if (commentMatch != null) {
-				currentTag += "\n" + line.substr(commentMatch[0].length);
+				currentTag += '\n' + line.substr(commentMatch[0].length);
 			}
 		} else {
 			// Read everything after "*" into the description if we are currently reading the description
@@ -497,7 +518,7 @@ function parseJsDocString(doc: string): JsDoc | undefined {
 			const commentMatch = line.match(/^\s*\*\s*/);
 			if (commentMatch != null) {
 				if (description.length > 0) {
-					description += "\n";
+					description += '\n';
 				}
 				description += line.substr(commentMatch[0].length);
 			}
@@ -513,7 +534,7 @@ function parseJsDocString(doc: string): JsDoc | undefined {
 
 	return {
 		description: unescapeJSDoc(description),
-		tags
+		tags,
 	};
 }
 
@@ -523,5 +544,5 @@ function parseJsDocString(doc: string): JsDoc | undefined {
  * @param str
  */
 function unescapeJSDoc(str: string): string {
-	return str.replace(/\\@/, "@");
+	return str.replace(/\\@/, '@');
 }

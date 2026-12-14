@@ -1,13 +1,14 @@
-import type { Expression } from "typescript";
-import type { Range } from "../range.js";
-import type { HtmlNodeAttr } from "./html-node-attr-types.js";
+import type { Expression } from 'typescript';
+
+import type { Range } from '../range.js';
+import type { HtmlNodeAttr } from './html-node-attr-types.js';
 
 export enum HtmlNodeAttrAssignmentKind {
-	BOOLEAN = "BOOLEAN",
-	EXPRESSION = "EXPRESSION",
-	STRING = "STRING",
-	MIXED = "MIXED",
-	ELEMENT_EXPRESSION = "ELEMENT_EXPRESSION"
+	BOOLEAN = 'BOOLEAN',
+	EXPRESSION = 'EXPRESSION',
+	STRING = 'STRING',
+	MIXED = 'MIXED',
+	ELEMENT_EXPRESSION = 'ELEMENT_EXPRESSION',
 }
 
 export interface IHtmlNodeAttrAssignmentBase {

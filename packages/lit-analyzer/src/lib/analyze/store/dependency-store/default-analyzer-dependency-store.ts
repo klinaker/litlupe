@@ -1,6 +1,7 @@
-import type { SourceFile } from "typescript";
-import type { ComponentDefinition } from "@jackolope/web-component-analyzer";
-import type { AnalyzerDependencyStore } from "../analyzer-dependency-store.js";
+import type { ComponentDefinition } from '@jackolope/web-component-analyzer';
+import type { SourceFile } from 'typescript';
+
+import type { AnalyzerDependencyStore } from '../analyzer-dependency-store.js';
 
 export class DefaultAnalyzerDependencyStore implements AnalyzerDependencyStore {
 	private importedComponentDefinitionsInFile = new Map<string, ComponentDefinition[]>();

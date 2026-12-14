@@ -1,14 +1,14 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("Discovers global members on HTMLElement", t => {
+tsTest('Discovers global members on HTMLElement', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(
 		{
-			fileName: "test.d.ts",
+			fileName: 'test.d.ts',
 			text: `
 	declare global {
 	  /**
@@ -20,9 +20,9 @@ tsTest("Discovers global members on HTMLElement", t => {
 		myProp: boolean;
 	  }
 	}
-	 `
+	 `,
 		},
-		{ config: { analyzeGlobalFeatures: true } }
+		{ config: { analyzeGlobalFeatures: true } },
 	);
 
 	const { globalFeatures } = result;
@@ -31,35 +31,35 @@ tsTest("Discovers global members on HTMLElement", t => {
 		globalFeatures?.members || [],
 		[
 			{
-				kind: "property",
-				propName: "mdc-dialog-action",
-				type: () => ({ kind: "STRING" })
+				kind: 'property',
+				propName: 'mdc-dialog-action',
+				type: () => ({ kind: 'STRING' }),
 			},
 			{
-				kind: "property",
-				propName: "myProp",
-				type: () => ({ kind: "BOOLEAN" })
+				kind: 'property',
+				propName: 'myProp',
+				type: () => ({ kind: 'BOOLEAN' }),
 			},
 			{
-				kind: "property",
-				propName: "aProp"
+				kind: 'property',
+				propName: 'aProp',
 			},
 			{
-				kind: "attribute",
-				attrName: "anAttr"
-			}
+				kind: 'attribute',
+				attrName: 'anAttr',
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("Discovers global events on HTMLElementEventMap and HTMLElement", t => {
+tsTest('Discovers global events on HTMLElementEventMap and HTMLElement', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(
 		{
-			fileName: "test.d.ts",
+			fileName: 'test.d.ts',
 			text: `
 	declare global {
 	  /**
@@ -71,14 +71,14 @@ tsTest("Discovers global events on HTMLElementEventMap and HTMLElement", t => {
         'change': CustomEvent;
        }
 	}
-	 `
+	 `,
 		},
-		{ config: { analyzeGlobalFeatures: true } }
+		{ config: { analyzeGlobalFeatures: true } },
 	);
 
 	const { globalFeatures } = result;
 
 	t.is(globalFeatures?.events.length, 2);
-	t.is(globalFeatures?.events[0].name, "update");
-	t.is(globalFeatures?.events[1].name, "change");
+	t.is(globalFeatures?.events[0].name, 'update');
+	t.is(globalFeatures?.events[1].name, 'change');
 });

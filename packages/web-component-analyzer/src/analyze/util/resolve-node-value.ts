@@ -1,6 +1,7 @@
-import type * as tsModule from "typescript";
-import type { Node, SyntaxKind, TypeChecker } from "typescript";
-import { resolveDeclarations } from "./resolve-declarations";
+import type * as tsModule from 'typescript';
+import type { Node, SyntaxKind, TypeChecker } from 'typescript';
+
+import { resolveDeclarations } from './resolve-declarations';
 
 export interface Context {
 	ts: typeof tsModule;
@@ -15,15 +16,22 @@ export interface Context {
  * @param node
  * @param context
  */
-export function resolveNodeValue(node: Node | undefined, context: Context): { value: unknown; node: Node } | undefined {
-	if (node == null) return undefined;
+export function resolveNodeValue(
+	node: Node | undefined,
+	context: Context,
+): { value: unknown; node: Node } | undefined {
+	if (node == null) {
+		return undefined;
+	}
 
 	const { ts, checker } = context;
 	const depth = (context.depth || 0) + 1;
 
 	// Always break when depth is larger than 10.
 	// This ensures we cannot run into infinite recursion.
-	if (depth > 10) return undefined;
+	if (depth > 10) {
+		return undefined;
+	}
 
 	if (ts.isStringLiteralLike(node)) {
 		return { value: node.text, node };
@@ -38,11 +46,12 @@ export function resolveNodeValue(node: Node | undefined, context: Context): { va
 		for (const prop of node.properties) {
 			if (ts.isPropertyAssignment(prop)) {
 				// Resolve the "key"
-				const name = resolveNodeValue(prop.name, { ...context, depth })?.value || prop.name.getText();
+				const name =
+					resolveNodeValue(prop.name, { ...context, depth })?.value || prop.name.getText();
 
 				// Resolve the "value
 				const resolvedValue = resolveNodeValue(prop.initializer, { ...context, depth });
-				if (resolvedValue != null && typeof name === "string") {
+				if (resolvedValue != null && typeof name === 'string') {
 					object[name] = resolvedValue.value;
 				}
 			}
@@ -50,7 +59,7 @@ export function resolveNodeValue(node: Node | undefined, context: Context): { va
 
 		return {
 			value: object,
-			node
+			node,
 		};
 	} else if (node.kind === ts.SyntaxKind.TrueKeyword) {
 		return { value: true, node };
@@ -109,14 +118,21 @@ export function resolveNodeValue(node: Node | undefined, context: Context): { va
 	//  - "my-value" as string
 	//  - <any>"my-value"
 	//  - ("my-value")
-	else if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isParenthesizedExpression(node)) {
+	else if (
+		ts.isAsExpression(node) ||
+		ts.isTypeAssertionExpression(node) ||
+		ts.isParenthesizedExpression(node)
+	) {
 		return resolveNodeValue(node.expression, { ...context, depth });
 	}
 
 	// static get is() {
 	//    return "my-element";
 	// }
-	else if ((ts.isGetAccessor(node) || ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) && node.body != null) {
+	else if (
+		(ts.isGetAccessor(node) || ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) &&
+		node.body != null
+	) {
 		for (const stm of node.body.statements) {
 			if (ts.isReturnStatement(stm)) {
 				return resolveNodeValue(stm.expression, { ...context, depth });
@@ -128,7 +144,7 @@ export function resolveNodeValue(node: Node | undefined, context: Context): { va
 	else if (ts.isArrayLiteralExpression(node)) {
 		return {
 			node,
-			value: node.elements.map(el => resolveNodeValue(el, { ...context, depth })?.value)
+			value: node.elements.map((el) => resolveNodeValue(el, { ...context, depth })?.value),
 		};
 	}
 
@@ -147,9 +163,14 @@ export function resolveNodeValue(node: Node | undefined, context: Context): { va
 	return undefined;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function applyPrefixUnaryOperatorToValue(value: any, operator: SyntaxKind, ts: typeof tsModule): any {
-	if (typeof value === "object" && value != null) {
+function applyPrefixUnaryOperatorToValue(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	value: any,
+	operator: SyntaxKind,
+	ts: typeof tsModule,
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+): any {
+	if (typeof value === 'object' && value != null) {
 		return value;
 	}
 

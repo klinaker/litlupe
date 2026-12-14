@@ -1,34 +1,52 @@
-import type { SimpleType, SimpleTypeAny } from "ts-simple-type";
-import { isSimpleType, toSimpleType } from "ts-simple-type";
-import type { TypeChecker } from "typescript";
-import type { AnalyzerResult, ComponentDeclaration, ComponentDefinition, ComponentFeatures } from "@jackolope/web-component-analyzer";
-import { lazy } from "../util/general-util.js";
-import type { HtmlDataCollection, HtmlDataFeatures, HtmlTag } from "./parse-html-data/html-tag.js";
+import type {
+	AnalyzerResult,
+	ComponentDeclaration,
+	ComponentDefinition,
+	ComponentFeatures,
+} from '@jackolope/web-component-analyzer';
+import type { SimpleType, SimpleTypeAny } from 'ts-simple-type';
+import type { TypeChecker } from 'typescript';
+
+import { isSimpleType, toSimpleType } from 'ts-simple-type';
+
+import type { HtmlDataCollection, HtmlDataFeatures, HtmlTag } from './parse-html-data/html-tag.js';
+
+import { lazy } from '../util/general-util.js';
 
 export interface AnalyzeResultConversionOptions {
 	addDeclarationPropertiesAsAttributes?: boolean;
 	checker: TypeChecker;
 }
 
-export function convertAnalyzeResultToHtmlCollection(result: AnalyzerResult, options: AnalyzeResultConversionOptions): HtmlDataCollection {
-	const tags = result.componentDefinitions.map(definition => convertComponentDeclarationToHtmlTag(definition.declaration, definition, options));
+export function convertAnalyzeResultToHtmlCollection(
+	result: AnalyzerResult,
+	options: AnalyzeResultConversionOptions,
+): HtmlDataCollection {
+	const tags = result.componentDefinitions.map((definition) =>
+		convertComponentDeclarationToHtmlTag(definition.declaration, definition, options),
+	);
 
-	const global = result.globalFeatures == null ? {} : convertComponentFeaturesToHtml(result.globalFeatures, { checker: options.checker });
+	const global =
+		result.globalFeatures == null
+			? {}
+			: convertComponentFeaturesToHtml(result.globalFeatures, { checker: options.checker });
 
 	return {
 		tags,
-		global
+		global,
 	};
 }
 
 export function convertComponentDeclarationToHtmlTag(
 	declaration: ComponentDeclaration | undefined,
 	definition: ComponentDefinition | undefined,
-	{ checker, addDeclarationPropertiesAsAttributes }: AnalyzeResultConversionOptions
+	{ checker, addDeclarationPropertiesAsAttributes }: AnalyzeResultConversionOptions,
 ): HtmlTag {
-	const tagName = definition?.tagName ?? "";
+	const tagName = definition?.tagName ?? '';
 
-	const builtIn = definition == null || (declaration?.sourceFile || definition.sourceFile).fileName.endsWith("lib.dom.d.ts");
+	const builtIn =
+		definition == null ||
+		(declaration?.sourceFile || definition.sourceFile).fileName.endsWith('lib.dom.d.ts');
 
 	if (declaration == null) {
 		return {
@@ -39,7 +57,7 @@ export function convertComponentDeclarationToHtmlTag(
 			properties: [],
 			slots: [],
 			cssParts: [],
-			cssProperties: []
+			cssProperties: [],
 		};
 	}
 
@@ -48,15 +66,19 @@ export function convertComponentDeclarationToHtmlTag(
 		tagName,
 		builtIn,
 		description: declaration.jsDoc?.description,
-		...convertComponentFeaturesToHtml(declaration, { checker, builtIn, fromTagName: tagName })
+		...convertComponentFeaturesToHtml(declaration, { checker, builtIn, fromTagName: tagName }),
 	};
 
 	if (addDeclarationPropertiesAsAttributes && !builtIn) {
 		for (const htmlProp of htmlTag.properties) {
-			if (htmlProp.declaration != null && htmlProp.declaration.attrName == null && htmlProp.declaration.node.getSourceFile().isDeclarationFile) {
+			if (
+				htmlProp.declaration != null &&
+				htmlProp.declaration.attrName == null &&
+				htmlProp.declaration.node.getSourceFile().isDeclarationFile
+			) {
 				htmlTag.attributes.push({
 					...htmlProp,
-					kind: "attribute"
+					kind: 'attribute',
 				});
 			}
 		}
@@ -67,7 +89,11 @@ export function convertComponentDeclarationToHtmlTag(
 
 export function convertComponentFeaturesToHtml(
 	features: ComponentFeatures,
-	{ checker, builtIn, fromTagName }: { checker: TypeChecker; builtIn?: boolean; fromTagName?: string }
+	{
+		checker,
+		builtIn,
+		fromTagName,
+	}: { checker: TypeChecker; builtIn?: boolean; fromTagName?: string },
 ): HtmlDataFeatures {
 	const result: HtmlDataFeatures = {
 		attributes: [],
@@ -75,7 +101,7 @@ export function convertComponentFeaturesToHtml(
 		properties: [],
 		slots: [],
 		cssParts: [],
-		cssProperties: []
+		cssProperties: [],
 	};
 
 	for (const event of features.events) {
@@ -87,29 +113,29 @@ export function convertComponentFeaturesToHtml(
 				const type = event.type?.();
 
 				if (type == null) {
-					return { kind: "ANY" };
+					return { kind: 'ANY' };
 				}
 
 				return isSimpleType(type) ? type : toSimpleType(type, checker);
 			}),
 			fromTagName,
-			builtIn
+			builtIn,
 		});
 
 		result.attributes.push({
-			kind: "attribute",
+			kind: 'attribute',
 			name: `on${event.name}`,
 			description: event.jsDoc?.description,
-			getType: lazy(() => ({ kind: "STRING" }) as SimpleType),
+			getType: lazy(() => ({ kind: 'STRING' }) as SimpleType),
 			declaration: {
 				attrName: `on${event.name}`,
 				jsDoc: event.jsDoc,
-				kind: "attribute",
+				kind: 'attribute',
 				node: event.node,
-				type: () => ({ kind: "ANY" })
+				type: () => ({ kind: 'ANY' }),
 			},
 			builtIn,
-			fromTagName
+			fromTagName,
 		});
 	}
 
@@ -117,8 +143,8 @@ export function convertComponentFeaturesToHtml(
 		result.cssParts.push({
 			declaration: cssPart,
 			description: cssPart.jsDoc?.description,
-			name: cssPart.name || "",
-			fromTagName
+			name: cssPart.name || '',
+			fromTagName,
 		});
 	}
 
@@ -126,9 +152,9 @@ export function convertComponentFeaturesToHtml(
 		result.cssProperties.push({
 			declaration: cssProp,
 			description: cssProp.jsDoc?.description,
-			name: cssProp.name || "",
+			name: cssProp.name || '',
 			typeHint: cssProp.typeHint,
-			fromTagName
+			fromTagName,
 		});
 	}
 
@@ -136,24 +162,24 @@ export function convertComponentFeaturesToHtml(
 		result.slots.push({
 			declaration: slot,
 			description: slot.jsDoc?.description,
-			name: slot.name || "",
-			fromTagName
+			name: slot.name || '',
+			fromTagName,
 		});
 	}
 
 	for (const member of features.members) {
 		// Only add public members
-		if (member.visibility != null && member.visibility !== "public") {
+		if (member.visibility != null && member.visibility !== 'public') {
 			continue;
 		}
 
 		// Only add non-static members
-		if (member.modifiers?.has("static")) {
+		if (member.modifiers?.has('static')) {
 			continue;
 		}
 
 		// Only add writable members
-		if (member.modifiers?.has("readonly")) {
+		if (member.modifiers?.has('readonly')) {
 			continue;
 		}
 
@@ -164,30 +190,30 @@ export function convertComponentFeaturesToHtml(
 				const type = member.type?.();
 
 				if (type == null) {
-					return { kind: "ANY" } as SimpleTypeAny;
+					return { kind: 'ANY' } as SimpleTypeAny;
 				}
 
 				return isSimpleType(type) ? type : toSimpleType(type, checker);
 			}),
 			builtIn,
-			fromTagName
+			fromTagName,
 		};
 
-		if (member.kind === "property") {
+		if (member.kind === 'property') {
 			result.properties.push({
 				...base,
-				kind: "property",
+				kind: 'property',
 				name: member.propName,
-				required: member.required
+				required: member.required,
 			});
 		}
 
-		if ("attrName" in member && member.attrName != null) {
+		if ('attrName' in member && member.attrName != null) {
 			result.attributes.push({
 				...base,
-				kind: "attribute",
+				kind: 'attribute',
 				name: member.attrName,
-				required: member.required
+				required: member.required,
 			});
 		}
 	}

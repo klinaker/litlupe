@@ -1,11 +1,11 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("Handle Typescript visibility modifiers", t => {
+tsTest('Handle Typescript visibility modifiers', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -22,25 +22,25 @@ tsTest("Handle Typescript visibility modifiers", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp1",
-				visibility: "private"
+				kind: 'property',
+				propName: 'myProp1',
+				visibility: 'private',
 			},
 			{
-				kind: "property",
-				propName: "myProp2",
-				visibility: "protected"
-			}
+				kind: 'property',
+				propName: 'myProp2',
+				visibility: 'protected',
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("Handle visibility for private '_' prefixed names", t => {
+tsTest("Handle visibility for private '_' prefixed names", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -52,29 +52,30 @@ tsTest("Handle visibility for private '_' prefixed names", t => {
 	}
 `);
 
-	const { members = [], methods: [method] = [] } = result.componentDefinitions[0]?.declaration || {};
+	const { members = [], methods: [method] = [] } =
+		result.componentDefinitions[0]?.declaration || {};
 
-	t.is(method.name, "_myMethod");
-	t.is(method.visibility, "private");
+	t.is(method.name, '_myMethod');
+	t.is(method.visibility, 'private');
 
 	assertHasMembers(
 		members,
 		[
 			{
-				kind: "property",
-				propName: "_myProp",
-				visibility: "private"
-			}
+				kind: 'property',
+				propName: '_myProp',
+				visibility: 'private',
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("Handle visibility for private '#' prefixed names", t => {
+tsTest("Handle visibility for private '#' prefixed names", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -86,21 +87,22 @@ tsTest("Handle visibility for private '#' prefixed names", t => {
 	}
 `);
 
-	const { members = [], methods: [method] = [] } = result.componentDefinitions[0]?.declaration || {};
+	const { members = [], methods: [method] = [] } =
+		result.componentDefinitions[0]?.declaration || {};
 
-	t.is(method.name, "#myMethod");
-	t.is(method.visibility, "private");
+	t.is(method.name, '#myMethod');
+	t.is(method.visibility, 'private');
 
 	assertHasMembers(
 		members,
 		[
 			{
-				kind: "property",
-				propName: "#myProp",
-				visibility: "private"
-			}
+				kind: 'property',
+				propName: '#myProp',
+				visibility: 'private',
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });

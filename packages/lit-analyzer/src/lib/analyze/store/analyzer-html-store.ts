@@ -7,16 +7,16 @@ import type {
 	HtmlMember,
 	HtmlProp,
 	HtmlSlot,
-	HtmlTag
-} from "../parse/parse-html-data/html-tag.js";
+	HtmlTag,
+} from '../parse/parse-html-data/html-tag.js';
 import type {
 	HtmlNodeAttr,
 	IHtmlNodeAttr,
 	IHtmlNodeAttrEventListener,
 	IHtmlNodeAttrProp,
-	IHtmlNodeBooleanAttribute
-} from "../types/html-node/html-node-attr-types.js";
-import type { HtmlNode } from "../types/html-node/html-node-types.js";
+	IHtmlNodeBooleanAttribute,
+} from '../types/html-node/html-node-attr-types.js';
+import type { HtmlNode } from '../types/html-node/html-node-types.js';
 
 export interface AnalyzerHtmlStore {
 	/*absorbAnalysisResult(sourceFile: SourceFile, result: AnalyzeComponentsResult): void;
@@ -40,7 +40,9 @@ export interface AnalyzerHtmlStore {
 
 	getHtmlAttrTarget(htmlNodeAttr: IHtmlNodeAttrProp): HtmlProp | undefined;
 	getHtmlAttrTarget(htmlNodeAttr: IHtmlNodeAttr | IHtmlNodeBooleanAttribute): HtmlAttr | undefined;
-	getHtmlAttrTarget(htmlNodeAttr: IHtmlNodeAttr | IHtmlNodeBooleanAttribute | IHtmlNodeAttrProp): HtmlMember | undefined;
+	getHtmlAttrTarget(
+		htmlNodeAttr: IHtmlNodeAttr | IHtmlNodeBooleanAttribute | IHtmlNodeAttrProp,
+	): HtmlMember | undefined;
 	getHtmlAttrTarget(htmlNodeAttr: IHtmlNodeAttrEventListener): HtmlEvent | undefined;
 	getHtmlAttrTarget(htmlNodeAttr: HtmlNodeAttr): HtmlAttrTarget | undefined;
 	getHtmlAttrTarget(htmlNodeAttr: HtmlNodeAttr): HtmlAttrTarget | undefined;

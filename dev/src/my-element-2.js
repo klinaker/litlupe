@@ -7,8 +7,8 @@ export class MyElement2 extends HTMLElement {
 	constructor() {
 		super();
 
-		this.foo = "foo";
+		this.foo = 'foo';
 	}
 }
 
-customElements.define("my-element2", MyElement2);
+customElements.define('my-element2', MyElement2);

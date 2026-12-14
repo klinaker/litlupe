@@ -1,22 +1,36 @@
-import type { Identifier, Node } from "typescript";
-import { tsModule } from "../ts-module.js";
-import type { Range } from "../types/range.js";
-import { intersects } from "./range-util.js";
+import type { Identifier, Node } from 'typescript';
+
+import type { Range } from '../types/range.js';
+
+import { tsModule } from '../ts-module.js';
+import { intersects } from './range-util.js';
 
 /**
  * Tests nodes recursively walking up the tree using parent nodes.
  * @param node
  * @param test
  */
-export function findParent<T = Node>(node: Node | undefined, test: (node: Node) => boolean): T | undefined {
-	if (node == null) return;
+export function findParent<T = Node>(
+	node: Node | undefined,
+	test: (node: Node) => boolean,
+): T | undefined {
+	if (node == null) {
+		return;
+	}
 	return test(node) ? (node as unknown as T) : findParent(node.parent, test);
 }
 
-export function findChild<T = Node>(node: Node | undefined, test: (node: Node) => boolean): T | undefined {
-	if (!node) return;
-	if (test(node)) return node as unknown as T;
-	return node.forEachChild(child => findChild(child, test));
+export function findChild<T = Node>(
+	node: Node | undefined,
+	test: (node: Node) => boolean,
+): T | undefined {
+	if (!node) {
+		return;
+	}
+	if (test(node)) {
+		return node as unknown as T;
+	}
+	return node.forEachChild((child) => findChild(child, test));
 }
 
 /**
@@ -29,19 +43,19 @@ export function getNodeAtPosition(node: Node, position: number | Range): Node | 
 		return;
 	}
 
-	return node.forEachChild(child => getNodeAtPosition(child, position)) || node;
+	return node.forEachChild((child) => getNodeAtPosition(child, position)) || node;
 }
 
 export function nodeIntersects(nodeA: Node, nodeB: Node): boolean {
 	return intersects(
 		{
 			start: nodeA.getStart(),
-			end: nodeA.getEnd()
+			end: nodeA.getEnd(),
 		},
 		{
 			start: nodeB.getStart(),
-			end: nodeB.getEnd()
-		}
+			end: nodeB.getEnd(),
+		},
 	);
 }
 

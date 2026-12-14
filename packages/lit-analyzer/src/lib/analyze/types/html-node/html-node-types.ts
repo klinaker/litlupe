@@ -1,6 +1,6 @@
-import type { HtmlDocument } from "../../parse/document/text-document/html-document/html-document.js";
-import type { Range } from "../range.js";
-import type { HtmlNodeAttr } from "./html-node-attr-types.js";
+import type { HtmlDocument } from '../../parse/document/text-document/html-document/html-document.js';
+import type { Range } from '../range.js';
+import type { HtmlNodeAttr } from './html-node-attr-types.js';
 
 export interface IHtmlNodeSourceCodeLocation extends Range {
 	name: Range;
@@ -9,9 +9,9 @@ export interface IHtmlNodeSourceCodeLocation extends Range {
 }
 
 export enum HtmlNodeKind {
-	NODE = "NODE",
-	SVG = "SVG",
-	STYLE = "STYLE"
+	NODE = 'NODE',
+	SVG = 'SVG',
+	STYLE = 'STYLE',
 }
 
 export interface IHtmlNodeBase {
@@ -38,5 +38,5 @@ export interface IHtmlNodeSvgTag extends IHtmlNodeBase {
 export type HtmlNode = IHtmlNode | IHtmlNodeStyleTag | IHtmlNodeSvgTag;
 
 export function isHTMLNode(obj: object): obj is IHtmlNodeBase {
-	return "tagName" in obj && "location" in obj && "attributes" in obj;
+	return 'tagName' in obj && 'location' in obj && 'attributes' in obj;
 }

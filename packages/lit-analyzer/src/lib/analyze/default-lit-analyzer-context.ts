@@ -1,27 +1,34 @@
-import * as tsMod from "typescript";
-import type { HostCancellationToken, Program, SourceFile, TypeChecker } from "typescript";
-import type * as tsServer from "typescript/lib/tsserverlibrary.js";
-import { analyzeHTMLElement, analyzeSourceFile } from "@jackolope/web-component-analyzer";
-import { ALL_RULES } from "../rules/all-rules.js";
-import { MAX_RUNNING_TIME_PER_OPERATION } from "./constants.js";
-import { getBuiltInHtmlCollection } from "./data/get-built-in-html-collection.js";
-import { getUserConfigHtmlCollection } from "./data/get-user-config-html-collection.js";
-import type { LitAnalyzerConfig } from "./lit-analyzer-config.js";
-import { isRuleDisabled, makeConfig } from "./lit-analyzer-config.js";
-import type { LitAnalyzerContext, LitAnalyzerContextBaseOptions, LitPluginContextHandler } from "./lit-analyzer-context.js";
-import { DefaultLitAnalyzerLogger, LitAnalyzerLoggerLevel } from "./lit-analyzer-logger.js";
+import type { HostCancellationToken, Program, SourceFile, TypeChecker } from 'typescript';
+import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
+
+import { analyzeHTMLElement, analyzeSourceFile } from '@jackolope/web-component-analyzer';
+import * as tsMod from 'typescript';
+
+import type { LitAnalyzerConfig } from './lit-analyzer-config.js';
+import type {
+	LitAnalyzerContext,
+	LitAnalyzerContextBaseOptions,
+	LitPluginContextHandler,
+} from './lit-analyzer-context.js';
+
+import { ALL_RULES } from '../rules/all-rules.js';
+import { MAX_RUNNING_TIME_PER_OPERATION } from './constants.js';
+import { getBuiltInHtmlCollection } from './data/get-built-in-html-collection.js';
+import { getUserConfigHtmlCollection } from './data/get-user-config-html-collection.js';
+import { isRuleDisabled, makeConfig } from './lit-analyzer-config.js';
+import { DefaultLitAnalyzerLogger, LitAnalyzerLoggerLevel } from './lit-analyzer-logger.js';
 import {
 	convertAnalyzeResultToHtmlCollection,
-	convertComponentDeclarationToHtmlTag
-} from "./parse/convert-component-definitions-to-html-collection.js";
-import { parseDependencies } from "./parse/parse-dependencies/parse-dependencies.js";
-import { RuleCollection } from "./rule-collection.js";
-import { DefaultAnalyzerDefinitionStore } from "./store/definition-store/default-analyzer-definition-store.js";
-import { DefaultAnalyzerDependencyStore } from "./store/dependency-store/default-analyzer-dependency-store.js";
-import { DefaultAnalyzerDocumentStore } from "./store/document-store/default-analyzer-document-store.js";
-import { DefaultAnalyzerHtmlStore } from "./store/html-store/default-analyzer-html-store.js";
-import { HtmlDataSourceKind } from "./store/html-store/html-data-source-merged.js";
-import { changedSourceFileIterator } from "./util/changed-source-file-iterator.js";
+	convertComponentDeclarationToHtmlTag,
+} from './parse/convert-component-definitions-to-html-collection.js';
+import { parseDependencies } from './parse/parse-dependencies/parse-dependencies.js';
+import { RuleCollection } from './rule-collection.js';
+import { DefaultAnalyzerDefinitionStore } from './store/definition-store/default-analyzer-definition-store.js';
+import { DefaultAnalyzerDependencyStore } from './store/dependency-store/default-analyzer-dependency-store.js';
+import { DefaultAnalyzerDocumentStore } from './store/document-store/default-analyzer-document-store.js';
+import { DefaultAnalyzerHtmlStore } from './store/html-store/default-analyzer-html-store.js';
+import { HtmlDataSourceKind } from './store/html-store/html-data-source-merged.js';
+import { changedSourceFileIterator } from './util/changed-source-file-iterator.js';
 
 export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 	protected componentSourceFileIterator = changedSourceFileIterator();
@@ -46,6 +53,7 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 
 	private _currentStartTime = Date.now();
 	private _currentTimeout = MAX_RUNNING_TIME_PER_OPERATION;
+
 	get currentRunningTime(): number {
 		return Date.now() - this._currentStartTime;
 	}
@@ -53,6 +61,7 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 	private _currentCancellationToken: HostCancellationToken | undefined = undefined;
 	private _hasRequestedCancellation = false;
 	private _throwOnRequestedCancellation = false;
+
 	get isCancellationRequested(): boolean {
 		if (this._hasRequestedCancellation) {
 			return true;
@@ -66,7 +75,9 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 
 		if (this._currentCancellationToken?.isCancellationRequested()) {
 			if (!this._hasRequestedCancellation) {
-				this.logger.error("Cancelling current operation because project host has requested cancellation");
+				this.logger.error(
+					'Cancelling current operation because project host has requested cancellation',
+				);
 			}
 
 			this._hasRequestedCancellation = true;
@@ -75,7 +86,7 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 		if (this.currentRunningTime > this._currentTimeout) {
 			if (!this._hasRequestedCancellation) {
 				this.logger.error(
-					`Cancelling current operation because it has been running for more than ${this._currentTimeout}ms (${this.currentRunningTime}ms)`
+					`Cancelling current operation because it has been running for more than ${this._currentTimeout}ms (${this.currentRunningTime}ms)`,
 				);
 			}
 
@@ -91,9 +102,10 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 	}
 
 	private _currentFile: SourceFile | undefined;
+
 	get currentFile(): SourceFile {
 		if (this._currentFile == null) {
-			throw new Error("Current file is not set");
+			throw new Error('Current file is not set');
 		}
 
 		return this._currentFile;
@@ -106,6 +118,7 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 	readonly logger = new DefaultLitAnalyzerLogger();
 
 	private _rules: RuleCollection | undefined;
+
 	get rules(): RuleCollection {
 		if (this._rules == null) {
 			this._rules = new RuleCollection();
@@ -129,15 +142,15 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 
 		this.logger.level = (() => {
 			switch (config.logging) {
-				case "off":
+				case 'off':
 					return LitAnalyzerLoggerLevel.OFF;
-				case "error":
+				case 'error':
 					return LitAnalyzerLoggerLevel.ERROR;
-				case "warn":
+				case 'warn':
 					return LitAnalyzerLoggerLevel.WARN;
-				case "debug":
+				case 'debug':
 					return LitAnalyzerLoggerLevel.DEBUG;
-				case "verbose":
+				case 'verbose':
 					return LitAnalyzerLoggerLevel.VERBOSE;
 				default:
 					return LitAnalyzerLoggerLevel.OFF;
@@ -187,14 +200,16 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 			seenFiles.add(sourceFile);
 
 			// All components definitions that use this file must be invidalited
-			this.definitionStore.getDefinitionsWithDeclarationInFile(sourceFile).forEach(definition => {
+			this.definitionStore.getDefinitionsWithDeclarationInFile(sourceFile).forEach((definition) => {
 				const sf = this.program.getSourceFile(definition.sourceFile.fileName);
 				if (sf != null) {
 					invalidatedFiles.add(sf);
 				}
 			});
 
-			this.logger.debug(`Analyzing components in ${sourceFile.fileName} (changed) (${getRunningTime()}ms total)`);
+			this.logger.debug(
+				`Analyzing components in ${sourceFile.fileName} (changed) (${getRunningTime()}ms total)`,
+			);
 			this.findComponentsInFile(sourceFile);
 		}
 
@@ -206,12 +221,16 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 			if (!seenFiles.has(sourceFile)) {
 				seenFiles.add(sourceFile);
 
-				this.logger.debug(`Analyzing components in ${sourceFile.fileName} (invalidated) (${getRunningTime()}ms total)`);
+				this.logger.debug(
+					`Analyzing components in ${sourceFile.fileName} (invalidated) (${getRunningTime()}ms total)`,
+				);
 				this.findComponentsInFile(sourceFile);
 			}
 		}
 
-		this.logger.verbose(`Analyzed ${seenFiles.size} files (${invalidatedFiles.size} invalidated) in ${getRunningTime()}ms`);
+		this.logger.verbose(
+			`Analyzed ${seenFiles.size} files (${invalidatedFiles.size} invalidated) in ${getRunningTime()}ms`,
+		);
 	}
 
 	private findComponentsInFile(sourceFile: SourceFile) {
@@ -230,33 +249,39 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 			program: this.program,
 			ts: this.ts,
 			config: {
-				features: ["event", "member", "slot", "csspart", "cssproperty"],
+				features: ['event', 'member', 'slot', 'csspart', 'cssproperty'],
 				analyzeGlobalFeatures: !isDefaultLibrary, // Don't analyze global features in lib.dom.d.ts
 				analyzeDefaultLib: true,
 				analyzeDependencies: true,
 				analyzeAllDeclarations: false,
-				excludedDeclarationNames: ["HTMLElement"]
-			}
+				excludedDeclarationNames: ['HTMLElement'],
+			},
 		});
 
-		const reg = isDefaultLibrary ? HtmlDataSourceKind.BUILT_IN_DECLARED : HtmlDataSourceKind.DECLARED;
+		const reg = isDefaultLibrary
+			? HtmlDataSourceKind.BUILT_IN_DECLARED
+			: HtmlDataSourceKind.DECLARED;
 
 		// Forget
 		const existingResult = this.definitionStore.getAnalysisResultForFile(sourceFile);
 		if (existingResult != null) {
 			this.htmlStore.forgetCollection(
 				{
-					tags: existingResult.componentDefinitions.map(d => d.tagName),
+					tags: existingResult.componentDefinitions.map((d) => d.tagName),
 					global: {
-						events: existingResult.globalFeatures?.events.map(e => e.name),
-						slots: existingResult.globalFeatures?.slots.map(s => s.name || ""),
-						cssParts: existingResult.globalFeatures?.cssParts.map(s => s.name || ""),
-						cssProperties: existingResult.globalFeatures?.cssProperties.map(s => s.name || ""),
-						attributes: existingResult.globalFeatures?.members.filter(m => m.kind === "attribute").map(m => m.attrName || ""),
-						properties: existingResult.globalFeatures?.members.filter(m => m.kind === "property").map(m => m.propName || "")
-					}
+						events: existingResult.globalFeatures?.events.map((e) => e.name),
+						slots: existingResult.globalFeatures?.slots.map((s) => s.name || ''),
+						cssParts: existingResult.globalFeatures?.cssParts.map((s) => s.name || ''),
+						cssProperties: existingResult.globalFeatures?.cssProperties.map((s) => s.name || ''),
+						attributes: existingResult.globalFeatures?.members
+							.filter((m) => m.kind === 'attribute')
+							.map((m) => m.attrName || ''),
+						properties: existingResult.globalFeatures?.members
+							.filter((m) => m.kind === 'property')
+							.map((m) => m.propName || ''),
+					},
 				},
-				reg
+				reg,
 			);
 			this.definitionStore.forgetAnalysisResultForFile(sourceFile);
 		}
@@ -265,24 +290,31 @@ export class DefaultLitAnalyzerContext implements LitAnalyzerContext {
 		this.definitionStore.absorbAnalysisResult(sourceFile, analyzeResult);
 		const htmlCollection = convertAnalyzeResultToHtmlCollection(analyzeResult, {
 			checker: this.checker,
-			addDeclarationPropertiesAsAttributes: this.program.isSourceFileFromExternalLibrary(sourceFile)
+			addDeclarationPropertiesAsAttributes:
+				this.program.isSourceFileFromExternalLibrary(sourceFile),
 		});
 		this.htmlStore.absorbCollection(htmlCollection, reg);
 	}
 
 	private analyzeSubclassExtensions() {
-		if (this.hasAnalyzedSubclassExtensions) return;
+		if (this.hasAnalyzedSubclassExtensions) {
+			return;
+		}
 
 		const result = analyzeHTMLElement(this.program, this.ts);
 		if (result != null) {
-			const extension = convertComponentDeclarationToHtmlTag(result, undefined, { checker: this.checker });
-			this.htmlStore.absorbSubclassExtension("HTMLElement", extension);
+			const extension = convertComponentDeclarationToHtmlTag(result, undefined, {
+				checker: this.checker,
+			});
+			this.htmlStore.absorbSubclassExtension('HTMLElement', extension);
 			this.hasAnalyzedSubclassExtensions = true;
 		}
 	}
 
 	private findDependenciesInFile(file: SourceFile) {
-		if (isRuleDisabled(this.config, "no-missing-import")) return;
+		if (isRuleDisabled(this.config, 'no-missing-import')) {
+			return;
+		}
 
 		// Build a graph of component dependencies
 		const res = parseDependencies(file, this);

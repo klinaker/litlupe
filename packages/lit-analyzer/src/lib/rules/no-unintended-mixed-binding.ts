@@ -1,9 +1,10 @@
-import { HtmlNodeAttrAssignmentKind } from "../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrKind } from "../analyze/types/html-node/html-node-attr-types.js";
-import type { RuleModule } from "../analyze/types/rule/rule-module.js";
-import { rangeFromHtmlNodeAttr } from "../analyze/util/range-util.js";
+import type { RuleModule } from '../analyze/types/rule/rule-module.js';
 
-const CONTROL_CHARACTERS = ["'", '"', "}", "/"];
+import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
+import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+
+const CONTROL_CHARACTERS = ["'", '"', '}', '/'];
 
 /**
  * This rule validates that bindings are not followed by certain characters that indicate typos.
@@ -14,9 +15,9 @@ const CONTROL_CHARACTERS = ["'", '"', "}", "/"];
  *   <input value=${val}} />
  */
 const rule: RuleModule = {
-	id: "no-unintended-mixed-binding",
+	id: 'no-unintended-mixed-binding',
 	meta: {
-		priority: "high"
+		priority: 'high',
 	},
 	visitHtmlAssignment(assignment, context) {
 		// Check only mixed bindings
@@ -37,7 +38,7 @@ const rule: RuleModule = {
 
 		// Ensure the last value is a string literal
 		const secondAssignment = assignment.values[1];
-		if (typeof secondAssignment !== "string") {
+		if (typeof secondAssignment !== 'string') {
 			return;
 		}
 
@@ -47,7 +48,7 @@ const rule: RuleModule = {
 
 			const message = (() => {
 				switch (secondAssignment) {
-					case "/":
+					case '/':
 						return `This binding is directly followed by a '/' which is probably unintended.`;
 					default:
 						return `This binding is directly followed by an unmatched ${quoteChar}${secondAssignment}${quoteChar} which is probably unintended.`;
@@ -56,12 +57,12 @@ const rule: RuleModule = {
 
 			context.report({
 				location: rangeFromHtmlNodeAttr(assignment.htmlAttr),
-				message
+				message,
 			});
 		}
 
 		return;
-	}
+	},
 };
 
 export default rule;

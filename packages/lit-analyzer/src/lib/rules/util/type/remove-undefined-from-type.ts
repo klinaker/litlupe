@@ -1,17 +1,18 @@
-import type { SimpleType } from "ts-simple-type";
-import { isAssignableToSimpleTypeKind } from "ts-simple-type";
+import type { SimpleType } from 'ts-simple-type';
+
+import { isAssignableToSimpleTypeKind } from 'ts-simple-type';
 
 export function removeUndefinedFromType(type: SimpleType): SimpleType {
 	switch (type.kind) {
-		case "ALIAS":
+		case 'ALIAS':
 			return {
 				...type,
-				target: removeUndefinedFromType(type.target)
+				target: removeUndefinedFromType(type.target),
 			};
-		case "UNION":
+		case 'UNION':
 			return {
 				...type,
-				types: type.types.filter(t => !isAssignableToSimpleTypeKind(t, "UNDEFINED"))
+				types: type.types.filter((t) => !isAssignableToSimpleTypeKind(t, 'UNDEFINED')),
 			};
 	}
 

@@ -1,27 +1,36 @@
+import type { DefaultTreeAdapterTypes, Token } from 'parse5';
+
+import type {
+	HtmlNodeAttr,
+	IHtmlNodeAttrBase,
+	IHtmlNodeAttrSourceCodeLocation,
+} from '../../../../../types/html-node/html-node-attr-types.js';
+import type { ParseHtmlAttrContext } from './parse-html-attr-context.js';
+
 import {
 	LIT_HTML_BOOLEAN_ATTRIBUTE_MODIFIER,
 	LIT_HTML_EVENT_LISTENER_ATTRIBUTE_MODIFIER,
-	LIT_HTML_PROP_ATTRIBUTE_MODIFIER
-} from "../../../../../constants.js";
-import type { HtmlNodeAttr, IHtmlNodeAttrBase, IHtmlNodeAttrSourceCodeLocation } from "../../../../../types/html-node/html-node-attr-types.js";
-import { HtmlNodeAttrKind } from "../../../../../types/html-node/html-node-attr-types.js";
-import { parseLitAttrName } from "../../../../../util/general-util.js";
-import { parseHtmlAttrAssignment } from "./parse-html-attr-assignment.js";
-import type { ParseHtmlAttrContext } from "./parse-html-attr-context.js";
-import type { DefaultTreeAdapterTypes, Token } from "parse5";
+	LIT_HTML_PROP_ATTRIBUTE_MODIFIER,
+} from '../../../../../constants.js';
+import { HtmlNodeAttrKind } from '../../../../../types/html-node/html-node-attr-types.js';
+import { parseLitAttrName } from '../../../../../util/general-util.js';
+import { parseHtmlAttrAssignment } from './parse-html-attr-assignment.js';
 
 /**
  * Creates multiple html attributes based on multiple p5Attributes.
  * @param p5Node
  * @param context
  */
-export function parseHtmlNodeAttrs(p5Node: DefaultTreeAdapterTypes.Element, context: ParseHtmlAttrContext): HtmlNodeAttr[] {
+export function parseHtmlNodeAttrs(
+	p5Node: DefaultTreeAdapterTypes.Element,
+	context: ParseHtmlAttrContext,
+): HtmlNodeAttr[] {
 	return p5Node.attrs
-		.map(htmlAttr =>
+		.map((htmlAttr) =>
 			parseHtmlNodeAttr(p5Node, htmlAttr, {
 				...context,
-				htmlNode: context.htmlNode
-			})
+				htmlNode: context.htmlNode,
+			}),
 		)
 		.filter((attr): attr is HtmlNodeAttr => attr != null);
 }
@@ -35,7 +44,7 @@ export function parseHtmlNodeAttrs(p5Node: DefaultTreeAdapterTypes.Element, cont
 export function parseHtmlNodeAttr(
 	p5Node: DefaultTreeAdapterTypes.Element,
 	p5Attr: Token.Attribute,
-	context: ParseHtmlAttrContext
+	context: ParseHtmlAttrContext,
 ): HtmlNodeAttr | undefined {
 	const { htmlNode } = context;
 	const { name, modifier } = parseLitAttrName(p5Attr.name);
@@ -50,7 +59,7 @@ export function parseHtmlNodeAttr(
 		document: context.document,
 		modifier,
 		htmlNode,
-		location
+		location,
 	};
 
 	const htmlAttr = parseHtmlAttrBase(htmlAttrBase);
@@ -69,7 +78,7 @@ export function parseHtmlNodeAttr(
 function makeHtmlAttrLocation(
 	p5Node: DefaultTreeAdapterTypes.Element,
 	p5Attr: Token.Attribute,
-	context: ParseHtmlAttrContext
+	context: ParseHtmlAttrContext,
 ): IHtmlNodeAttrSourceCodeLocation | undefined {
 	const { name, modifier } = parseLitAttrName(p5Attr.name);
 
@@ -81,8 +90,11 @@ function makeHtmlAttrLocation(
 	// Explicitly call "toLowerCase()" because of inconsistencies in parse5.
 	// Parse5 lowercases source code location attr keys but doesnt lowercase the attr name when it comes to svg.
 	// It would be correct not to lowercase the attr names because svg is case sensitive
-	const sourceCodeLocationName = `${p5Attr.prefix || ""}${(p5Attr.prefix && ":") || ""}${p5Attr.name}`.toLowerCase();
-	const htmlAttrLocation = ((sourceLocation.startTag as Token.LocationWithAttributes)?.attrs || {})[sourceCodeLocationName];
+	const sourceCodeLocationName =
+		`${p5Attr.prefix || ''}${(p5Attr.prefix && ':') || ''}${p5Attr.name}`.toLowerCase();
+	const htmlAttrLocation = ((sourceLocation.startTag as Token.LocationWithAttributes)?.attrs || {})[
+		sourceCodeLocationName
+	];
 	const start = htmlAttrLocation.startOffset;
 	const end = htmlAttrLocation.endOffset;
 	return {
@@ -90,8 +102,8 @@ function makeHtmlAttrLocation(
 		end,
 		name: {
 			start: start + (modifier ? modifier.length : 0),
-			end: start + (modifier ? modifier.length : 0) + name.length
-		}
+			end: start + (modifier ? modifier.length : 0) + name.length,
+		},
 	};
 }
 
@@ -103,26 +115,26 @@ function parseHtmlAttrBase(htmlAttrBase: IHtmlNodeAttrBase): HtmlNodeAttr {
 			return {
 				kind: HtmlNodeAttrKind.EVENT_LISTENER,
 				...htmlAttrBase,
-				modifier
+				modifier,
 			};
 		case LIT_HTML_PROP_ATTRIBUTE_MODIFIER:
 			return {
 				kind: HtmlNodeAttrKind.PROPERTY,
 				...htmlAttrBase,
-				modifier
+				modifier,
 			};
 		case LIT_HTML_BOOLEAN_ATTRIBUTE_MODIFIER:
 			return {
 				kind: HtmlNodeAttrKind.BOOLEAN_ATTRIBUTE,
 				...htmlAttrBase,
-				modifier
+				modifier,
 			};
 
 		default:
 			return {
 				kind: HtmlNodeAttrKind.ATTRIBUTE,
 				...htmlAttrBase,
-				modifier: undefined
+				modifier: undefined,
 			};
 	}
 }

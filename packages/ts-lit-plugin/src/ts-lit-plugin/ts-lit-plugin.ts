@@ -1,4 +1,3 @@
-import { LitAnalyzer } from "@jackolope/lit-analyzer";
 import type {
 	CodeFixAction,
 	CompletionEntryDetails,
@@ -13,18 +12,22 @@ import type {
 	RenameLocation,
 	SignatureHelpItems,
 	TextChange,
-	UserPreferences
-} from "typescript";
-import type { LitPluginContext } from "./lit-plugin-context.js";
-import { translateCodeFixes } from "./translate/translate-code-fixes.js";
-import { translateCompletionDetails } from "./translate/translate-completion-details.js";
-import { translateCompletions } from "./translate/translate-completions.js";
-import { translateDefinition } from "./translate/translate-definition.js";
-import { translateDiagnostics } from "./translate/translate-diagnostics.js";
-import { translateFormatEdits } from "./translate/translate-format-edits.js";
-import { translateQuickInfo } from "./translate/translate-quick-info.js";
-import { translateRenameInfo } from "./translate/translate-rename-info.js";
-import { translateRenameLocations } from "./translate/translate-rename-locations.js";
+	UserPreferences,
+} from 'typescript';
+
+import { LitAnalyzer } from '@jackolope/lit-analyzer';
+
+import type { LitPluginContext } from './lit-plugin-context.js';
+
+import { translateCodeFixes } from './translate/translate-code-fixes.js';
+import { translateCompletionDetails } from './translate/translate-completion-details.js';
+import { translateCompletions } from './translate/translate-completions.js';
+import { translateDefinition } from './translate/translate-definition.js';
+import { translateDiagnostics } from './translate/translate-diagnostics.js';
+import { translateFormatEdits } from './translate/translate-format-edits.js';
+import { translateQuickInfo } from './translate/translate-quick-info.js';
+import { translateRenameInfo } from './translate/translate-rename-info.js';
+import { translateRenameLocations } from './translate/translate-rename-locations.js';
 
 export class TsLitPlugin {
 	private litAnalyzer: LitAnalyzer;
@@ -35,7 +38,7 @@ export class TsLitPlugin {
 
 	constructor(
 		private prevLangService: LanguageService,
-		public readonly context: LitPluginContext
+		public readonly context: LitPluginContext,
 	) {
 		this.litAnalyzer = new LitAnalyzer(context);
 	}
@@ -45,21 +48,33 @@ export class TsLitPlugin {
 	// version of TypeScript with more parameters, and we want to pass them
 	// through in that case.
 
-	getCompletionEntryDetails(...args: Parameters<LanguageService["getCompletionEntryDetails"]>): CompletionEntryDetails | undefined {
+	getCompletionEntryDetails(
+		...args: Parameters<LanguageService['getCompletionEntryDetails']>
+	): CompletionEntryDetails | undefined {
 		const [fileName, position, name] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const result = this.litAnalyzer.getCompletionDetailsAtPosition(file, position, name);
-		return (result && translateCompletionDetails(result, this.context)) || this.prevLangService.getCompletionEntryDetails(...args);
+		return (
+			(result && translateCompletionDetails(result, this.context)) ||
+			this.prevLangService.getCompletionEntryDetails(...args)
+		);
 	}
 
-	getCompletionsAtPosition(...args: Parameters<LanguageService["getCompletionsAtPosition"]>): CompletionInfo | undefined {
+	getCompletionsAtPosition(
+		...args: Parameters<LanguageService['getCompletionsAtPosition']>
+	): CompletionInfo | undefined {
 		const [fileName, position] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const result = this.litAnalyzer.getCompletionsAtPosition(file, position);
-		return (result && translateCompletions(result)) || this.prevLangService.getCompletionsAtPosition(...args);
+		return (
+			(result && translateCompletions(result)) ||
+			this.prevLangService.getCompletionsAtPosition(...args)
+		);
 	}
 
-	getSemanticDiagnostics(...args: Parameters<LanguageService["getSemanticDiagnostics"]>): Diagnostic[] {
+	getSemanticDiagnostics(
+		...args: Parameters<LanguageService['getSemanticDiagnostics']>
+	): Diagnostic[] {
 		const [fileName] = args;
 		const file = this.program.getSourceFile(fileName)!;
 
@@ -69,45 +84,67 @@ export class TsLitPlugin {
 		return [...prevResult, ...translateDiagnostics(result, file, this.context)];
 	}
 
-	getDefinitionAndBoundSpan(...args: Parameters<LanguageService["getDefinitionAndBoundSpan"]>): DefinitionInfoAndBoundSpan | undefined {
+	getDefinitionAndBoundSpan(
+		...args: Parameters<LanguageService['getDefinitionAndBoundSpan']>
+	): DefinitionInfoAndBoundSpan | undefined {
 		const [fileName, position] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const definition = this.litAnalyzer.getDefinitionAtPosition(file, position);
-		return (definition && translateDefinition(definition)) || this.prevLangService.getDefinitionAndBoundSpan(...args);
+		return (
+			(definition && translateDefinition(definition)) ||
+			this.prevLangService.getDefinitionAndBoundSpan(...args)
+		);
 	}
 
-	getCodeFixesAtPosition(...args: Parameters<LanguageService["getCodeFixesAtPosition"]>): readonly CodeFixAction[] {
+	getCodeFixesAtPosition(
+		...args: Parameters<LanguageService['getCodeFixesAtPosition']>
+	): readonly CodeFixAction[] {
 		const [fileName, start, end] = args;
 		const file = this.program.getSourceFile(fileName)!;
 
 		const prevResult = this.prevLangService.getCodeFixesAtPosition(...args) || [];
-		const codeFixes = translateCodeFixes(this.litAnalyzer.getCodeFixesAtPositionRange(file, { start, end }), file);
+		const codeFixes = translateCodeFixes(
+			this.litAnalyzer.getCodeFixesAtPositionRange(file, { start, end }),
+			file,
+		);
 
 		return [...prevResult, ...codeFixes];
 	}
 
-	getQuickInfoAtPosition(...args: Parameters<LanguageService["getQuickInfoAtPosition"]>): QuickInfo | undefined {
+	getQuickInfoAtPosition(
+		...args: Parameters<LanguageService['getQuickInfoAtPosition']>
+	): QuickInfo | undefined {
 		const [fileName, position] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const quickInfo = this.litAnalyzer.getQuickInfoAtPosition(file, position);
-		return (quickInfo && translateQuickInfo(quickInfo)) || this.prevLangService.getQuickInfoAtPosition(...args);
+		return (
+			(quickInfo && translateQuickInfo(quickInfo)) ||
+			this.prevLangService.getQuickInfoAtPosition(...args)
+		);
 	}
 
-	getJsxClosingTagAtPosition(...args: Parameters<LanguageService["getJsxClosingTagAtPosition"]>): JsxClosingTagInfo | undefined {
+	getJsxClosingTagAtPosition(
+		...args: Parameters<LanguageService['getJsxClosingTagAtPosition']>
+	): JsxClosingTagInfo | undefined {
 		const [fileName, position] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const result = this.litAnalyzer.getClosingTagAtPosition(file, position);
 		return result || this.prevLangService.getJsxClosingTagAtPosition(...args);
 	}
 
-	getSignatureHelpItems(...args: Parameters<LanguageService["getSignatureHelpItems"]>): SignatureHelpItems | undefined {
+	getSignatureHelpItems(
+		...args: Parameters<LanguageService['getSignatureHelpItems']>
+	): SignatureHelpItems | undefined {
 		const result = this.prevLangService.getSignatureHelpItems(...args);
 
 		// Test if the signature is "html" or "css
 		// Don't return a signature if trying to show signature for the html/css tagged template literal
 		if (result != null && result.items.length === 1) {
 			const displayPart = result.items[0].prefixDisplayParts[0];
-			if (displayPart.kind === "aliasName" && (displayPart.text === "html" || displayPart.text === "css")) {
+			if (
+				displayPart.kind === 'aliasName' &&
+				(displayPart.text === 'html' || displayPart.text === 'css')
+			) {
 				return undefined;
 			}
 		}
@@ -122,33 +159,35 @@ export class TsLitPlugin {
 		position: number,
 		findInStrings: boolean,
 		findInComments: boolean,
-		providePrefixAndSuffixTextForRename?: boolean
+		providePrefixAndSuffixTextForRename?: boolean,
 	): readonly RenameLocation[] | undefined;
 	findRenameLocations(
 		fileName: string,
 		position: number,
 		findInStrings: boolean,
 		findInComments: boolean,
-		preferences: UserPreferences
+		preferences: UserPreferences,
 	): readonly RenameLocation[] | undefined;
 	findRenameLocations(
 		fileName: string,
 		position: number,
 		findInStrings: boolean,
 		findInComments: boolean,
-		preferencesOrProvidePrefixAndSuffixTextForRename?: UserPreferences | boolean
+		preferencesOrProvidePrefixAndSuffixTextForRename?: UserPreferences | boolean,
 	): readonly RenameLocation[] | undefined {
-		const args = [fileName, position, findInStrings, findInComments, preferencesOrProvidePrefixAndSuffixTextForRename] as [
-			string,
-			number,
-			boolean,
-			boolean,
-			UserPreferences
-		];
+		const args = [
+			fileName,
+			position,
+			findInStrings,
+			findInComments,
+			preferencesOrProvidePrefixAndSuffixTextForRename,
+		] as [string, number, boolean, boolean, UserPreferences];
 		const file = this.program.getSourceFile(fileName)!;
 
 		const prev = this.prevLangService.findRenameLocations(...args);
-		const renameLocations = translateRenameLocations(this.litAnalyzer.getRenameLocationsAtPosition(file, position));
+		const renameLocations = translateRenameLocations(
+			this.litAnalyzer.getRenameLocationsAtPosition(file, position),
+		);
 
 		if (prev == null) {
 			return renameLocations;
@@ -157,14 +196,16 @@ export class TsLitPlugin {
 		return [...prev, ...renameLocations];
 	}
 
-	getRenameInfo(...args: Parameters<LanguageService["getRenameInfo"]>): RenameInfo {
+	getRenameInfo(...args: Parameters<LanguageService['getRenameInfo']>): RenameInfo {
 		const [fileName, position] = args;
 		const file = this.program.getSourceFile(fileName)!;
 		const result = this.litAnalyzer.getRenameInfoAtPosition(file, position);
 		return (result && translateRenameInfo(result)) || this.prevLangService.getRenameInfo(...args);
 	}
 
-	getFormattingEditsForRange(...args: Parameters<LanguageService["getFormattingEditsForRange"]>): TextChange[] {
+	getFormattingEditsForRange(
+		...args: Parameters<LanguageService['getFormattingEditsForRange']>
+	): TextChange[] {
 		const [fileName, , , settings] = args;
 		const prev = this.prevLangService.getFormattingEditsForRange(...args);
 		// Return previous result if we need to skip formatting.

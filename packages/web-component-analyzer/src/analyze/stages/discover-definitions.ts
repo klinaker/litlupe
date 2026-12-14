@@ -1,9 +1,11 @@
-import type { Node, SourceFile } from "typescript";
-import type { AnalyzerVisitContext } from "../analyzer-visit-context";
-import type { ComponentDeclaration } from "../types/component-declaration";
-import type { ComponentDefinition } from "../types/component-definition";
-import { getSymbol, resolveSymbolDeclarations } from "../util/resolve-declarations";
-import { visitDefinitions } from "./flavor/visit-definitions";
+import type { Node, SourceFile } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../analyzer-visit-context';
+import type { ComponentDeclaration } from '../types/component-declaration';
+import type { ComponentDefinition } from '../types/component-definition';
+
+import { getSymbol, resolveSymbolDeclarations } from '../util/resolve-declarations';
+import { visitDefinitions } from './flavor/visit-definitions';
 
 /**
  * Visits the source file and finds all component definitions using flavors
@@ -14,7 +16,10 @@ import { visitDefinitions } from "./flavor/visit-definitions";
 export function discoverDefinitions(
 	sourceFile: SourceFile,
 	context: AnalyzerVisitContext,
-	analyzeDeclaration: (definition: ComponentDefinition, declarationNodes: Node[]) => ComponentDeclaration | undefined
+	analyzeDeclaration: (
+		definition: ComponentDefinition,
+		declarationNodes: Node[],
+	) => ComponentDeclaration | undefined,
 ): ComponentDefinition[] {
 	// Find all definitions in the file using flavors
 	const definitionResults = analyzeAndDedupeDefinitions(sourceFile, context);
@@ -32,7 +37,7 @@ export function discoverDefinitions(
 				}
 
 				return declaration;
-			}
+			},
 		};
 	});
 }
@@ -42,8 +47,13 @@ export function discoverDefinitions(
  * @param sourceFile
  * @param context
  */
-function analyzeAndDedupeDefinitions(sourceFile: SourceFile, context: AnalyzerVisitContext): Map<ComponentDefinition, Set<Node>> {
-	if (sourceFile == null) return new Map();
+function analyzeAndDedupeDefinitions(
+	sourceFile: SourceFile,
+	context: AnalyzerVisitContext,
+): Map<ComponentDefinition, Set<Node>> {
+	if (sourceFile == null) {
+		return new Map();
+	}
 
 	// Keep a map of "tag name" ==> "definition"
 	const tagNameDefinitionMap: Map<string, ComponentDefinition> = new Map();
@@ -52,7 +62,7 @@ function analyzeAndDedupeDefinitions(sourceFile: SourceFile, context: AnalyzerVi
 	const definitionToDeclarationMap: Map<ComponentDefinition, Set<Node>> = new Map();
 
 	// Discover definitions using flavors
-	visitDefinitions(sourceFile, context, results => {
+	visitDefinitions(sourceFile, context, (results) => {
 		// Definitions are unique by tag name and are merged when pointing to multiple declaration nodes.
 		// This is because multiple definitions can exist side by side for the same tag name (think global TagName type definition and customElements.define)
 		for (const result of results) {
@@ -65,7 +75,7 @@ function analyzeAndDedupeDefinitions(sourceFile: SourceFile, context: AnalyzerVi
 					sourceFile,
 					tagName: result.tagName,
 					tagNameNodes: new Set(),
-					identifierNodes: new Set()
+					identifierNodes: new Set(),
 				};
 
 				tagNameDefinitionMap.set(result.tagName, definition);
@@ -90,8 +100,14 @@ function analyzeAndDedupeDefinitions(sourceFile: SourceFile, context: AnalyzerVi
 
 			// Grab the symbol from the identifier node and get the declarations
 			// If the is no symbol on the result, use "result.declarationNode" instead
-			const symbol = result.identifierNode != null ? getSymbol(result.identifierNode, context) : undefined;
-			const declarations = symbol != null ? resolveSymbolDeclarations(symbol) : result.declarationNode != null ? [result.declarationNode] : [];
+			const symbol =
+				result.identifierNode != null ? getSymbol(result.identifierNode, context) : undefined;
+			const declarations =
+				symbol != null
+					? resolveSymbolDeclarations(symbol)
+					: result.declarationNode != null
+						? [result.declarationNode]
+						: [];
 
 			for (const decl of declarations) {
 				declarationNodeSet.add(decl);
@@ -102,10 +118,13 @@ function analyzeAndDedupeDefinitions(sourceFile: SourceFile, context: AnalyzerVi
 	// Remove duplicates where "tagName" is equals to "" if the declaration node is not used in any other definition.
 	const results = Array.from(definitionToDeclarationMap.entries());
 	for (const [definition, declarations] of results) {
-		if (definition.tagName === "") {
+		if (definition.tagName === '') {
 			for (const [checkDefinition, checkDeclarations] of results) {
 				// Find duplicated based on overlapping declarations
-				if (definition !== checkDefinition && Array.from(declarations).find(decl => checkDeclarations.has(decl) != null)) {
+				if (
+					definition !== checkDefinition &&
+					Array.from(declarations).find((decl) => checkDeclarations.has(decl) != null)
+				) {
 					definitionToDeclarationMap.delete(definition);
 					break;
 				}

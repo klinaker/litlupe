@@ -1,15 +1,27 @@
-import type { SimpleType, SimpleTypeBooleanLiteral, SimpleTypeEnumMember, SimpleTypeString, SimpleTypeStringLiteral } from "ts-simple-type";
-import { isSimpleType, toSimpleType } from "ts-simple-type";
-import type { Expression, Type, TypeChecker } from "typescript";
-import type { HtmlNodeAttrAssignment } from "../../../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrAssignmentKind } from "../../../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrKind } from "../../../analyze/types/html-node/html-node-attr-types.js";
-import type { RuleModuleContext } from "../../../analyze/types/rule/rule-module-context.js";
-import { getDirective } from "../directive/get-directive.js";
+import type {
+	SimpleType,
+	SimpleTypeBooleanLiteral,
+	SimpleTypeEnumMember,
+	SimpleTypeString,
+	SimpleTypeStringLiteral,
+} from 'ts-simple-type';
+import type { Expression, Type, TypeChecker } from 'typescript';
+
+import { isSimpleType, toSimpleType } from 'ts-simple-type';
+
+import type { HtmlNodeAttrAssignment } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
+import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-context.js';
+
+import { HtmlNodeAttrAssignmentKind } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { HtmlNodeAttrKind } from '../../../analyze/types/html-node/html-node-attr-types.js';
+import { getDirective } from '../directive/get-directive.js';
 
 const cache = new WeakMap<HtmlNodeAttrAssignment, { typeA: SimpleType; typeB: SimpleType }>();
 
-export function extractBindingTypes(assignment: HtmlNodeAttrAssignment, context: RuleModuleContext): { typeA: SimpleType; typeB: SimpleType } {
+export function extractBindingTypes(
+	assignment: HtmlNodeAttrAssignment,
+	context: RuleModuleContext,
+): { typeA: SimpleType; typeB: SimpleType } {
 	if (cache.has(assignment)) {
 		return cache.get(assignment)!;
 	}
@@ -35,7 +47,7 @@ export function extractBindingTypes(assignment: HtmlNodeAttrAssignment, context:
 	const htmlAttrTarget = context.htmlStore.getHtmlAttrTarget(assignment.htmlAttr);
 	//if (htmlAttrTarget == null) return [];
 
-	const typeA = htmlAttrTarget == null ? ({ kind: "ANY" } as SimpleType) : htmlAttrTarget.getType();
+	const typeA = htmlAttrTarget == null ? ({ kind: 'ANY' } as SimpleType) : htmlAttrTarget.getType();
 
 	// Handle directives
 	const directive = getDirective(assignment, context);
@@ -55,12 +67,15 @@ export function extractBindingTypes(assignment: HtmlNodeAttrAssignment, context:
 	return result;
 }
 
-export function inferTypeFromAssignment(assignment: HtmlNodeAttrAssignment, checker: TypeChecker): SimpleType | Type {
+export function inferTypeFromAssignment(
+	assignment: HtmlNodeAttrAssignment,
+	checker: TypeChecker,
+): SimpleType | Type {
 	switch (assignment.kind) {
 		case HtmlNodeAttrAssignmentKind.STRING:
-			return { kind: "STRING_LITERAL", value: assignment.value } as SimpleTypeStringLiteral;
+			return { kind: 'STRING_LITERAL', value: assignment.value } as SimpleTypeStringLiteral;
 		case HtmlNodeAttrAssignmentKind.BOOLEAN:
-			return { kind: "BOOLEAN_LITERAL", value: true } as SimpleTypeBooleanLiteral;
+			return { kind: 'BOOLEAN_LITERAL', value: true } as SimpleTypeBooleanLiteral;
 		case HtmlNodeAttrAssignmentKind.ELEMENT_EXPRESSION:
 			return checker.getTypeAtLocation(assignment.expression);
 		case HtmlNodeAttrAssignmentKind.EXPRESSION:
@@ -69,25 +84,27 @@ export function inferTypeFromAssignment(assignment: HtmlNodeAttrAssignment, chec
 			// Event bindings always looks at the first expression
 			// Therefore, return the type of the first expression
 			if (assignment.htmlAttr.kind === HtmlNodeAttrKind.EVENT_LISTENER) {
-				const expression = assignment.values.find((val): val is Expression => typeof val !== "string");
+				const expression = assignment.values.find(
+					(val): val is Expression => typeof val !== 'string',
+				);
 
 				if (expression != null) {
 					return checker.getTypeAtLocation(expression);
 				}
 			}
 
-			return { kind: "STRING" } as SimpleTypeString;
+			return { kind: 'STRING' } as SimpleTypeString;
 	}
 }
 
 function excludeSymbolsFromUnion(type: SimpleType): SimpleType {
-	if (type.kind !== "UNION") {
+	if (type.kind !== 'UNION') {
 		return type;
 	}
 
 	return {
 		...type,
-		types: type.types.filter(t => t.kind !== "ES_SYMBOL" && t.kind !== "ES_SYMBOL_UNIQUE")
+		types: type.types.filter((t) => t.kind !== 'ES_SYMBOL' && t.kind !== 'ES_SYMBOL_UNIQUE'),
 	};
 }
 
@@ -98,58 +115,58 @@ function excludeSymbolsFromUnion(type: SimpleType): SimpleType {
  */
 export function relaxType(type: SimpleType): SimpleType {
 	switch (type.kind) {
-		case "INTERSECTION":
-		case "UNION":
+		case 'INTERSECTION':
+		case 'UNION':
 			return {
 				...type,
-				types: type.types.map(t => relaxType(t))
+				types: type.types.map((t) => relaxType(t)),
 			};
 
-		case "ENUM":
+		case 'ENUM':
 			return {
 				...type,
-				types: type.types.map(t => relaxType(t) as SimpleTypeEnumMember)
+				types: type.types.map((t) => relaxType(t) as SimpleTypeEnumMember),
 			};
 
-		case "ARRAY":
+		case 'ARRAY':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			};
 
-		case "PROMISE":
+		case 'PROMISE':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			};
 
-		case "INTERFACE":
-		case "OBJECT":
-		case "FUNCTION":
-		case "CLASS":
+		case 'INTERFACE':
+		case 'OBJECT':
+		case 'FUNCTION':
+		case 'CLASS':
 			return {
-				kind: "ANY"
+				kind: 'ANY',
 			};
 
-		case "NUMBER_LITERAL":
-			return { kind: "NUMBER" };
-		case "STRING_LITERAL":
-			return { kind: "STRING" };
-		case "BOOLEAN_LITERAL":
-			return { kind: "BOOLEAN" };
-		case "BIG_INT_LITERAL":
-			return { kind: "BIG_INT" };
+		case 'NUMBER_LITERAL':
+			return { kind: 'NUMBER' };
+		case 'STRING_LITERAL':
+			return { kind: 'STRING' };
+		case 'BOOLEAN_LITERAL':
+			return { kind: 'BOOLEAN' };
+		case 'BIG_INT_LITERAL':
+			return { kind: 'BIG_INT' };
 
-		case "ENUM_MEMBER":
+		case 'ENUM_MEMBER':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			} as SimpleTypeEnumMember;
 
-		case "ALIAS":
+		case 'ALIAS':
 			return {
 				...type,
-				target: relaxType(type.target)
+				target: relaxType(type.target),
 			};
 
 		default:

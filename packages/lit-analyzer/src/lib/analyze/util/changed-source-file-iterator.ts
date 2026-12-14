@@ -1,6 +1,8 @@
-import type { SourceFile } from "typescript";
+import type { SourceFile } from 'typescript';
 
-export type ChangedSourceFileIterator = ((sourceFiles: readonly SourceFile[]) => Iterable<SourceFile>) & {
+export type ChangedSourceFileIterator = ((
+	sourceFiles: readonly SourceFile[],
+) => Iterable<SourceFile>) & {
 	invalidate(sourceFile: SourceFile): void;
 };
 
@@ -22,6 +24,6 @@ export function changedSourceFileIterator(): ChangedSourceFileIterator {
 	return Object.assign(iterator, {
 		invalidate(sourceFile: SourceFile) {
 			sourceFileCache.delete(sourceFile);
-		}
+		},
 	});
 }

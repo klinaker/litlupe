@@ -1,4 +1,4 @@
-import type { SourceFileRange } from "./range.js";
+import type { SourceFileRange } from './range.js';
 
 export interface LitQuickInfo {
 	range: SourceFileRange;

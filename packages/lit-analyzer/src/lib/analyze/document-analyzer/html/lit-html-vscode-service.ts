@@ -1,16 +1,24 @@
-import type * as ts from "typescript";
-import * as vscode from "vscode-html-languageservice";
-import type { HtmlDocument } from "../../parse/document/text-document/html-document/html-document.js";
-import { textPartsToRanges } from "../../parse/document/virtual-document/virtual-document.js";
-import type { LitClosingTagInfo } from "../../types/lit-closing-tag-info.js";
-import type { LitFormatEdit } from "../../types/lit-format-edit.js";
-import type { DocumentOffset } from "../../types/range.js";
-import { documentRangeToSFRange, makeDocumentRange } from "../../util/range-util.js";
+import type * as ts from 'typescript';
+
+import * as vscode from 'vscode-html-languageservice';
+
+import type { HtmlDocument } from '../../parse/document/text-document/html-document/html-document.js';
+import type { LitClosingTagInfo } from '../../types/lit-closing-tag-info.js';
+import type { LitFormatEdit } from '../../types/lit-format-edit.js';
+import type { DocumentOffset } from '../../types/range.js';
+
+import { textPartsToRanges } from '../../parse/document/virtual-document/virtual-document.js';
+import { documentRangeToSFRange, makeDocumentRange } from '../../util/range-util.js';
 
 const htmlService = vscode.getLanguageService();
 
 function makeVscTextDocument(htmlDocument: HtmlDocument): vscode.TextDocument {
-	return vscode.TextDocument.create("untitled://embedded.html", "html", 1, htmlDocument.virtualDocument.text);
+	return vscode.TextDocument.create(
+		'untitled://embedded.html',
+		'html',
+		1,
+		htmlDocument.virtualDocument.text,
+	);
 }
 
 function makeVscHtmlDocument(vscTextDocument: vscode.TextDocument) {
@@ -18,17 +26,22 @@ function makeVscHtmlDocument(vscTextDocument: vscode.TextDocument) {
 }
 
 export class LitHtmlVscodeService {
-	getClosingTagAtOffset(document: HtmlDocument, offset: DocumentOffset): LitClosingTagInfo | undefined {
+	getClosingTagAtOffset(
+		document: HtmlDocument,
+		offset: DocumentOffset,
+	): LitClosingTagInfo | undefined {
 		const vscTextDocument = makeVscTextDocument(document);
 		const vscHtmlDocument = makeVscHtmlDocument(vscTextDocument);
 		const htmlLSPosition = vscTextDocument.positionAt(offset);
 
 		const tagComplete = htmlService.doTagComplete(vscTextDocument, htmlLSPosition, vscHtmlDocument);
-		if (tagComplete == null) return;
+		if (tagComplete == null) {
+			return;
+		}
 
 		// Html returns completions with snippet placeholders. Strip these out.
 		return {
-			newText: tagComplete.replace(/\$\d/g, "")
+			newText: tagComplete.replace(/\$\d/g, ''),
 		};
 	}
 
@@ -36,33 +49,40 @@ export class LitHtmlVscodeService {
 		const parts = document.virtualDocument.getPartsAtDocumentRange(
 			makeDocumentRange({
 				start: 0,
-				end: document.virtualDocument.location.end - document.virtualDocument.location.start
-			})
+				end: document.virtualDocument.location.end - document.virtualDocument.location.start,
+			}),
 		);
 
 		const ranges = textPartsToRanges(parts);
-		const originalHtml = parts.map(p => (typeof p === "string" ? p : `[#${"#".repeat(p.getText().length)}]`)).join("");
-		const vscTextDocument = vscode.TextDocument.create("untitled://embedded.html", "html", 1, originalHtml);
+		const originalHtml = parts
+			.map((p) => (typeof p === 'string' ? p : `[#${'#'.repeat(p.getText().length)}]`))
+			.join('');
+		const vscTextDocument = vscode.TextDocument.create(
+			'untitled://embedded.html',
+			'html',
+			1,
+			originalHtml,
+		);
 
 		const edits = htmlService.format(vscTextDocument, undefined, {
 			tabSize: settings.tabSize,
 			insertSpaces: !!settings.convertTabsToSpaces,
 			wrapLineLength: 90,
-			unformatted: "",
-			contentUnformatted: "pre,code,textarea",
+			unformatted: '',
+			contentUnformatted: 'pre,code,textarea',
 			indentInnerHtml: true,
 			preserveNewLines: true,
 			maxPreserveNewLines: undefined,
 			indentHandlebars: false,
 			endWithNewline: false,
-			extraLiners: "head, body, /html",
-			wrapAttributes: "auto"
+			extraLiners: 'head, body, /html',
+			wrapAttributes: 'auto',
 		});
 
-		const hasLeadingNewline = originalHtml.startsWith("\n");
-		const hasTrailingNewline = originalHtml.endsWith("\n");
+		const hasLeadingNewline = originalHtml.startsWith('\n');
+		const hasTrailingNewline = originalHtml.endsWith('\n');
 
-		const newHtml = `${hasLeadingNewline ? "\n" : ""}${vscode.TextDocument.applyEdits(vscTextDocument, edits)}${hasTrailingNewline ? "\n" : ""}`;
+		const newHtml = `${hasLeadingNewline ? '\n' : ''}${vscode.TextDocument.applyEdits(vscTextDocument, edits)}${hasTrailingNewline ? '\n' : ''}`;
 
 		const splitted = newHtml.split(/\[#+\]/);
 

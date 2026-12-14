@@ -1,7 +1,9 @@
-import type { SourceFile } from "typescript";
-import type { ComponentDefinition } from "@jackolope/web-component-analyzer";
-import type { LitAnalyzerContext } from "../../lit-analyzer-context.js";
-import { visitIndirectImportsFromSourceFile } from "./visit-dependencies.js";
+import type { ComponentDefinition } from '@jackolope/web-component-analyzer';
+import type { SourceFile } from 'typescript';
+
+import type { LitAnalyzerContext } from '../../lit-analyzer-context.js';
+
+import { visitIndirectImportsFromSourceFile } from './visit-dependencies.js';
 
 // A cache used to prevent traversing through entire source files multiple times to find direct imports
 const DIRECT_IMPORT_CACHE = new WeakMap<SourceFile, Set<SourceFile>>();
@@ -15,7 +17,10 @@ const IMPORTED_SOURCE_FILES_CACHE = new WeakMap<SourceFile, Set<SourceFile>>();
  * @param sourceFile
  * @param context
  */
-export function parseDependencies(sourceFile: SourceFile, context: LitAnalyzerContext): ComponentDefinition[] {
+export function parseDependencies(
+	sourceFile: SourceFile,
+	context: LitAnalyzerContext,
+): ComponentDefinition[] {
 	if (RESULT_CACHE.has(sourceFile)) {
 		let invalidate = false;
 
@@ -65,7 +70,10 @@ export function parseDependencies(sourceFile: SourceFile, context: LitAnalyzerCo
 export function parseAllIndirectImports(
 	sourceFile: SourceFile,
 	context: LitAnalyzerContext,
-	{ maxExternalDepth, maxInternalDepth }: { maxExternalDepth?: number; maxInternalDepth?: number } = {}
+	{
+		maxExternalDepth,
+		maxInternalDepth,
+	}: { maxExternalDepth?: number; maxInternalDepth?: number } = {},
 ): Set<SourceFile> {
 	const importedSourceFiles = new Set<SourceFile>();
 
@@ -84,7 +92,7 @@ export function parseAllIndirectImports(
 			importedSourceFiles.add(file);
 
 			return true;
-		}
+		},
 	});
 
 	return importedSourceFiles;

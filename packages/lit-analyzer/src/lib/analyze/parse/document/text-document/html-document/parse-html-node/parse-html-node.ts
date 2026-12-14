@@ -1,10 +1,16 @@
-import { TS_IGNORE_FLAG } from "../../../../../constants.js";
-import type { HtmlNode, IHtmlNodeBase, IHtmlNodeSourceCodeLocation } from "../../../../../types/html-node/html-node-types.js";
-import { HtmlNodeKind } from "../../../../../types/html-node/html-node-types.js";
-import { isCommentNode, isTagNode } from "../parse-html-p5/parse-html.js";
-import type { DefaultTreeAdapterTypes } from "parse5";
-import { parseHtmlNodeAttrs } from "./parse-html-attribute.js";
-import type { ParseHtmlContext } from "./parse-html-context.js";
+import type { DefaultTreeAdapterTypes } from 'parse5';
+
+import type {
+	HtmlNode,
+	IHtmlNodeBase,
+	IHtmlNodeSourceCodeLocation,
+} from '../../../../../types/html-node/html-node-types.js';
+import type { ParseHtmlContext } from './parse-html-context.js';
+
+import { TS_IGNORE_FLAG } from '../../../../../constants.js';
+import { HtmlNodeKind } from '../../../../../types/html-node/html-node-types.js';
+import { isCommentNode, isTagNode } from '../parse-html-p5/parse-html.js';
+import { parseHtmlNodeAttrs } from './parse-html-attribute.js';
 
 /**
  * Parses multiple p5Nodes into multiple html nodes.
@@ -12,7 +18,11 @@ import type { ParseHtmlContext } from "./parse-html-context.js";
  * @param parent
  * @param context
  */
-export function parseHtmlNodes(p5Nodes: DefaultTreeAdapterTypes.Node[], parent: HtmlNode | undefined, context: ParseHtmlContext): HtmlNode[] {
+export function parseHtmlNodes(
+	p5Nodes: DefaultTreeAdapterTypes.Node[],
+	parent: HtmlNode | undefined,
+	context: ParseHtmlContext,
+): HtmlNode[] {
 	const htmlNodes: HtmlNode[] = [];
 	let ignoreNextNode = false;
 	for (const p5Node of p5Nodes) {
@@ -47,10 +57,12 @@ export function parseHtmlNodes(p5Nodes: DefaultTreeAdapterTypes.Node[], parent: 
 export function parseHtmlNode(
 	p5Node: DefaultTreeAdapterTypes.Element,
 	parent: HtmlNode | undefined,
-	context: ParseHtmlContext
+	context: ParseHtmlContext,
 ): HtmlNode | undefined {
 	// `sourceCodeLocation` will be undefined if the element was implicitly created by the parser.
-	if (p5Node.sourceCodeLocation == null) return undefined;
+	if (p5Node.sourceCodeLocation == null) {
+		return undefined;
+	}
 
 	const htmlNodeBase: IHtmlNodeBase = {
 		tagName: p5Node.tagName.toLowerCase(),
@@ -58,7 +70,7 @@ export function parseHtmlNode(
 		location: makeHtmlNodeLocation(p5Node, context),
 		children: [],
 		document: context.document,
-		parent
+		parent,
 	};
 
 	const htmlNode = parseHtmlNodeBase(htmlNodeBase);
@@ -78,7 +90,10 @@ export function parseHtmlNode(
  * @param p5Node
  * @param context
  */
-function makeHtmlNodeLocation(p5Node: DefaultTreeAdapterTypes.Element, context: ParseHtmlContext): IHtmlNodeSourceCodeLocation {
+function makeHtmlNodeLocation(
+	p5Node: DefaultTreeAdapterTypes.Element,
+	context: ParseHtmlContext,
+): IHtmlNodeSourceCodeLocation {
 	const loc = p5Node.sourceCodeLocation!;
 
 	return {
@@ -86,41 +101,41 @@ function makeHtmlNodeLocation(p5Node: DefaultTreeAdapterTypes.Element, context: 
 		end: loc.endOffset,
 		name: {
 			start: loc.startTag!.startOffset + 1, // take '<' into account
-			end: loc.startTag!.startOffset + 1 + p5Node.tagName.length
+			end: loc.startTag!.startOffset + 1 + p5Node.tagName.length,
 		},
 		startTag: {
 			start: loc.startTag!.startOffset,
-			end: loc.startTag!.endOffset
+			end: loc.startTag!.endOffset,
 		},
 		endTag:
 			loc.endTag == null
 				? undefined
 				: {
 						start: loc.endTag.startOffset,
-						end: loc.endTag.endOffset
-					}
+						end: loc.endTag.endOffset,
+					},
 	};
 }
 
 function parseHtmlNodeBase(htmlNodeBase: IHtmlNodeBase): HtmlNode {
-	if (htmlNodeBase.tagName === "style") {
+	if (htmlNodeBase.tagName === 'style') {
 		return {
 			kind: HtmlNodeKind.STYLE,
 			...htmlNodeBase,
-			children: []
+			children: [],
 		};
-	} else if (htmlNodeBase.tagName === "svg") {
+	} else if (htmlNodeBase.tagName === 'svg') {
 		// Ignore children of "svg" for now
 		return {
 			kind: HtmlNodeKind.SVG,
 			...htmlNodeBase,
-			children: []
+			children: [],
 		};
 	}
 
 	return {
 		kind: HtmlNodeKind.NODE,
-		...htmlNodeBase
+		...htmlNodeBase,
 	};
 
 	/*if (component != null) {

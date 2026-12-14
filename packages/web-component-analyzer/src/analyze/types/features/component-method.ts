@@ -1,7 +1,8 @@
-import type { SimpleType } from "ts-simple-type";
-import type { Node, Type } from "typescript";
-import type { VisibilityKind } from "../visibility-kind";
-import type { ComponentFeatureBase } from "./component-feature";
+import type { SimpleType } from 'ts-simple-type';
+import type { Node, Type } from 'typescript';
+
+import type { VisibilityKind } from '../visibility-kind';
+import type { ComponentFeatureBase } from './component-feature';
 
 export interface ComponentMethod extends ComponentFeatureBase {
 	name: string;

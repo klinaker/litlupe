@@ -1,17 +1,19 @@
-import type { ImplementationFn } from "ava";
-import test from "ava";
-import { dirname } from "path";
-import type * as tsModule from "typescript";
-import { setTypescriptModule } from "../../lib/analyze/ts-module.js";
+import type { ImplementationFn } from 'ava';
+import type * as tsModule from 'typescript';
+
+import test from 'ava';
+import { dirname } from 'path';
+
+import { setTypescriptModule } from '../../lib/analyze/ts-module.js';
 
 // Based on the `ava` types for test.only and test.skip. This matches the format of the tests in this repo
 type TestFunction = (title: string, implementation: ImplementationFn<unknown[]>) => void;
 
-const TS_MODULES_ALL = ["current", "5.4", "5.5", "5.6", "5.7"] as const;
+const TS_MODULES_ALL = ['current', '5.4', '5.5', '5.6', '5.7'] as const;
 
 type TsModuleKind = (typeof TS_MODULES_ALL)[number];
 
-const TS_MODULES_DEFAULT: TsModuleKind[] = ["current", "5.4", "5.5", "5.6", "5.7"];
+const TS_MODULES_DEFAULT: TsModuleKind[] = ['current', '5.4', '5.5', '5.6', '5.7'];
 
 /**
  * Returns the name of the module to require for a specific ts module kind
@@ -20,16 +22,16 @@ const TS_MODULES_DEFAULT: TsModuleKind[] = ["current", "5.4", "5.5", "5.6", "5.7
 function getTsModuleNameWithKind(kind: TsModuleKind | undefined): string {
 	// Return the corresponding ts module
 	switch (kind) {
-		case "5.4":
-		case "5.5":
-		case "5.6":
-		case "5.7":
+		case '5.4':
+		case '5.5':
+		case '5.6':
+		case '5.7':
 			return `typescript-${kind}`;
-		case "current":
+		case 'current':
 		case undefined:
 		case null:
 			// Fall back to "default"
-			return "typescript";
+			return 'typescript';
 		default: {
 			const never: never = kind;
 			throw new Error(`Unknown ts module "${never}"`);
@@ -89,7 +91,12 @@ export function getCurrentTsModuleDirectory(): string {
  * @param title
  * @param cb
  */
-function setupTest(testFunction: TestFunction, tsModuleKind: TsModuleKind | undefined, title: string, cb: ImplementationFn<unknown[]>) {
+function setupTest(
+	testFunction: TestFunction,
+	tsModuleKind: TsModuleKind | undefined,
+	title: string,
+	cb: ImplementationFn<unknown[]>,
+) {
 	// Generate title based on the ts module
 	const version = getTsModuleWithKind(tsModuleKind).version;
 	const titleWithModule = `[ts${version}] ${title}`;
@@ -109,7 +116,7 @@ function setupTest(testFunction: TestFunction, tsModuleKind: TsModuleKind | unde
 
 		// Reset the selected TS_MODULE
 		setCurrentTsModuleKind(undefined);
-		setTypescriptModule(getTsModuleWithKind("current"));
+		setTypescriptModule(getTsModuleWithKind('current'));
 
 		return res;
 	});
@@ -151,5 +158,5 @@ function wrapAvaTest(testFunction: TestFunction): TestFunction {
  */
 export const tsTest = Object.assign(wrapAvaTest(test), {
 	only: wrapAvaTest(test.only),
-	skip: wrapAvaTest(test.skip)
+	skip: wrapAvaTest(test.skip),
 });

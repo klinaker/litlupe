@@ -1,23 +1,30 @@
-import type { InterfaceDeclaration, ModuleDeclaration, SourceFile } from "typescript";
-import { tsModule } from "../ts-module.js";
-import type { LitCodeFix } from "../types/lit-code-fix.js";
-import type { LitCodeFixAction } from "../types/lit-code-fix-action.js";
-import type { RuleFix } from "../types/rule/rule-fix.js";
-import type { RuleFixAction } from "../types/rule/rule-fix-action.js";
-import { arrayFlat } from "./array-util.js";
-import { documentRangeToSFRange, makeSourceFileRange, rangeFromHtmlNodeAttr, rangeFromNode } from "./range-util.js";
+import type { InterfaceDeclaration, ModuleDeclaration, SourceFile } from 'typescript';
+
+import type { LitCodeFixAction } from '../types/lit-code-fix-action.js';
+import type { LitCodeFix } from '../types/lit-code-fix.js';
+import type { RuleFixAction } from '../types/rule/rule-fix-action.js';
+import type { RuleFix } from '../types/rule/rule-fix.js';
+
+import { tsModule } from '../ts-module.js';
+import { arrayFlat } from './array-util.js';
+import {
+	documentRangeToSFRange,
+	makeSourceFileRange,
+	rangeFromHtmlNodeAttr,
+	rangeFromNode,
+} from './range-util.js';
 
 export function converRuleFixToLitCodeFix(codeFix: RuleFix): LitCodeFix {
 	return {
-		name: "",
+		name: '',
 		message: codeFix.message,
-		actions: arrayFlat(codeFix.actions.map(ruleFixActionConverter))
+		actions: arrayFlat(codeFix.actions.map(ruleFixActionConverter)),
 	};
 }
 
 function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 	switch (action.kind) {
-		case "changeTagName": {
+		case 'changeTagName': {
 			const document = action.htmlNode.document;
 			const startLocation = action.htmlNode.location.name;
 			const endLocation = action.htmlNode.location.endTag;
@@ -25,7 +32,7 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 			return [
 				{
 					range: documentRangeToSFRange(document, startLocation),
-					newText: action.newName
+					newText: action.newName,
 				},
 				...(endLocation == null
 					? []
@@ -33,38 +40,38 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 							{
 								range: documentRangeToSFRange(document, {
 									start: endLocation.start + 2,
-									end: endLocation.end - 1
+									end: endLocation.end - 1,
 								}),
-								newText: action.newName
-							}
-						])
+								newText: action.newName,
+							},
+						]),
 			];
 		}
 
-		case "addAttribute": {
+		case 'addAttribute': {
 			const htmlNode = action.htmlNode;
 
 			return [
 				{
 					range: documentRangeToSFRange(htmlNode.document, {
 						start: htmlNode.location.name.end,
-						end: htmlNode.location.name.end
+						end: htmlNode.location.name.end,
 					}),
-					newText: ` ${action.name}${action.value == null ? "" : `="${action.value}"`}`
-				}
+					newText: ` ${action.name}${action.value == null ? '' : `="${action.value}"`}`,
+				},
 			];
 		}
 
-		case "changeAttributeName": {
+		case 'changeAttributeName': {
 			return [
 				{
 					range: rangeFromHtmlNodeAttr(action.htmlAttr),
-					newText: action.newName
-				}
+					newText: action.newName,
+				},
 			];
 		}
 
-		case "changeAttributeModifier": {
+		case 'changeAttributeModifier': {
 			const document = action.htmlAttr.document;
 
 			return [
@@ -72,14 +79,14 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 					// Make a range that includes the modifier.
 					range: documentRangeToSFRange(document, {
 						start: action.htmlAttr.location.start,
-						end: action.htmlAttr.location.name.start
+						end: action.htmlAttr.location.name.start,
 					}),
-					newText: action.newModifier
-				}
+					newText: action.newModifier,
+				},
 			];
 		}
 
-		case "changeAssignment": {
+		case 'changeAssignment': {
 			const assignment = action.assignment;
 
 			if (assignment.location == null) {
@@ -90,14 +97,14 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 				{
 					range: documentRangeToSFRange(assignment.htmlAttr.document, {
 						start: assignment.location.start + 2, // Offset 2 for '${'
-						end: assignment.location.end - 1 // Offset 1 for '}'
+						end: assignment.location.end - 1, // Offset 1 for '}'
 					}),
-					newText: action.newValue
-				}
+					newText: action.newValue,
+				},
 			];
 		}
 
-		case "import": {
+		case 'import': {
 			// Get the import path and the position where it can be placed
 			const lastImportIndex = getLastImportIndex(action.file);
 
@@ -105,42 +112,43 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 				{
 					range: makeSourceFileRange({
 						start: lastImportIndex,
-						end: lastImportIndex
+						end: lastImportIndex,
 					}),
-					newText: `\nimport "${action.path}";`
-				}
+					newText: `\nimport "${action.path}";`,
+				},
 			];
 		}
 
-		case "changeIdentifier": {
+		case 'changeIdentifier': {
 			return [
 				{
 					range: rangeFromNode(action.identifier),
-					newText: action.newText
-				}
+					newText: action.newText,
+				},
 			];
 		}
 
-		case "changeRange": {
+		case 'changeRange': {
 			return [
 				{
 					range: action.range,
-					newText: action.newText
-				}
+					newText: action.newText,
+				},
 			];
 		}
 
-		case "extendGlobalDeclaration": {
+		case 'extendGlobalDeclaration': {
 			if (action.file == null) {
 				break;
 			}
 
-			const MEMBER_PART = `\n\t\t${action.newMembers.join("\t\t")}`;
+			const MEMBER_PART = `\n\t\t${action.newMembers.join('\t\t')}`;
 			const DECLARATION_PART = `\n\tinterface ${action.name} {${MEMBER_PART}\n\t}`;
 			const MODULE_PART = `\n\ndeclare global {${DECLARATION_PART}\n}`;
 
 			const existingModuleDeclaration = action.file.statements?.find(
-				(statement): statement is ModuleDeclaration => tsModule.ts.isModuleDeclaration(statement) && statement.name.text === "global"
+				(statement): statement is ModuleDeclaration =>
+					tsModule.ts.isModuleDeclaration(statement) && statement.name.text === 'global',
 			);
 
 			const existingModuleBody = existingModuleDeclaration?.body;
@@ -151,10 +159,10 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 					{
 						range: makeSourceFileRange({
 							start: action.file.getEnd(),
-							end: action.file.getEnd()
+							end: action.file.getEnd(),
 						}),
-						newText: MODULE_PART
-					}
+						newText: MODULE_PART,
+					},
 				];
 			}
 
@@ -163,7 +171,8 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 			}
 
 			const existingDeclaration = existingModuleBody.statements?.find(
-				(statement): statement is InterfaceDeclaration => tsModule.ts.isInterfaceDeclaration(statement) && statement.name.text === action.name
+				(statement): statement is InterfaceDeclaration =>
+					tsModule.ts.isInterfaceDeclaration(statement) && statement.name.text === action.name,
 			);
 
 			// If there is no existing declaration with "action.name", add a new declaration inside the module block
@@ -172,10 +181,10 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 					{
 						range: makeSourceFileRange({
 							start: existingModuleBody.getStart() + 1,
-							end: existingModuleBody.getStart() + 1
+							end: existingModuleBody.getStart() + 1,
 						}),
-						newText: DECLARATION_PART
-					}
+						newText: DECLARATION_PART,
+					},
 				];
 			}
 
@@ -184,10 +193,10 @@ function ruleFixActionConverter(action: RuleFixAction): LitCodeFixAction[] {
 				{
 					range: makeSourceFileRange({
 						start: existingDeclaration.name.getEnd() + 2,
-						end: existingDeclaration.name.getEnd() + 2
+						end: existingDeclaration.name.getEnd() + 2,
 					}),
-					newText: MEMBER_PART
-				}
+					newText: MEMBER_PART,
+				},
 			];
 		}
 	}

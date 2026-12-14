@@ -1,10 +1,48 @@
 {
 	"name": "@jackolope/lit-analyzer",
 	"version": "1.0.0",
-	"description": "Monorepo for tools that analyze lit-html templates. Updated fork of the original lit-analyzer.",
 	"private": true,
-	"author": "JackRobards",
+	"description": "Monorepo for tools that analyze lit-html templates. Updated fork of the original lit-analyzer.",
+	"keywords": [
+		"components",
+		"javascript",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"tagged",
+		"template",
+		"typescript",
+		"web",
+		"web components"
+	],
+	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
+	"bugs": {
+		"url": "https://github.com/JackRobards/lit-analyzer/issues"
+	},
 	"license": "MIT",
+	"author": "JackRobards",
+	"contributors": [
+		{
+			"name": "Rune Mehlsen",
+			"url": "https://twitter.com/runemehlsen",
+			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
+		},
+		{
+			"name": "Andreas Mehlsen",
+			"url": "https://twitter.com/andreasmehlsen",
+			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
+		},
+		{
+			"name": "Peter Burns",
+			"url": "https://twitter.com/rictic",
+			"img": "https://avatars3.githubusercontent.com/u/1659?s=460&v=4"
+		},
+		{
+			"name": "You?",
+			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
+			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
+		}
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/JackRobards/lit-analyzer.git"
@@ -15,25 +53,8 @@
 		"packages/vscode-lit-plugin",
 		"packages/web-component-analyzer"
 	],
-	"bugs": {
-		"url": "https://github.com/JackRobards/lit-analyzer/issues"
-	},
-	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
-	"keywords": [
-		"lit-html",
-		"lit",
-		"lit-element",
-		"javascript",
-		"typescript",
-		"web components",
-		"web",
-		"components",
-		"tagged",
-		"template"
-	],
 	"scripts": {
 		"prepare": "husky",
-		"prettier:write": "prettier --write \"packages/*/src/**/*.ts\"",
 		"dev": "cd dev && TSS_DEBUG=5999 code . --disable-extension jackolope.lit-analyzer-plugin",
 		"dev:logs": "touch dev/lit-plugin.log && tail -f dev/lit-plugin.log",
 		"lint": "wireit",
@@ -44,9 +65,10 @@
 		"test:headful": "wireit",
 		"test:normal": "wireit",
 		"test:packaged": "wireit",
-		"prettier:check": "wireit",
 		"package": "wireit",
-		"release": "pnpm run build && pnpm changeset publish"
+		"release": "pnpm run build && pnpm changeset publish",
+		"format": "oxfmt",
+		"style:check": "oxlint --deny-warnings && oxfmt --check"
 	},
 	"wireit": {
 		"build": {
@@ -66,7 +88,7 @@
 		"lint": {
 			"dependencies": [
 				"eslint",
-				"prettier:check"
+				"style:check"
 			]
 		},
 		"test:headless": {
@@ -98,13 +120,6 @@
 				"./packages/web-component-analyzer:eslint"
 			]
 		},
-		"prettier:check": {
-			"files": [
-				"packages/*/src/**/*.ts",
-				"prettier.config.js"
-			],
-			"command": "prettier --check \"packages/*/src/**/*.ts\""
-		},
 		"package": {
 			"dependencies": [
 				"./packages/vscode-lit-plugin:package"
@@ -115,6 +130,7 @@
 		"@changesets/changelog-github": "^0.6.0",
 		"@changesets/cli": "^2.30.0",
 		"@eslint/js": "^9.32.0",
+		"@stylistic/eslint-plugin": "catalog:",
 		"@vscode/test-electron": "^2.5.2",
 		"eslint": "^9.32.0",
 		"eslint-config-prettier": "^10.1.8",
@@ -123,37 +139,20 @@
 		"globals": "^17.4.0",
 		"husky": "^9.0.0",
 		"lint-staged": "^16.3.3",
-		"prettier": "^3.8.1",
+		"oxfmt": "catalog:",
+		"oxlint": "catalog:",
 		"typescript": "~5.8.3",
 		"typescript-eslint": "^8.58.2",
 		"wireit": "^0.14.12"
 	},
 	"lint-staged": {
-		"*.{ts,js}": "eslint --fix",
-		"*.{ts,js,md,json}": "prettier --write"
+		"*.{ts,js,mts,mjs}": [
+			"eslint --fix",
+			"oxlint --fix --deny-warnings",
+			"oxfmt --write"
+		],
+		"*.{md,json,jsonc,html,yml,yaml}": "oxfmt --write"
 	},
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://twitter.com/runemehlsen",
-			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
-		},
-		{
-			"name": "Andreas Mehlsen",
-			"url": "https://twitter.com/andreasmehlsen",
-			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
-		},
-		{
-			"name": "Peter Burns",
-			"url": "https://twitter.com/rictic",
-			"img": "https://avatars3.githubusercontent.com/u/1659?s=460&v=4"
-		},
-		{
-			"name": "You?",
-			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
-			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
-		}
-	],
 	"engines": {
 		"node": ">=20"
 	},

@@ -1,11 +1,11 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("LitElement: Discovers properties from 'static get properties'", t => {
+tsTest("LitElement: Discovers properties from 'static get properties'", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -30,30 +30,30 @@ tsTest("LitElement: Discovers properties from 'static get properties'", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
-				attrName: "myProp",
+				kind: 'property',
+				propName: 'myProp',
+				attrName: 'myProp',
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
-				default: "hello 123",
-				typeHint: "String",
-				type: () => ({ kind: "STRING" }),
+				default: 'hello 123',
+				typeHint: 'String',
+				type: () => ({ kind: 'STRING' }),
 				visibility: undefined,
-				reflect: "to-property",
+				reflect: 'to-property',
 				deprecated: undefined,
-				required: undefined
-			}
+				required: undefined,
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("LitElement: Discovers properties from '@property'", t => {
+tsTest("LitElement: Discovers properties from '@property'", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	const configVariable = {type: Number};
 	/**
@@ -79,69 +79,69 @@ tsTest("LitElement: Discovers properties from '@property'", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
-				attrName: "my-prop",
+				kind: 'property',
+				propName: 'myProp',
+				attrName: 'my-prop',
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
-				default: "hello",
-				type: () => ({ kind: "STRING" }),
-				visibility: "public",
+				default: 'hello',
+				type: () => ({ kind: 'STRING' }),
+				visibility: 'public',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
-					type: { kind: "STRING" },
-					attribute: "my-prop"
-				}
+					type: { kind: 'STRING' },
+					attribute: 'my-prop',
+				},
 			},
 			{
-				kind: "property",
-				propName: "myProp2",
+				kind: 'property',
+				propName: 'myProp2',
 				attrName: undefined,
 				default: undefined,
-				type: () => ({ kind: "NUMBER" }),
-				visibility: "protected",
+				type: () => ({ kind: 'NUMBER' }),
+				visibility: 'protected',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
-					attribute: false
-				}
+					attribute: false,
+				},
 			},
 			{
-				kind: "property",
-				propName: "myProp3",
-				attrName: "myProp3",
+				kind: 'property',
+				propName: 'myProp3',
+				attrName: 'myProp3',
 				default: undefined,
-				type: () => ({ kind: "ANY" }),
-				visibility: "public",
+				type: () => ({ kind: 'ANY' }),
+				visibility: 'public',
 				deprecated: undefined,
 				required: undefined,
-				meta: {}
+				meta: {},
 			},
 			{
-				kind: "property",
-				propName: "myProp4",
-				attrName: "myProp4",
+				kind: 'property',
+				propName: 'myProp4',
+				attrName: 'myProp4',
 				default: undefined,
-				type: () => ({ kind: "NUMBER" }),
-				visibility: "public",
+				type: () => ({ kind: 'NUMBER' }),
+				visibility: 'public',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
-					type: { kind: "NUMBER" }
-				}
-			}
+					type: { kind: 'NUMBER' },
+				},
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("LitElement: Discovers properties from '@internalProperty'", t => {
+tsTest("LitElement: Discovers properties from '@internalProperty'", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -162,46 +162,46 @@ tsTest("LitElement: Discovers properties from '@internalProperty'", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
+				kind: 'property',
+				propName: 'myProp',
 				attrName: undefined,
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
-				default: "hello",
-				type: () => ({ kind: "STRING" }),
-				visibility: "public",
+				default: 'hello',
+				type: () => ({ kind: 'STRING' }),
+				visibility: 'public',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
 					attribute: false,
-					state: true
-				}
+					state: true,
+				},
 			},
 			{
-				kind: "property",
-				propName: "myProp2",
+				kind: 'property',
+				propName: 'myProp2',
 				attrName: undefined,
 				default: undefined,
-				type: () => ({ kind: "NUMBER" }),
-				visibility: "private",
+				type: () => ({ kind: 'NUMBER' }),
+				visibility: 'private',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
 					attribute: false,
-					state: true
-				}
-			}
+					state: true,
+				},
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("LitElement: Discovers properties from '@state'", t => {
+tsTest("LitElement: Discovers properties from '@state'", (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -222,38 +222,38 @@ tsTest("LitElement: Discovers properties from '@state'", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "myProp",
+				kind: 'property',
+				propName: 'myProp',
 				attrName: undefined,
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
-				default: "hello",
-				type: () => ({ kind: "STRING" }),
-				visibility: "public",
+				default: 'hello',
+				type: () => ({ kind: 'STRING' }),
+				visibility: 'public',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
 					attribute: false,
-					state: true
-				}
+					state: true,
+				},
 			},
 			{
-				kind: "property",
-				propName: "myProp2",
+				kind: 'property',
+				propName: 'myProp2',
 				attrName: undefined,
 				default: undefined,
-				type: () => ({ kind: "NUMBER" }),
-				visibility: "private",
+				type: () => ({ kind: 'NUMBER' }),
+				visibility: 'private',
 				deprecated: undefined,
 				required: undefined,
 				meta: {
 					attribute: false,
-					state: true
-				}
-			}
+					state: true,
+				},
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });

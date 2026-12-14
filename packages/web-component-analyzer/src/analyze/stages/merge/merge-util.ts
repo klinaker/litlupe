@@ -1,5 +1,6 @@
-import type { JsDoc } from "../../types/js-doc";
-import type { ModifierKind } from "../../types/modifier-kind";
+import type { JsDoc } from '../../types/js-doc';
+import type { ModifierKind } from '../../types/modifier-kind';
+
 /**
  * Merges based on a name
  * @param entries
@@ -7,7 +8,11 @@ import type { ModifierKind } from "../../types/modifier-kind";
  * @param getName
  * @param merge
  */
-export function mergeNamedEntries<T>(entries: T[], getName: (entry: T) => string, merge?: (left: T, right: T) => T): T[] {
+export function mergeNamedEntries<T>(
+	entries: T[],
+	getName: (entry: T) => string,
+	merge?: (left: T, right: T) => T,
+): T[] {
 	const merged = new Map<string, T>();
 
 	for (const entry of entries) {
@@ -30,7 +35,10 @@ export function mergeNamedEntries<T>(entries: T[], getName: (entry: T) => string
  * @param leftJsDoc
  * @param rightJsDoc
  */
-export function mergeJsDoc(leftJsDoc: JsDoc | undefined, rightJsDoc: JsDoc | undefined): JsDoc | undefined {
+export function mergeJsDoc(
+	leftJsDoc: JsDoc | undefined,
+	rightJsDoc: JsDoc | undefined,
+): JsDoc | undefined {
 	if (leftJsDoc == null) {
 		return rightJsDoc;
 	} else if (rightJsDoc == null) {
@@ -39,7 +47,7 @@ export function mergeJsDoc(leftJsDoc: JsDoc | undefined, rightJsDoc: JsDoc | und
 
 	return {
 		...(leftJsDoc ?? rightJsDoc),
-		description: leftJsDoc.description ?? rightJsDoc.description
+		description: leftJsDoc.description ?? rightJsDoc.description,
 	};
 }
 
@@ -50,16 +58,16 @@ export function mergeJsDoc(leftJsDoc: JsDoc | undefined, rightJsDoc: JsDoc | und
  */
 export function mergeModifiers(
 	leftModifiers: Set<ModifierKind> | undefined,
-	rightModifiers: Set<ModifierKind> | undefined
+	rightModifiers: Set<ModifierKind> | undefined,
 ): Set<ModifierKind> | undefined {
 	const newSet = new Set<ModifierKind>();
 
-	if (leftModifiers?.has("static") && rightModifiers?.has("static")) {
-		newSet.add("static");
+	if (leftModifiers?.has('static') && rightModifiers?.has('static')) {
+		newSet.add('static');
 	}
 
-	if (leftModifiers?.has("readonly") && rightModifiers?.has("readonly")) {
-		newSet.add("readonly");
+	if (leftModifiers?.has('readonly') && rightModifiers?.has('readonly')) {
+		newSet.add('readonly');
 	}
 
 	if (newSet.size === 0) {

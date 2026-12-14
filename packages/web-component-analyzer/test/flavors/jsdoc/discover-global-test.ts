@@ -1,12 +1,12 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
 
-tsTest("jsdoc: Discovers global features on HTMLElement", t => {
+tsTest('jsdoc: Discovers global features on HTMLElement', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(
 		{
-			fileName: "test.d.ts",
+			fileName: 'test.d.ts',
 			text: `
 	declare global {
 	  /**
@@ -16,13 +16,13 @@ tsTest("jsdoc: Discovers global features on HTMLElement", t => {
 	  interface HTMLElement {
 	  }
 	}
-	 `
+	 `,
 		},
-		{ config: { analyzeGlobalFeatures: true } }
+		{ config: { analyzeGlobalFeatures: true } },
 	);
 
 	const { globalFeatures } = result;
 
-	t.is(globalFeatures?.cssParts[0]?.name, "my-part");
-	t.is(globalFeatures?.events[0]?.name, "my-event");
+	t.is(globalFeatures?.cssParts[0]?.name, 'my-part');
+	t.is(globalFeatures?.events[0]?.name, 'my-event');
 });

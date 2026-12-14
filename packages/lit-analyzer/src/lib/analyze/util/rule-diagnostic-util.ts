@@ -1,9 +1,13 @@
-import { litDiagnosticRuleSeverity, ruleIdCode } from "../lit-analyzer-config.js";
-import type { LitAnalyzerContext } from "../lit-analyzer-context.js";
-import type { ReportedRuleDiagnostic } from "../rule-collection.js";
-import type { LitDiagnostic } from "../types/lit-diagnostic.js";
+import type { LitAnalyzerContext } from '../lit-analyzer-context.js';
+import type { ReportedRuleDiagnostic } from '../rule-collection.js';
+import type { LitDiagnostic } from '../types/lit-diagnostic.js';
 
-export function convertRuleDiagnosticToLitDiagnostic(reported: ReportedRuleDiagnostic, context: LitAnalyzerContext): LitDiagnostic {
+import { litDiagnosticRuleSeverity, ruleIdCode } from '../lit-analyzer-config.js';
+
+export function convertRuleDiagnosticToLitDiagnostic(
+	reported: ReportedRuleDiagnostic,
+	context: LitAnalyzerContext,
+): LitDiagnostic {
 	const source = reported.source;
 	const { message, location, fixMessage, suggestion } = reported.diagnostic;
 
@@ -15,6 +19,6 @@ export function convertRuleDiagnosticToLitDiagnostic(reported: ReportedRuleDiagn
 		source,
 		file: context.currentFile,
 		severity: litDiagnosticRuleSeverity(context.config, source),
-		code: ruleIdCode(source)
+		code: ruleIdCode(source),
 	};
 }

@@ -1,7 +1,8 @@
-import type { SimpleType, SimpleTypeEnumMember } from "ts-simple-type";
-import { toSimpleType } from "ts-simple-type";
-import type * as tsModule from "typescript";
-import type { Node, Program } from "typescript";
+import type { SimpleType, SimpleTypeEnumMember } from 'ts-simple-type';
+import type * as tsModule from 'typescript';
+import type { Node, Program } from 'typescript';
+
+import { toSimpleType } from 'ts-simple-type';
 
 /**
  * Relax the type so that for example "string literal" become "string" and "function" become "any"
@@ -10,68 +11,68 @@ import type { Node, Program } from "typescript";
  */
 export function relaxType(type: SimpleType): SimpleType {
 	switch (type.kind) {
-		case "INTERSECTION":
-		case "UNION":
+		case 'INTERSECTION':
+		case 'UNION':
 			return {
 				...type,
-				types: type.types.map(t => relaxType(t))
+				types: type.types.map((t) => relaxType(t)),
 			};
 
-		case "ENUM":
+		case 'ENUM':
 			return {
 				...type,
-				types: type.types.map(t => relaxType(t) as SimpleTypeEnumMember)
+				types: type.types.map((t) => relaxType(t) as SimpleTypeEnumMember),
 			};
 
-		case "ARRAY":
+		case 'ARRAY':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			};
 
-		case "PROMISE":
+		case 'PROMISE':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			};
 
-		case "OBJECT":
+		case 'OBJECT':
 			return {
 				name: type.name,
-				kind: "OBJECT"
+				kind: 'OBJECT',
 			};
-		case "INTERFACE":
-		case "FUNCTION":
-		case "CLASS":
+		case 'INTERFACE':
+		case 'FUNCTION':
+		case 'CLASS':
 			return {
 				name: type.name,
-				kind: "ANY"
+				kind: 'ANY',
 			};
 
-		case "NUMBER_LITERAL":
-			return { kind: "NUMBER" };
-		case "STRING_LITERAL":
-			return { kind: "STRING" };
-		case "BOOLEAN_LITERAL":
-			return { kind: "BOOLEAN" };
-		case "BIG_INT_LITERAL":
-			return { kind: "BIG_INT" };
+		case 'NUMBER_LITERAL':
+			return { kind: 'NUMBER' };
+		case 'STRING_LITERAL':
+			return { kind: 'STRING' };
+		case 'BOOLEAN_LITERAL':
+			return { kind: 'BOOLEAN' };
+		case 'BIG_INT_LITERAL':
+			return { kind: 'BIG_INT' };
 
-		case "ENUM_MEMBER":
+		case 'ENUM_MEMBER':
 			return {
 				...type,
-				type: relaxType(type.type)
+				type: relaxType(type.type),
 			} as SimpleTypeEnumMember;
 
-		case "ALIAS":
+		case 'ALIAS':
 			return {
 				...type,
-				target: relaxType(type.target)
+				target: relaxType(type.target),
 			};
 
-		case "NULL":
-		case "UNDEFINED":
-			return { kind: "ANY" };
+		case 'NULL':
+		case 'UNDEFINED':
+			return { kind: 'ANY' };
 
 		default:
 			return type;
@@ -79,7 +80,7 @@ export function relaxType(type: SimpleType): SimpleType {
 }
 
 // Only search in "lib.dom.d.ts" performance reasons for now
-const LIB_FILE_NAMES = ["lib.dom.d.ts"];
+const LIB_FILE_NAMES = ['lib.dom.d.ts'];
 
 // Map "tsModule => name => SimpleType"
 const LIB_TYPE_CACHE: WeakMap<typeof tsModule, Map<string, SimpleType | undefined>> = new Map();
@@ -90,7 +91,10 @@ const LIB_TYPE_CACHE: WeakMap<typeof tsModule, Map<string, SimpleType | undefine
  * @param ts
  * @param program
  */
-export function getLibTypeWithName(name: string, { ts, program }: { program: Program; ts: typeof tsModule }): SimpleType | undefined {
+export function getLibTypeWithName(
+	name: string,
+	{ ts, program }: { program: Program; ts: typeof tsModule },
+): SimpleType | undefined {
 	const nameTypeCache = LIB_TYPE_CACHE.get(ts) || new Map();
 
 	if (nameTypeCache.has(name)) {
@@ -102,7 +106,9 @@ export function getLibTypeWithName(name: string, { ts, program }: { program: Pro
 	let node: Node | undefined;
 
 	for (const libFileName of LIB_FILE_NAMES) {
-		const sourceFile = program.getSourceFile(libFileName) || program.getSourceFiles().find(f => f.fileName.endsWith(libFileName));
+		const sourceFile =
+			program.getSourceFile(libFileName) ||
+			program.getSourceFiles().find((f) => f.fileName.endsWith(libFileName));
 		if (sourceFile == null) {
 			continue;
 		}
@@ -125,7 +131,7 @@ export function getLibTypeWithName(name: string, { ts, program }: { program: Pro
 	if (type != null) {
 		// Apparently Typescript wraps the type in "generic arguments" when take the type from the interface declaration
 		// Remove "generic arguments" here
-		if (type.kind === "GENERIC_ARGUMENTS") {
+		if (type.kind === 'GENERIC_ARGUMENTS') {
 			type = type.target;
 		}
 	}

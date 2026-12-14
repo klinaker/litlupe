@@ -1,11 +1,11 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("jsdoc: Discovers properties with @prop", t => {
+tsTest('jsdoc: Discovers properties with @prop', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -25,56 +25,56 @@ tsTest("jsdoc: Discovers properties with @prop", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "prop1",
+				kind: 'property',
+				propName: 'prop1',
 				attrName: undefined,
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
-				default: "def",
-				typeHint: "String",
-				type: () => ({ kind: "ANY" }),
+				default: 'def',
+				typeHint: 'String',
+				type: () => ({ kind: 'ANY' }),
 				visibility: undefined,
 				reflect: undefined,
 				deprecated: undefined,
-				required: undefined
+				required: undefined,
 			},
 			{
-				kind: "attribute",
+				kind: 'attribute',
 				propName: undefined,
-				attrName: "attr1",
+				attrName: 'attr1',
 				jsDoc: undefined,
 				default: undefined,
-				typeHint: "MySuperType",
-				type: () => ({ kind: "STRING" }),
+				typeHint: 'MySuperType',
+				type: () => ({ kind: 'STRING' }),
 				visibility: undefined,
 				reflect: undefined,
 				deprecated: undefined,
-				required: undefined
+				required: undefined,
 			},
 			{
-				kind: "property",
-				propName: "size",
-				attrName: "size",
+				kind: 'property',
+				propName: 'size',
+				attrName: 'size',
 				jsDoc: undefined,
 				default: 123,
-				typeHint: "number",
-				type: () => ({ kind: "NUMBER" }),
+				typeHint: 'number',
+				type: () => ({ kind: 'NUMBER' }),
 				visibility: undefined,
 				reflect: undefined,
 				deprecated: undefined,
-				required: undefined
-			}
+				required: undefined,
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });
 
-tsTest("jsdoc: Discovers attributes defined on getters with @attr", t => {
+tsTest('jsdoc: Discovers attributes defined on getters with @attr', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(`
 	/**
 	 * @element
@@ -96,22 +96,22 @@ tsTest("jsdoc: Discovers attributes defined on getters with @attr", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "autoReload",
-				attrName: "auto-reload",
+				kind: 'property',
+				propName: 'autoReload',
+				attrName: 'auto-reload',
 				jsDoc: {
-					description: "This is a comment"
+					description: 'This is a comment',
 				},
 				default: false,
-				typeHint: "boolean",
-				type: () => ({ kind: "BOOLEAN" }),
-				visibility: "public",
+				typeHint: 'boolean',
+				type: () => ({ kind: 'BOOLEAN' }),
+				visibility: 'public',
 				reflect: undefined,
 				deprecated: undefined,
-				required: undefined
-			}
+				required: undefined,
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });

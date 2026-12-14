@@ -1,17 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { LitAnalyzerConfig } from "@jackolope/lit-analyzer";
-import { LitAnalyzerLoggerLevel, makeConfig, VERSION } from "@jackolope/lit-analyzer";
-import type * as ts from "typescript";
-import type { CompilerOptions } from "typescript";
-import type * as tsServer from "typescript/lib/tsserverlibrary.js";
-import { VERSION as WCA_VERSION } from "@jackolope/web-component-analyzer";
-import { decorateLanguageService } from "./decorate-language-service.js";
-import { logger } from "./logger.js";
-import { LitPluginContext } from "./ts-lit-plugin/lit-plugin-context.js";
-import { TsLitPlugin } from "./ts-lit-plugin/ts-lit-plugin.js";
-import { setTypescriptModule } from "./ts-module.js";
+import type { LitAnalyzerConfig } from '@jackolope/lit-analyzer';
+import type * as ts from 'typescript';
+import type { CompilerOptions } from 'typescript';
+import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
 
-const tsHtmlPluginSymbol = Symbol.for("__tsHtmlPlugin__");
+import { LitAnalyzerLoggerLevel, makeConfig, VERSION } from '@jackolope/lit-analyzer';
+import { VERSION as WCA_VERSION } from '@jackolope/web-component-analyzer';
+
+import { decorateLanguageService } from './decorate-language-service.js';
+import { logger } from './logger.js';
+import { LitPluginContext } from './ts-lit-plugin/lit-plugin-context.js';
+import { TsLitPlugin } from './ts-lit-plugin/ts-lit-plugin.js';
+import { setTypescriptModule } from './ts-module.js';
+
+const tsHtmlPluginSymbol = Symbol.for('__tsHtmlPlugin__');
 
 let context: LitPluginContext | undefined = undefined;
 
@@ -57,14 +59,16 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 					},
 					getProject: () => {
 						return info.project;
-					}
+					},
 				});
 
 				context.updateConfig(makeConfig(info.config));
 
-				logger.verbose("Starting @jackolope/ts-lit-plugin...");
+				logger.verbose('Starting @jackolope/ts-lit-plugin...');
 
-				if (printDebugOnce != null) printDebugOnce();
+				if (printDebugOnce != null) {
+					printDebugOnce();
+				}
 
 				const plugin = new TsLitPlugin(info.languageService, context);
 
@@ -75,7 +79,10 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 
 				return decoratedService;
 			} catch (e) {
-				logger.error("@jackolope/ts-lit-plugin crashed while decorating the language service...", e);
+				logger.error(
+					'@jackolope/ts-lit-plugin crashed while decorating the language service...',
+					e,
+				);
 
 				return info.languageService;
 			}
@@ -86,11 +93,16 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 		 * @param externalConfig
 		 */
 		onConfigurationChanged(externalConfig?: Partial<LitAnalyzerConfig>) {
-			if (context == null || externalConfig == null) return;
+			if (context == null || externalConfig == null) {
+				return;
+			}
 
 			// Manually merge in configuration from "tsconfig.json"
 			const compilerOptions = context.project?.getCompilerOptions();
-			const tsLitPluginOptions = compilerOptions != null ? readLitAnalyzerConfigFromCompilerOptions(compilerOptions) : undefined;
+			const tsLitPluginOptions =
+				compilerOptions != null
+					? readLitAnalyzerConfigFromCompilerOptions(compilerOptions)
+					: undefined;
 
 			// Make seed where options from "external" takes precedence over options from "tsconfig.json"
 			const configSeed = {
@@ -100,13 +112,15 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 				// Also merge rules deep
 				rules: {
 					...(tsLitPluginOptions?.rules || {}),
-					...(externalConfig.rules || {})
-				}
+					...(externalConfig.rules || {}),
+				},
 			};
 
 			context.updateConfig(makeConfig(configSeed));
-			if (printDebugOnce != null) printDebugOnce();
-		}
+			if (printDebugOnce != null) {
+				printDebugOnce();
+			}
+		},
 	};
 }
 
@@ -114,11 +128,15 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
  * Resolves the nearest tsconfig.json and returns the configuration seed within the plugins section for "@jackolope/ts-lit-plugin"
  * Also supports `ts-lit-plugin` to support code configured with the original ts-lit-plugin.
  */
-function readLitAnalyzerConfigFromCompilerOptions(compilerOptions: CompilerOptions): Partial<LitAnalyzerConfig> | undefined {
+function readLitAnalyzerConfigFromCompilerOptions(
+	compilerOptions: CompilerOptions,
+): Partial<LitAnalyzerConfig> | undefined {
 	// Finds the plugin section
-	if ("plugins" in compilerOptions) {
+	if ('plugins' in compilerOptions) {
 		const plugins = compilerOptions.plugins as ({ name: string } & Partial<LitAnalyzerConfig>)[];
-		const tsLitPluginOptions = plugins.find(plugin => plugin.name === "@jackolope/ts-lit-plugin" || plugin.name === "ts-lit-plugin");
+		const tsLitPluginOptions = plugins.find(
+			(plugin) => plugin.name === '@jackolope/ts-lit-plugin' || plugin.name === 'ts-lit-plugin',
+		);
 		if (tsLitPluginOptions != null) {
 			return tsLitPluginOptions;
 		}

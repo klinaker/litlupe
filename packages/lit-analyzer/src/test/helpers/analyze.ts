@@ -1,16 +1,18 @@
-import type { Program, SourceFile } from "typescript";
-import { DefaultLitAnalyzerContext } from "../../lib/analyze/default-lit-analyzer-context.js";
-import { LitAnalyzer } from "../../lib/analyze/lit-analyzer.js";
-import type { LitAnalyzerConfig } from "../../lib/analyze/lit-analyzer-config.js";
-import { makeConfig } from "../../lib/analyze/lit-analyzer-config.js";
-import type { LitAnalyzerContext } from "../../lib/analyze/lit-analyzer-context.js";
-import type { LitDiagnostic } from "../../lib/analyze/types/lit-diagnostic.js";
-import type { TestFile } from "./compile-files.js";
-import { compileFiles } from "./compile-files.js";
-import { getCurrentTsModule } from "./ts-test.js";
-import type { Range } from "../../lib/analyze/types/range.js";
-import type { LitCodeFix } from "../../lib/analyze/types/lit-code-fix.js";
-import type { LitIndexEntry } from "../../lib/analyze/document-analyzer/html/lit-html-document-analyzer.js";
+import type { Program, SourceFile } from 'typescript';
+
+import type { LitIndexEntry } from '../../lib/analyze/document-analyzer/html/lit-html-document-analyzer.js';
+import type { LitAnalyzerConfig } from '../../lib/analyze/lit-analyzer-config.js';
+import type { LitAnalyzerContext } from '../../lib/analyze/lit-analyzer-context.js';
+import type { LitCodeFix } from '../../lib/analyze/types/lit-code-fix.js';
+import type { LitDiagnostic } from '../../lib/analyze/types/lit-diagnostic.js';
+import type { Range } from '../../lib/analyze/types/range.js';
+import type { TestFile } from './compile-files.js';
+
+import { DefaultLitAnalyzerContext } from '../../lib/analyze/default-lit-analyzer-context.js';
+import { makeConfig } from '../../lib/analyze/lit-analyzer-config.js';
+import { LitAnalyzer } from '../../lib/analyze/lit-analyzer.js';
+import { compileFiles } from './compile-files.js';
+import { getCurrentTsModule } from './ts-test.js';
 
 /**
  * Prepares both the Typescript program and the LitAnalyzer
@@ -19,15 +21,20 @@ import type { LitIndexEntry } from "../../lib/analyze/document-analyzer/html/lit
  */
 export function prepareAnalyzer(
 	inputFiles: TestFile[] | TestFile,
-	config: Partial<LitAnalyzerConfig> = {}
-): { analyzer: LitAnalyzer; program: Program; sourceFile: SourceFile; context: LitAnalyzerContext } {
+	config: Partial<LitAnalyzerConfig> = {},
+): {
+	analyzer: LitAnalyzer;
+	program: Program;
+	sourceFile: SourceFile;
+	context: LitAnalyzerContext;
+} {
 	const { program, sourceFile } = compileFiles(inputFiles);
 
 	const context = new DefaultLitAnalyzerContext({
 		ts: getCurrentTsModule(),
 		getProgram(): Program {
 			return program;
-		}
+		},
 	});
 
 	const analyzer = new LitAnalyzer(context);
@@ -38,7 +45,7 @@ export function prepareAnalyzer(
 		analyzer,
 		program,
 		sourceFile,
-		context
+		context,
 	};
 }
 
@@ -49,14 +56,14 @@ export function prepareAnalyzer(
  */
 export function getDiagnostics(
 	inputFiles: TestFile[] | TestFile,
-	config: Partial<LitAnalyzerConfig> = {}
+	config: Partial<LitAnalyzerConfig> = {},
 ): { diagnostics: LitDiagnostic[]; program: Program; sourceFile: SourceFile } {
 	const { analyzer, sourceFile, program } = prepareAnalyzer(inputFiles, config);
 
 	return {
 		diagnostics: analyzer.getDiagnosticsInFile(sourceFile),
 		program,
-		sourceFile
+		sourceFile,
 	};
 }
 
@@ -69,14 +76,14 @@ export function getDiagnostics(
 export function getCodeFixesAtRange(
 	inputFiles: TestFile[] | TestFile,
 	range: Range,
-	config: Partial<LitAnalyzerConfig> = {}
+	config: Partial<LitAnalyzerConfig> = {},
 ): { codeFixes: LitCodeFix[]; program: Program; sourceFile: SourceFile } {
 	const { analyzer, sourceFile, program } = prepareAnalyzer(inputFiles, config);
 
 	return {
 		codeFixes: analyzer.getCodeFixesAtPositionRange(sourceFile, range),
 		program,
-		sourceFile
+		sourceFile,
 	};
 }
 
@@ -86,13 +93,13 @@ export function getCodeFixesAtRange(
  */
 export function getIndexEntries(
 	inputFiles: TestFile[] | TestFile,
-	config: Partial<LitAnalyzerConfig> = {}
+	config: Partial<LitAnalyzerConfig> = {},
 ): { indexEntries: IterableIterator<LitIndexEntry>; program: Program; sourceFile: SourceFile } {
 	const { analyzer, sourceFile, program } = prepareAnalyzer(inputFiles, config);
 
 	return {
 		indexEntries: analyzer.indexFile(sourceFile),
 		program,
-		sourceFile
+		sourceFile,
 	};
 }

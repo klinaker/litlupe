@@ -1,8 +1,11 @@
-import chalk from "chalk";
-import type { SourceFile } from "typescript";
-import type { LitDiagnostic } from "../../analyze/types/lit-diagnostic.js";
-import type { AnalysisStats, DiagnosticFormatter } from "./diagnostic-formatter.mjs";
-import { generalReport, markText, relativeFileName } from "./util.mjs";
+import type { SourceFile } from 'typescript';
+
+import chalk from 'chalk';
+
+import type { LitDiagnostic } from '../../analyze/types/lit-diagnostic.js';
+import type { AnalysisStats, DiagnosticFormatter } from './diagnostic-formatter.mjs';
+
+import { generalReport, markText, relativeFileName } from './util.mjs';
 
 export class CodeDiagnosticFormatter implements DiagnosticFormatter {
 	report(stats: AnalysisStats): string | undefined {
@@ -10,9 +13,13 @@ export class CodeDiagnosticFormatter implements DiagnosticFormatter {
 	}
 
 	diagnosticTextForFile(file: SourceFile, diagnostics: LitDiagnostic[]): string | undefined {
-		if (diagnostics.length === 0) return undefined;
+		if (diagnostics.length === 0) {
+			return undefined;
+		}
 
-		const diagnosticText = diagnostics.map(diagnostic => diagnosticTextForFile(file, diagnostic)).join("\n");
+		const diagnosticText = diagnostics
+			.map((diagnostic) => diagnosticTextForFile(file, diagnostic))
+			.join('\n');
 
 		return `
 ${chalk.underline(`${relativeFileName(file.fileName)}`)}
@@ -30,13 +37,16 @@ function diagnosticTextForFile(file: SourceFile, diagnostic: LitDiagnostic) {
 	// Get start and end position of the line
 	let linePositionRange = {
 		start: file.getPositionOfLineAndCharacter(lineContext.line, 0),
-		end: file.getLineEndOfPosition(diagnostic.location.start)
+		end: file.getLineEndOfPosition(diagnostic.location.start),
 	};
 
 	// Modify the line position range if the width of the line exceeds MAX_LINE_WIDTH
 	if (linePositionRange.end - linePositionRange.start > MAX_LINE_WIDTH) {
 		// Calculate even padding to both sides
-		const padding = Math.max(MIN_MESSAGE_PADDING, Math.round((MAX_LINE_WIDTH - (diagnostic.location.end - diagnostic.location.start)) / 2));
+		const padding = Math.max(
+			MIN_MESSAGE_PADDING,
+			Math.round((MAX_LINE_WIDTH - (diagnostic.location.end - diagnostic.location.start)) / 2),
+		);
 
 		// Calculate new start and end position without exceeding the line position range
 		const start = Math.max(linePositionRange.start, diagnostic.location.start - padding);
@@ -50,25 +60,26 @@ function diagnosticTextForFile(file: SourceFile, diagnostic: LitDiagnostic) {
 
 	// Highlight the error in the text
 	// The highlighting range is offsetted by subtracting the line start position
-	const highlightingColorFunction = (str: string) => chalk.black(diagnostic.severity === "error" ? chalk.bgRedBright(str) : chalk.bgYellow(str));
+	const highlightingColorFunction = (str: string) =>
+		chalk.black(diagnostic.severity === 'error' ? chalk.bgRedBright(str) : chalk.bgYellow(str));
 
 	const markedLine = markText(
 		lineText,
 		{
 			start: diagnostic.location.start - linePositionRange.start,
-			length: diagnostic.location.end - diagnostic.location.start
+			length: diagnostic.location.end - diagnostic.location.start,
 		},
-		highlightingColorFunction
-	).replace(/^\s*/, " ");
+		highlightingColorFunction,
+	).replace(/^\s*/, ' ');
 
 	const block = [
-		chalk.bold(`${diagnostic.message}${diagnostic.fixMessage ? ` ${diagnostic.fixMessage}` : ""}`),
+		chalk.bold(`${diagnostic.message}${diagnostic.fixMessage ? ` ${diagnostic.fixMessage}` : ''}`),
 		`${chalk.gray(`${lineContext.line + 1}:`)} ${markedLine}`,
-		diagnostic.source == null ? undefined : chalk.gray(`${diagnostic.source}`)
+		diagnostic.source == null ? undefined : chalk.gray(`${diagnostic.source}`),
 	]
-		.filter(line => line != null)
-		.map(line => `    ${line}`)
-		.join("\n");
+		.filter((line) => line != null)
+		.map((line) => `    ${line}`)
+		.join('\n');
 
 	return `\n${block}\n`;
 }

@@ -1,11 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { LanguageService } from "typescript";
-import { logger } from "./logger.js";
-import type { TsLitPlugin } from "./ts-lit-plugin/ts-lit-plugin.js";
+import type { LanguageService } from 'typescript';
+
+import type { TsLitPlugin } from './ts-lit-plugin/ts-lit-plugin.js';
+
+import { logger } from './logger.js';
 
 type LanguageServiceMethod = (...args: any[]) => any;
 
-export function decorateLanguageService(languageService: LanguageService, plugin: TsLitPlugin): LanguageService {
+export function decorateLanguageService(
+	languageService: LanguageService,
+	plugin: TsLitPlugin,
+): LanguageService {
 	const languageServiceExtension: Partial<LanguageService> = {
 		getCompletionsAtPosition: plugin.getCompletionsAtPosition.bind(plugin),
 		getCompletionEntryDetails: plugin.getCompletionEntryDetails.bind(plugin),
@@ -16,17 +21,19 @@ export function decorateLanguageService(languageService: LanguageService, plugin
 		getJsxClosingTagAtPosition: plugin.getJsxClosingTagAtPosition.bind(plugin),
 		getRenameInfo: plugin.getRenameInfo.bind(plugin),
 		findRenameLocations: plugin.findRenameLocations.bind(plugin),
-		getSignatureHelpItems: plugin.getSignatureHelpItems.bind(plugin)
+		getSignatureHelpItems: plugin.getSignatureHelpItems.bind(plugin),
 		//getFormattingEditsForRange: plugin.getFormattingEditsForRange.bind(plugin)
 	};
 
 	const decoratedLanguageService: LanguageService = {
 		...languageService,
-		...languageServiceExtension
+		...languageServiceExtension,
 	};
 
 	// Make sure to call the old service if config.disable === true
-	for (const methodName of Object.getOwnPropertyNames(languageServiceExtension) as (keyof LanguageService)[]) {
+	for (const methodName of Object.getOwnPropertyNames(
+		languageServiceExtension,
+	) as (keyof LanguageService)[]) {
 		const newMethod: LanguageServiceMethod = decoratedLanguageService[methodName]!;
 		const oldMethod: LanguageServiceMethod = languageService[methodName]!;
 
@@ -40,7 +47,9 @@ export function decorateLanguageService(languageService: LanguageService, plugin
 	}
 
 	// Wrap all method calls to the service in logging and performance measuring
-	for (const methodName of Object.getOwnPropertyNames(decoratedLanguageService) as (keyof LanguageService)[]) {
+	for (const methodName of Object.getOwnPropertyNames(
+		decoratedLanguageService,
+	) as (keyof LanguageService)[]) {
 		//const isDecorated = languageServiceExtension[methodName] != null;
 		const isDecorated = decoratedLanguageService[methodName] != null;
 
@@ -59,7 +68,11 @@ export function decorateLanguageService(languageService: LanguageService, plugin
  * @param oldMethod
  * @param methodName
  */
-function wrapTryCatch<T extends (...args: unknown[]) => unknown>(newMethod: T, oldMethod: T, methodName: string): T {
+function wrapTryCatch<T extends (...args: unknown[]) => unknown>(
+	newMethod: T,
+	oldMethod: T,
+	methodName: string,
+): T {
 	return ((...args: unknown[]) => {
 		try {
 			return newMethod(...args);
@@ -88,7 +101,7 @@ function wrapTryCatch<T extends (...args: unknown[]) => unknown>(newMethod: T, o
  */
 function wrapLog<T extends LanguageServiceMethod>(name: string, proxy: T, plugin: TsLitPlugin): T {
 	return ((...args: unknown[]) => {
-		if (plugin.context.config.logging === "verbose") {
+		if (plugin.context.config.logging === 'verbose') {
 			/**/
 			const startTime = Date.now();
 			logger.verbose(`[${name}] Called`);
@@ -96,7 +109,11 @@ function wrapLog<T extends LanguageServiceMethod>(name: string, proxy: T, plugin
 			const time = Math.round(Date.now() - startTime);
 			logger.verbose(
 				`[${name}] Finished (${time}ms): Result: `,
-				result == null ? "undefined" : Array.isArray(result) ? `Array: ${result.length} length` : "defined"
+				result == null
+					? 'undefined'
+					: Array.isArray(result)
+						? `Array: ${result.length} length`
+						: 'defined',
 			);
 			if (time > 100) {
 				logger.warn(`[${name}] took long time to complete! (${time}ms)`);

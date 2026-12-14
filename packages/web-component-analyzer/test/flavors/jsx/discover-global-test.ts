@@ -1,14 +1,14 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import { assertHasMembers } from '../../helpers/util';
 
-tsTest("Discovers global features on JSX.IntrinsicAttributes", t => {
+tsTest('Discovers global features on JSX.IntrinsicAttributes', (t) => {
 	const {
 		results: [result],
-		checker
+		checker,
 	} = analyzeTextWithCurrentTsModule(
 		{
-			fileName: "test.d.ts",
+			fileName: 'test.d.ts',
 			text: `
 	declare namespace JSX {
 	  interface IntrinsicAttributes {
@@ -18,9 +18,9 @@ tsTest("Discovers global features on JSX.IntrinsicAttributes", t => {
 		bar?: boolean;
 	  }
 	}
-	 `
+	 `,
 		},
-		{ config: { analyzeGlobalFeatures: true } }
+		{ config: { analyzeGlobalFeatures: true } },
 	);
 
 	const { globalFeatures } = result;
@@ -29,13 +29,13 @@ tsTest("Discovers global features on JSX.IntrinsicAttributes", t => {
 		globalFeatures?.members || [],
 		[
 			{
-				kind: "property",
-				propName: "bar",
-				attrName: "bar",
-				type: () => ({ kind: "BOOLEAN" })
-			}
+				kind: 'property',
+				propName: 'bar',
+				attrName: 'bar',
+				type: () => ({ kind: 'BOOLEAN' }),
+			},
 		],
 		t,
-		checker
+		checker,
 	);
 });

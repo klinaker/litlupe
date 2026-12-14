@@ -1,17 +1,23 @@
-import type { LitRenameInfo } from "@jackolope/lit-analyzer";
-import type { RenameInfo } from "typescript";
-import { translateTargetKind } from "./translate-target-kind.js";
-import { translateRange } from "./translate-range.js";
+import type { LitRenameInfo } from '@jackolope/lit-analyzer';
+import type { RenameInfo } from 'typescript';
 
-export function translateRenameInfo({ displayName, fullDisplayName, kind, range }: LitRenameInfo): RenameInfo {
+import { translateRange } from './translate-range.js';
+import { translateTargetKind } from './translate-target-kind.js';
+
+export function translateRenameInfo({
+	displayName,
+	fullDisplayName,
+	kind,
+	range,
+}: LitRenameInfo): RenameInfo {
 	const triggerSpan = translateRange(range);
 
 	return {
 		canRename: true,
 		kind: translateTargetKind(kind),
-		kindModifiers: "",
+		kindModifiers: '',
 		displayName,
 		fullDisplayName,
-		triggerSpan
+		triggerSpan,
 	};
 }

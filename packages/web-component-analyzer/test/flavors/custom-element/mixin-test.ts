@@ -1,10 +1,15 @@
-import { analyzeTextWithCurrentTsModule } from "../../helpers/analyze-text-with-current-ts-module";
-import { tsTest } from "../../helpers/ts-test";
-import { assertHasMembers, getAttributeNames, getComponentProp, getPropertyNames } from "../../helpers/util";
+import { analyzeTextWithCurrentTsModule } from '../../helpers/analyze-text-with-current-ts-module';
+import { tsTest } from '../../helpers/ts-test';
+import {
+	assertHasMembers,
+	getAttributeNames,
+	getComponentProp,
+	getPropertyNames,
+} from '../../helpers/util';
 
-tsTest("Handles circular inheritance", t => {
+tsTest('Handles circular inheritance', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		class MyElement extends MyElement {
 		}
@@ -23,12 +28,12 @@ tsTest("Handles circular inheritance", t => {
 
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "b"]);
+	t.deepEqual(attributeNames, ['a', 'b']);
 });
 
-tsTest("Handles circular inheritance using mixins", t => {
+tsTest('Handles circular inheritance using mixins', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		const Mixin1 = (Base) => {
 			return class Mixin1 extends Mixin2(Base) {}
@@ -52,15 +57,15 @@ tsTest("Handles circular inheritance using mixins", t => {
 
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "b"]);
+	t.deepEqual(attributeNames, ['a', 'b']);
 });
 
-tsTest("Handles mixin with variable declaration in TS declaration file", t => {
+tsTest('Handles mixin with variable declaration in TS declaration file', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule([
 		{
-			fileName: "main.js",
+			fileName: 'main.js',
 			text: `
 		import { Mixin1 } from "./mixins";
 		/**
@@ -69,10 +74,10 @@ tsTest("Handles mixin with variable declaration in TS declaration file", t => {
 		class MyElement extends Mixin1(HTMLElement) {
 			c: number;
 		}	
-		`
+		`,
 		},
 		{
-			fileName: "mixins.d.ts",
+			fileName: 'mixins.d.ts',
 			text: `
 	declare type Constructor<T = object> = new (...args: any[]) => T;
 	export interface MyInterface {
@@ -87,8 +92,8 @@ tsTest("Handles mixin with variable declaration in TS declaration file", t => {
 
 		
 		`,
-			analyze: false
-		}
+			analyze: false,
+		},
 	]);
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
@@ -97,25 +102,25 @@ tsTest("Handles mixin with variable declaration in TS declaration file", t => {
 		members,
 		[
 			{
-				kind: "property",
-				propName: "a"
+				kind: 'property',
+				propName: 'a',
 			},
 			{
-				kind: "property",
-				propName: "b"
+				kind: 'property',
+				propName: 'b',
 			},
 			{
-				kind: "property",
-				propName: "c"
-			}
+				kind: 'property',
+				propName: 'c',
+			},
 		],
-		t
+		t,
 	);
 });
 
-tsTest("Handles simple mixin", t => {
+tsTest('Handles simple mixin', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		const MyMixin = (Base) => {
 			return class Mixin extends Base {
@@ -138,12 +143,12 @@ tsTest("Handles simple mixin", t => {
 
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "b", "c", "d"]);
+	t.deepEqual(attributeNames, ['a', 'b', 'c', 'd']);
 });
 
-tsTest("Handles mixin with local variable subclass", t => {
+tsTest('Handles mixin with local variable subclass', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		const ExtraMixin = (Base) => {
 			return class ExtraMixinClass extends Base {
@@ -176,12 +181,12 @@ tsTest("Handles mixin with local variable subclass", t => {
 
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "b", "c", "d"]);
+	t.deepEqual(attributeNames, ['a', 'b', 'c', 'd']);
 });
 
-tsTest("Handles 2 levels of mixins", t => {
+tsTest('Handles 2 levels of mixins', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		const MyMixin1 = (Base) => {
 			return class Mixin extends Base {
@@ -212,12 +217,12 @@ tsTest("Handles 2 levels of mixins", t => {
 
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "c", "d"]);
+	t.deepEqual(attributeNames, ['a', 'c', 'd']);
 });
 
-tsTest("Handles mixins with properties", t => {
+tsTest('Handles mixins with properties', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		type Constructor<T = {}> = new (...args: any[]) => T;
 		const SomeMixin = <C extends Constructor<HTMLElement>>(Base: C) => {
@@ -236,13 +241,13 @@ tsTest("Handles mixins with properties", t => {
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 
 	t.is(members.length, 2);
-	t.truthy(getComponentProp(members, "elementProperty"));
-	t.truthy(getComponentProp(members, "mixinProperty"));
+	t.truthy(getComponentProp(members, 'elementProperty'));
+	t.truthy(getComponentProp(members, 'mixinProperty'));
 });
 
-tsTest("Handles mixins generated with factory functions", t => {
+tsTest('Handles mixins generated with factory functions', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		export const FieldCustomMixin = dedupeMixin(superclass =>
 			class FieldCustomMixin extends superclass {
@@ -264,12 +269,12 @@ tsTest("Handles mixins generated with factory functions", t => {
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 	const attributeNames = getAttributeNames(members);
 
-	t.deepEqual(attributeNames, ["a", "b", "c", "d"]);
+	t.deepEqual(attributeNames, ['a', 'b', 'c', 'd']);
 });
 
-tsTest("Handles nested mixin extends", t => {
+tsTest('Handles nested mixin extends', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 		const MyMixin1 = (Base) => {
 			return class Mixin1 extends Base {
@@ -298,12 +303,12 @@ tsTest("Handles nested mixin extends", t => {
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 	const attributeNames = getAttributeNames(members);
-	t.deepEqual(attributeNames, ["a", "b", "c"]);
+	t.deepEqual(attributeNames, ['a', 'b', 'c']);
 });
 
-tsTest("Handles nested mixin wrapper functions", t => {
+tsTest('Handles nested mixin wrapper functions', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule(`
 
 	/* =============== Mixin 1 ===================== */
@@ -374,14 +379,14 @@ tsTest("Handles nested mixin wrapper functions", t => {
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 
 	const propertyNames = getPropertyNames(members);
-	t.deepEqual(propertyNames, ["a", "b", "c", "d", "e", "f", "g"]);
+	t.deepEqual(propertyNames, ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
 });
 
-tsTest("Handles types in declaration files that represents a component with mixins", t => {
+tsTest('Handles types in declaration files that represents a component with mixins', (t) => {
 	const {
-		results: [result]
+		results: [result],
 	} = analyzeTextWithCurrentTsModule({
-		fileName: "element.d.ts",
+		fileName: 'element.d.ts',
 		text: `
 		import { LitElement } from "lit-element";
 import { TemplateResult } from "lit-html";
@@ -414,12 +419,12 @@ declare global {
         "at-button": AtButton;
     }
 }
-	 `
+	 `,
 	});
 
 	const { members = [] } = result.componentDefinitions[0]?.declaration || {};
 
 	const propNames = getPropertyNames(members);
 
-	t.deepEqual(propNames, ["color", "size", "fab", "flat", "$formItem", "min", "max"]);
+	t.deepEqual(propNames, ['color', 'size', 'fab', 'flat', '$formItem', 'min', 'max']);
 });

@@ -1,5 +1,4 @@
-import { isAssignableToSimpleTypeKind } from "ts-simple-type";
-import type * as tsModule from "typescript";
+import type * as tsModule from 'typescript';
 import type {
 	Decorator,
 	InterfaceDeclaration,
@@ -8,12 +7,16 @@ import type {
 	PropertySignature,
 	SetAccessorDeclaration,
 	SyntaxKind,
-	TypeChecker
-} from "typescript";
-import type { ModifierKind } from "../types/modifier-kind";
-import type { VisibilityKind } from "../types/visibility-kind";
-import { resolveNodeValue } from "./resolve-node-value";
-import { isNamePrivate } from "./text-util";
+	TypeChecker,
+} from 'typescript';
+
+import { isAssignableToSimpleTypeKind } from 'ts-simple-type';
+
+import type { ModifierKind } from '../types/modifier-kind';
+import type { VisibilityKind } from '../types/visibility-kind';
+
+import { resolveNodeValue } from './resolve-node-value';
+import { isNamePrivate } from './text-util';
 
 export interface AstContext {
 	ts: typeof tsModule;
@@ -25,19 +28,22 @@ export interface AstContext {
  * @param node
  * @param ts
  */
-export function getModifiersFromNode(node: Node, ts: typeof tsModule): Set<ModifierKind> | undefined {
+export function getModifiersFromNode(
+	node: Node,
+	ts: typeof tsModule,
+): Set<ModifierKind> | undefined {
 	const modifiers: Set<ModifierKind> = new Set();
 
 	if (hasModifier(node, ts.SyntaxKind.ReadonlyKeyword, ts)) {
-		modifiers.add("readonly");
+		modifiers.add('readonly');
 	}
 
 	if (hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)) {
-		modifiers.add("static");
+		modifiers.add('static');
 	}
 
 	if (ts.isGetAccessor(node)) {
-		modifiers.add("readonly");
+		modifiers.add('readonly');
 	}
 
 	return modifiers.size > 0 ? modifiers : undefined;
@@ -53,8 +59,12 @@ export function hasModifier(node: Node, modifierKind: SyntaxKind, ts: typeof tsM
 		return false;
 	}
 	const modifiers = ts.getModifiers(node);
-	if (modifiers == null) return false;
-	return (node.modifiers || []).find(modifier => modifier.kind === (modifierKind as unknown)) != null;
+	if (modifiers == null) {
+		return false;
+	}
+	return (
+		(node.modifiers || []).find((modifier) => modifier.kind === (modifierKind as unknown)) != null
+	);
 }
 
 /**
@@ -62,21 +72,22 @@ export function hasModifier(node: Node, modifierKind: SyntaxKind, ts: typeof tsM
  */
 export function getMemberVisibilityFromNode(
 	node: PropertyDeclaration | PropertySignature | SetAccessorDeclaration | Node,
-	ts: typeof tsModule
+	ts: typeof tsModule,
 ): VisibilityKind | undefined {
 	// Has a private '#' Identifier
-	const isTrulyPrivate = "name" in node && ts.isPrivateIdentifier(node.name);
+	const isTrulyPrivate = 'name' in node && ts.isPrivateIdentifier(node.name);
 
 	// Name starts with an underscore `_`
-	const hasPrivateName = "name" in node && ts.isIdentifier(node.name) && isNamePrivate(node.name.text);
+	const hasPrivateName =
+		'name' in node && ts.isIdentifier(node.name) && isNamePrivate(node.name.text);
 
 	if (hasModifier(node, ts.SyntaxKind.PrivateKeyword, ts) || isTrulyPrivate || hasPrivateName) {
-		return "private";
+		return 'private';
 	} else if (hasModifier(node, ts.SyntaxKind.ProtectedKeyword, ts)) {
-		return "protected";
-	} else if (getNodeSourceFileLang(node) === "ts") {
+		return 'protected';
+	} else if (getNodeSourceFileLang(node) === 'ts') {
 		// Only return "public" in typescript land
-		return "public";
+		return 'public';
 	}
 
 	return undefined;
@@ -89,7 +100,7 @@ export function getMemberVisibilityFromNode(
  */
 export function getInterfaceKeys(
 	interfaceDeclaration: InterfaceDeclaration,
-	context: AstContext
+	context: AstContext,
 ): { key: string; keyNode: Node; identifier?: Node; declaration?: Node }[] {
 	const extensions: { key: string; keyNode: Node; identifier?: Node; declaration?: Node }[] = [];
 
@@ -130,7 +141,11 @@ export function getInterfaceKeys(
 }
 
 // noinspection JSUnusedGlobalSymbols
-export function isPropertyRequired(property: PropertySignature | PropertyDeclaration, checker: TypeChecker, ts: typeof tsModule): boolean {
+export function isPropertyRequired(
+	property: PropertySignature | PropertyDeclaration,
+	checker: TypeChecker,
+	ts: typeof tsModule,
+): boolean {
 	const type = checker.getTypeAtLocation(property);
 
 	// Properties in external modules don't have initializers, so we cannot infer if the property is required or not
@@ -153,7 +168,7 @@ export function isPropertyRequired(property: PropertySignature | PropertyDeclara
 	}
 
 	// "any" or "unknown" should never be required
-	if (isAssignableToSimpleTypeKind(type, ["ANY", "UNKNOWN"], checker)) {
+	if (isAssignableToSimpleTypeKind(type, ['ANY', 'UNKNOWN'], checker)) {
 		return false;
 	}
 
@@ -163,7 +178,7 @@ export function isPropertyRequired(property: PropertySignature | PropertyDeclara
 		return false;
 	}
 
-	return !isAssignableToSimpleTypeKind(type, ["UNDEFINED", "NULL"], checker);
+	return !isAssignableToSimpleTypeKind(type, ['UNDEFINED', 'NULL'], checker);
 }
 
 /**
@@ -171,8 +186,13 @@ export function isPropertyRequired(property: PropertySignature | PropertyDeclara
  * @param node
  * @param test
  */
-export function findParent<T extends Node = Node>(node: Node | undefined, test: (node: Node) => node is T): T | undefined {
-	if (node == null) return;
+export function findParent<T extends Node = Node>(
+	node: Node | undefined,
+	test: (node: Node) => node is T,
+): T | undefined {
+	if (node == null) {
+		return;
+	}
 	return test(node) ? node : findParent(node.parent, test);
 }
 
@@ -181,10 +201,17 @@ export function findParent<T extends Node = Node>(node: Node | undefined, test: 
  * @param node
  * @param test
  */
-export function findChild<T extends Node = Node>(node: Node | undefined, test: (node: Node) => node is T): T | undefined {
-	if (!node) return;
-	if (test(node)) return node;
-	return node.forEachChild(child => findChild(child, test));
+export function findChild<T extends Node = Node>(
+	node: Node | undefined,
+	test: (node: Node) => node is T,
+): T | undefined {
+	if (!node) {
+		return;
+	}
+	if (test(node)) {
+		return node;
+	}
+	return node.forEachChild((child) => findChild(child, test));
 }
 
 /**
@@ -193,20 +220,26 @@ export function findChild<T extends Node = Node>(node: Node | undefined, test: (
  * @param test
  * @param emit
  */
-export function findChildren<T extends Node = Node>(node: Node | undefined, test: (node: Node) => node is T, emit: (node: T) => void): void {
-	if (!node) return;
+export function findChildren<T extends Node = Node>(
+	node: Node | undefined,
+	test: (node: Node) => node is T,
+	emit: (node: T) => void,
+): void {
+	if (!node) {
+		return;
+	}
 	if (test(node)) {
 		emit(node);
 	}
-	node.forEachChild(child => findChildren(child, test, emit));
+	node.forEachChild((child) => findChildren(child, test, emit));
 }
 
 /**
  * Returns the language of the node's source file
  * @param node
  */
-export function getNodeSourceFileLang(node: Node): "js" | "ts" {
-	return node.getSourceFile().fileName.endsWith("ts") ? "ts" : "js";
+export function getNodeSourceFileLang(node: Node): 'js' | 'ts' {
+	return node.getSourceFile().fileName.endsWith('ts') ? 'ts' : 'js';
 }
 
 /**
@@ -239,7 +272,10 @@ export function getLeadingCommentForNode(node: Node, ts: typeof tsModule): strin
  * @param node
  * @param context
  */
-export function getDecorators(node: Node, context: { ts: typeof tsModule }): ReadonlyArray<Decorator> {
+export function getDecorators(
+	node: Node,
+	context: { ts: typeof tsModule },
+): ReadonlyArray<Decorator> {
 	const { ts } = context;
 
 	return ts.canHaveDecorators(node) ? (ts.getDecorators(node) ?? []) : [];

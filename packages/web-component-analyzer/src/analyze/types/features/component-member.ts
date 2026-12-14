@@ -1,14 +1,15 @@
-import type { SimpleType } from "ts-simple-type";
-import type { Node, Type } from "typescript";
-import type { PriorityKind } from "../../flavors/analyzer-flavor";
-import type { ModifierKind } from "../modifier-kind";
-import type { VisibilityKind } from "../visibility-kind";
-import type { ComponentFeatureBase } from "./component-feature";
-import type { LitElementPropertyConfig } from "./lit-element-property-config";
+import type { SimpleType } from 'ts-simple-type';
+import type { Node, Type } from 'typescript';
 
-export type ComponentMemberKind = "property" | "attribute";
+import type { PriorityKind } from '../../flavors/analyzer-flavor';
+import type { ModifierKind } from '../modifier-kind';
+import type { VisibilityKind } from '../visibility-kind';
+import type { ComponentFeatureBase } from './component-feature';
+import type { LitElementPropertyConfig } from './lit-element-property-config';
 
-export type ComponentMemberReflectKind = "to-attribute" | "to-property" | "both";
+export type ComponentMemberKind = 'property' | 'attribute';
+
+export type ComponentMemberReflectKind = 'to-attribute' | 'to-property' | 'both';
 
 export interface ComponentMemberBase extends ComponentFeatureBase {
 	kind: ComponentMemberKind;
@@ -29,13 +30,13 @@ export interface ComponentMemberBase extends ComponentFeatureBase {
 }
 
 export interface ComponentMemberProperty extends ComponentMemberBase {
-	kind: "property";
+	kind: 'property';
 	propName: string;
 	attrName?: string;
 }
 
 export interface ComponentMemberAttribute extends ComponentMemberBase {
-	kind: "attribute";
+	kind: 'attribute';
 	attrName: string;
 	propName?: undefined;
 	modifiers?: undefined;

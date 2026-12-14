@@ -1,29 +1,31 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentEvent } from "../../types/features/component-event";
-import { getJsDoc } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import { resolveNodeValue } from "../../util/resolve-node-value";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { ComponentEvent } from '../../types/features/component-event';
+
+import { getJsDoc } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
+import { resolveNodeValue } from '../../util/resolve-node-value';
 
 const EVENT_NAMES = [
-	"Event",
-	"CustomEvent",
-	"AnimationEvent",
-	"ClipboardEvent",
-	"DragEvent",
-	"FocusEvent",
-	"HashChangeEvent",
-	"InputEvent",
-	"KeyboardEvent",
-	"MouseEvent",
-	"PageTransitionEvent",
-	"PopStateEvent",
-	"ProgressEvent",
-	"StorageEvent",
-	"TouchEvent",
-	"TransitionEvent",
-	"UiEvent",
-	"WheelEvent"
+	'Event',
+	'CustomEvent',
+	'AnimationEvent',
+	'ClipboardEvent',
+	'DragEvent',
+	'FocusEvent',
+	'HashChangeEvent',
+	'InputEvent',
+	'KeyboardEvent',
+	'MouseEvent',
+	'PageTransitionEvent',
+	'PopStateEvent',
+	'ProgressEvent',
+	'StorageEvent',
+	'TouchEvent',
+	'TransitionEvent',
+	'UiEvent',
+	'WheelEvent',
 ];
 
 /**
@@ -31,7 +33,10 @@ const EVENT_NAMES = [
  * @param node
  * @param context
  */
-export function discoverEvents(node: Node, context: AnalyzerVisitContext): ComponentEvent[] | undefined {
+export function discoverEvents(
+	node: Node,
+	context: AnalyzerVisitContext,
+): ComponentEvent[] | undefined {
 	const { ts, checker } = context;
 
 	// new CustomEvent("my-event");
@@ -43,7 +48,7 @@ export function discoverEvents(node: Node, context: AnalyzerVisitContext): Compo
 
 			const eventName = resolveNodeValue(arg, { ...context, strict: true })?.value;
 
-			if (typeof eventName === "string") {
+			if (typeof eventName === 'string') {
 				// Either grab jsdoc from the new expression or from a possible call expression that its wrapped in
 				const jsDoc =
 					getJsDoc(expression, ts) ||
@@ -56,8 +61,8 @@ export function discoverEvents(node: Node, context: AnalyzerVisitContext): Compo
 						jsDoc,
 						name: eventName,
 						node,
-						type: lazy(() => checker.getTypeAtLocation(node))
-					}
+						type: lazy(() => checker.getTypeAtLocation(node)),
+					},
 				];
 			}
 		}

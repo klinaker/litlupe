@@ -1,8 +1,15 @@
-import type { SourceFile } from "typescript";
-import type { AnalyzerResult, ComponentDeclaration, ComponentDefinition } from "@jackolope/web-component-analyzer";
-import { visitAllHeritageClauses } from "@jackolope/web-component-analyzer";
-import { getDeclarationsInFile } from "../../util/component-util.js";
-import type { AnalyzerDefinitionStore } from "../analyzer-definition-store.js";
+import type {
+	AnalyzerResult,
+	ComponentDeclaration,
+	ComponentDefinition,
+} from '@jackolope/web-component-analyzer';
+import type { SourceFile } from 'typescript';
+
+import { visitAllHeritageClauses } from '@jackolope/web-component-analyzer';
+
+import type { AnalyzerDefinitionStore } from '../analyzer-definition-store.js';
+
+import { getDeclarationsInFile } from '../../util/component-util.js';
 
 export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	private analysisResultForFile = new Map<string, AnalyzerResult>();
@@ -13,20 +20,32 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	absorbAnalysisResult(sourceFile: SourceFile, result: AnalyzerResult): void {
 		this.analysisResultForFile.set(sourceFile.fileName, result);
 
-		result.componentDefinitions.forEach(definition => {
+		result.componentDefinitions.forEach((definition) => {
 			this.definitionForTagName.set(definition.tagName, definition);
 
-			addToSetInMap(this.intersectingDefinitionsForFile, definition.sourceFile.fileName, definition);
+			addToSetInMap(
+				this.intersectingDefinitionsForFile,
+				definition.sourceFile.fileName,
+				definition,
+			);
 
 			if (definition.declaration == null) {
 				return;
 			}
 
-			addToSetInMap(this.intersectingDefinitionsForFile, definition.declaration?.sourceFile.fileName, definition);
+			addToSetInMap(
+				this.intersectingDefinitionsForFile,
+				definition.declaration?.sourceFile.fileName,
+				definition,
+			);
 
-			visitAllHeritageClauses(definition.declaration, clause => {
+			visitAllHeritageClauses(definition.declaration, (clause) => {
 				if (clause.declaration != null) {
-					addToSetInMap(this.intersectingDefinitionsForFile, clause.declaration.sourceFile.fileName, definition);
+					addToSetInMap(
+						this.intersectingDefinitionsForFile,
+						clause.declaration.sourceFile.fileName,
+						definition,
+					);
 				}
 			});
 		});
@@ -34,9 +53,11 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 
 	forgetAnalysisResultForFile(sourceFile: SourceFile): void {
 		const result = this.analysisResultForFile.get(sourceFile.fileName);
-		if (result == null) return;
+		if (result == null) {
+			return;
+		}
 
-		result.componentDefinitions.forEach(definition => {
+		result.componentDefinitions.forEach((definition) => {
 			this.definitionForTagName.delete(definition.tagName);
 
 			this.intersectingDefinitionsForFile.get(definition.sourceFile.fileName)?.delete(definition);
@@ -45,11 +66,15 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 				return;
 			}
 
-			this.intersectingDefinitionsForFile.get(definition.declaration?.sourceFile.fileName)?.delete(definition);
+			this.intersectingDefinitionsForFile
+				.get(definition.declaration?.sourceFile.fileName)
+				?.delete(definition);
 
-			visitAllHeritageClauses(definition.declaration, clause => {
+			visitAllHeritageClauses(definition.declaration, (clause) => {
 				if (clause.declaration != null) {
-					this.intersectingDefinitionsForFile.get(clause.declaration.sourceFile.fileName)?.delete(definition);
+					this.intersectingDefinitionsForFile
+						.get(clause.declaration.sourceFile.fileName)
+						?.delete(definition);
 				}
 			});
 		});

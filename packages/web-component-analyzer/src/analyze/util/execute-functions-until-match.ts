@@ -1,4 +1,4 @@
-import type { AnalyzerVisitContext } from "../analyzer-visit-context";
+import type { AnalyzerVisitContext } from '../analyzer-visit-context';
 
 /**
  * Executes functions in a function map until some function returns a non-undefined value.
@@ -12,12 +12,12 @@ export function executeFunctionsUntilMatch<
 	T extends Partial<Record<K, any>>,
 	K extends keyof T,
 	ReturnValue extends ReturnType<NonNullable<T[K]>>,
-	ArgType
+	ArgType,
 >(
 	functionMaps: T[],
 	keys: K | K[],
 	arg: ArgType,
-	context: AnalyzerVisitContext
+	context: AnalyzerVisitContext,
 ): { value: NonNullable<ReturnValue>; shouldContinue?: boolean } | undefined {
 	keys = Array.isArray(keys) ? keys : [keys];
 
@@ -26,7 +26,9 @@ export function executeFunctionsUntilMatch<
 		for (const functionMap of functionMaps) {
 			const func = functionMap[key];
 
-			if (func == null) continue;
+			if (func == null) {
+				continue;
+			}
 
 			// Save a "continue" flag if necessary
 			let shouldContinue = false;
@@ -34,7 +36,7 @@ export function executeFunctionsUntilMatch<
 				...context,
 				emitContinue() {
 					shouldContinue = true;
-				}
+				},
 			});
 
 			// Return a result if not undefined

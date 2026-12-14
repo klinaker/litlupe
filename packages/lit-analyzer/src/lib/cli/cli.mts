@@ -1,11 +1,12 @@
-import type { LitAnalyzerRuleId, LitAnalyzerRules } from "../analyze/lit-analyzer-config.js";
-import { ALL_RULE_IDS } from "../analyze/lit-analyzer-config.js";
-import { analyzeCommand } from "./analyze-command.mjs";
-import type { LitAnalyzerCliConfig } from "./lit-analyzer-cli-config.mjs";
-import { parseCliArguments } from "./parse-cli-arguments.mjs";
-import { camelToDashCase } from "./util.mjs";
+import type { LitAnalyzerRuleId, LitAnalyzerRules } from '../analyze/lit-analyzer-config.js';
+import type { LitAnalyzerCliConfig } from './lit-analyzer-cli-config.mjs';
 
-const DEFAULT_GLOB = "src/**/*.{js,jsx,ts,tsx}";
+import { ALL_RULE_IDS } from '../analyze/lit-analyzer-config.js';
+import { analyzeCommand } from './analyze-command.mjs';
+import { parseCliArguments } from './parse-cli-arguments.mjs';
+import { camelToDashCase } from './util.mjs';
+
+const DEFAULT_GLOB = 'src/**/*.{js,jsx,ts,tsx}';
 
 const DEFAULT_CONFIG: LitAnalyzerCliConfig = {
 	noColor: false,
@@ -14,9 +15,9 @@ const DEFAULT_CONFIG: LitAnalyzerCliConfig = {
 	//debug: false,
 	help: false,
 	failFast: false,
-	format: "code",
+	format: 'code',
 	//strict: false,
-	rules: {}
+	rules: {},
 };
 
 /**
@@ -30,7 +31,7 @@ export async function cli(): Promise<void> {
 
 	if (config.debug) {
 		// eslint-disable-next-line no-console
-		console.log("CLI Config", config);
+		console.log('CLI Config', config);
 	}
 
 	// Always convert "rules" to "dash case" because "rules" expects it.
@@ -60,7 +61,7 @@ export async function cli(): Promise<void> {
     --strict              Enable strict mode. This change the default ruleset.
     --rules.___ SEVERITY  Enable or disable a rule (example: --rules.no-unknown-tag-name off). 
                           Severity can be: "off" | "warn" | "error". The possible rules are:
-                          ${ALL_RULE_IDS.map(ruleName => `o  ${ruleName}`).join("\n                          ")}
+                          ${ALL_RULE_IDS.map((ruleName) => `o  ${ruleName}`).join('\n                          ')}
     
   Examples
     lit-analyzer src

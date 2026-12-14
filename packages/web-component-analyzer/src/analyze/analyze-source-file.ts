@@ -1,26 +1,34 @@
-import type { SourceFile } from "typescript";
-import { makeContextFromConfig } from "./make-context-from-config";
-import { analyzeComponentDeclaration } from "./stages/analyze-declaration";
-import { discoverDeclarations } from "./stages/discover-declarations";
-import { discoverDefinitions } from "./stages/discover-definitions";
-import { discoverGlobalFeatures } from "./stages/discover-global-features";
-import type { AnalyzerOptions } from "./types/analyzer-options";
-import type { AnalyzerResult } from "./types/analyzer-result";
-import type { ComponentDeclaration, ComponentFeatures } from "./types/component-declaration";
+import type { SourceFile } from 'typescript';
+
+import type { AnalyzerOptions } from './types/analyzer-options';
+import type { AnalyzerResult } from './types/analyzer-result';
+import type { ComponentDeclaration, ComponentFeatures } from './types/component-declaration';
+
+import { makeContextFromConfig } from './make-context-from-config';
+import { analyzeComponentDeclaration } from './stages/analyze-declaration';
+import { discoverDeclarations } from './stages/discover-declarations';
+import { discoverDefinitions } from './stages/discover-definitions';
+import { discoverGlobalFeatures } from './stages/discover-global-features';
 
 /**
  * Analyzes all components in a source file.
  * @param sourceFile
  * @param options
  */
-export function analyzeSourceFile(sourceFile: SourceFile, options: AnalyzerOptions): AnalyzerResult {
+export function analyzeSourceFile(
+	sourceFile: SourceFile,
+	options: AnalyzerOptions,
+): AnalyzerResult {
 	// Create a new context
 	const context = makeContextFromConfig(options);
 
 	// Analyze all components
-	const componentDefinitions = discoverDefinitions(sourceFile, context, (definition, declarationNodes) =>
-		// The component declaration is analyzed lazily
-		analyzeComponentDeclaration(declarationNodes, context)
+	const componentDefinitions = discoverDefinitions(
+		sourceFile,
+		context,
+		(definition, declarationNodes) =>
+			// The component declaration is analyzed lazily
+			analyzeComponentDeclaration(declarationNodes, context),
 	);
 
 	// Analyze global features
@@ -39,6 +47,6 @@ export function analyzeSourceFile(sourceFile: SourceFile, options: AnalyzerOptio
 		sourceFile,
 		componentDefinitions,
 		globalFeatures,
-		declarations
+		declarations,
 	};
 }

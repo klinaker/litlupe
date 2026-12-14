@@ -1,4 +1,4 @@
-const { copy, mkdirp, writeFile } = require("fs-extra");
+const { copy, mkdirp, writeFile } = require('fs-extra');
 
 /**
  * Copy files into the ./built directory.
@@ -13,39 +13,54 @@ const { copy, mkdirp, writeFile } = require("fs-extra");
 async function main() {
 	// We don't bundle the typescript compiler into ./built/bundle.js, so we need
 	// a copy of it.
-	await mkdirp("../../node_modules/typescript/lib");
-	await copy("../../node_modules/typescript/package.json", "./built/node_modules/typescript/package.json");
-	await copy("../../node_modules/typescript/lib/typescript.js", "./built/node_modules/typescript/lib/typescript.js");
-	await copy("../../node_modules/typescript/lib/tsserverlibrary.js", "./built/node_modules/typescript/lib/tsserverlibrary.js");
+	await mkdirp('../../node_modules/typescript/lib');
+	await copy(
+		'../../node_modules/typescript/package.json',
+		'./built/node_modules/typescript/package.json',
+	);
+	await copy(
+		'../../node_modules/typescript/lib/typescript.js',
+		'./built/node_modules/typescript/lib/typescript.js',
+	);
+	await copy(
+		'../../node_modules/typescript/lib/tsserverlibrary.js',
+		'./built/node_modules/typescript/lib/tsserverlibrary.js',
+	);
 
 	// For the TS compiler plugin, it must be in node modules because that's
 	// hard coded by the TS compiler's custom module resolution logic.
-	await mkdirp("./built/node_modules/@jackolope/ts-lit-plugin");
-	const tsPluginPackageJson = require("../ts-lit-plugin/package.json");
+	await mkdirp('./built/node_modules/@jackolope/ts-lit-plugin');
+	const tsPluginPackageJson = require('../ts-lit-plugin/package.json');
 	// We're only using the bundled version, so the plugin doesn't need any
 	// dependencies.
 	tsPluginPackageJson.dependencies = {};
-	await writeFile("./built/node_modules/@jackolope/ts-lit-plugin/package.json", JSON.stringify(tsPluginPackageJson, null, 2));
+	await writeFile(
+		'./built/node_modules/@jackolope/ts-lit-plugin/package.json',
+		JSON.stringify(tsPluginPackageJson, null, 2),
+	);
 
 	// We need to re-export the ts-lit plugin build output from a root index file
-	await writeFile("./built/node_modules/@jackolope/ts-lit-plugin/index.js", `module.exports = require("./lib/index").init;`);
+	await writeFile(
+		'./built/node_modules/@jackolope/ts-lit-plugin/index.js',
+		`module.exports = require("./lib/index").init;`,
+	);
 
-	const pluginPackageJson = require("./package.json");
+	const pluginPackageJson = require('./package.json');
 	// vsce is _very_ picky about the directories in node_modules matching the
 	// extension's package.json, so we need an entry for @jackolope/ts-lit-plugin or it
 	// will think that it's extraneous.
-	pluginPackageJson.dependencies["@jackolope/ts-lit-plugin"] = "*";
-	await writeFile("./built/package.json", JSON.stringify(pluginPackageJson, null, 2));
+	pluginPackageJson.dependencies['@jackolope/ts-lit-plugin'] = '*';
+	await writeFile('./built/package.json', JSON.stringify(pluginPackageJson, null, 2));
 
 	// Copy static files used by the extension.
-	await copy("./LICENSE.md", "./built/LICENSE.md");
-	await copy("./README.md", "./built/README.md");
-	await copy("./docs", "./built/docs");
-	await copy("./syntaxes", "./built/syntaxes");
-	await copy("./schemas", "./built/schemas");
+	await copy('./LICENSE.md', './built/LICENSE.md');
+	await copy('./README.md', './built/README.md');
+	await copy('./docs', './built/docs');
+	await copy('./syntaxes', './built/syntaxes');
+	await copy('./schemas', './built/schemas');
 }
 
-main().catch(e => {
+main().catch((e) => {
 	// eslint-disable-next-line no-console
 	console.error(e);
 	process.exitCode = 1;

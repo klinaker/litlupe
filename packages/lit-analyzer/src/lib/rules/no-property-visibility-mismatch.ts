@@ -1,17 +1,25 @@
-import type { Identifier, ObjectLiteralExpression } from "typescript";
-import type { ComponentMember } from "@jackolope/web-component-analyzer";
-import type { RuleFixAction, RuleFixActionChangeRange } from "../analyze/types/rule/rule-fix-action.js";
-import type { RuleModule } from "../analyze/types/rule/rule-module.js";
-import type { RuleModuleContext } from "../analyze/types/rule/rule-module-context.js";
-import { findChild, getNodeIdentifier } from "../analyze/util/ast-util.js";
-import { makeSourceFileRange, rangeFromNode } from "../analyze/util/range-util.js";
+import type { ComponentMember } from '@jackolope/web-component-analyzer';
+import type { Identifier, ObjectLiteralExpression } from 'typescript';
+
+import type {
+	RuleFixAction,
+	RuleFixActionChangeRange,
+} from '../analyze/types/rule/rule-fix-action.js';
+import type { RuleModuleContext } from '../analyze/types/rule/rule-module-context.js';
+import type { RuleModule } from '../analyze/types/rule/rule-module.js';
+
+import { findChild, getNodeIdentifier } from '../analyze/util/ast-util.js';
+import { makeSourceFileRange, rangeFromNode } from '../analyze/util/range-util.js';
 
 /**
  * Returns the identifier of the decorator used on the member if any
  * @param member
  * @param context
  */
-const getDecoratorIdentifier = (member: ComponentMember, context: RuleModuleContext): Identifier | undefined => {
+const getDecoratorIdentifier = (
+	member: ComponentMember,
+	context: RuleModuleContext,
+): Identifier | undefined => {
 	const decorator = member.meta?.node?.decorator;
 
 	if (decorator == null) {
@@ -26,13 +34,13 @@ const getDecoratorIdentifier = (member: ComponentMember, context: RuleModuleCont
  * they were defined with.
  */
 const rule: RuleModule = {
-	id: "no-property-visibility-mismatch",
+	id: 'no-property-visibility-mismatch',
 	meta: {
-		priority: "medium"
+		priority: 'medium',
 	},
 	visitComponentMember(member, context) {
 		// Only run this rule on members of "property" kind
-		if (member.kind !== "property") {
+		if (member.kind !== 'property') {
 			return;
 		}
 
@@ -44,12 +52,12 @@ const rule: RuleModule = {
 
 		// Get the decorator of interest
 		const decoratorName = decoratorIdentifier.text;
-		const hasInternalDecorator = decoratorName === "state";
-		const hasPropertyDecorator = decoratorName === "property";
+		const hasInternalDecorator = decoratorName === 'state';
+		const hasPropertyDecorator = decoratorName === 'property';
 
 		// Handle cases where @state decorator is used, but the property is public
-		if (hasInternalDecorator && (member.visibility === "public" || member.visibility == null)) {
-			const inJsFile = context.file.fileName.endsWith(".js");
+		if (hasInternalDecorator && (member.visibility === 'public' || member.visibility == null)) {
+			const inJsFile = context.file.fileName.endsWith('.js');
 
 			context.report({
 				location: rangeFromNode(decoratorIdentifier),
@@ -70,22 +78,24 @@ const rule: RuleModule = {
 								}
 
 								// The modifiers the user can choose to add to fix this warning/error
-								const modifiers = ["protected", "private"];
+								const modifiers = ['protected', 'private'];
 
 								// Get the public modifier if any. If one exists, we want to change that one.
-								const publicModifier = propertyDeclaration.modifiers?.find(modifier => modifier.kind === context.ts.SyntaxKind.PublicKeyword);
+								const publicModifier = propertyDeclaration.modifiers?.find(
+									(modifier) => modifier.kind === context.ts.SyntaxKind.PublicKeyword,
+								);
 
 								if (publicModifier != null) {
 									// Return actions that can replace the modifier
-									return modifiers.map(keyword => ({
+									return modifiers.map((keyword) => ({
 										message: `Change to '${keyword}'`,
 										actions: [
 											{
-												kind: "changeRange",
+												kind: 'changeRange',
 												range: rangeFromNode(publicModifier),
-												newText: keyword
-											} as RuleFixActionChangeRange
-										]
+												newText: keyword,
+											} as RuleFixActionChangeRange,
+										],
 									}));
 								}
 
@@ -93,29 +103,29 @@ const rule: RuleModule = {
 								const propertyIdentifier = propertyDeclaration.name;
 								if (propertyIdentifier != null) {
 									// Return actions that can add a modifier in front of the identifier
-									return modifiers.map(keyword => ({
+									return modifiers.map((keyword) => ({
 										message: `Add '${keyword}' modifier`,
 										actions: [
 											{
-												kind: "changeRange",
+												kind: 'changeRange',
 												range: makeSourceFileRange({
 													start: propertyIdentifier.getStart(),
-													end: propertyIdentifier.getStart()
+													end: propertyIdentifier.getStart(),
 												}),
-												newText: `${keyword} `
-											} as RuleFixActionChangeRange
-										]
+												newText: `${keyword} `,
+											} as RuleFixActionChangeRange,
+										],
 									}));
 								}
 
 								return [];
-							}
-						})
+							},
+						}),
 			});
 		}
 
 		// Handle cases where @property decorator is used, but the property is not public
-		else if (hasPropertyDecorator && member.visibility !== "public") {
+		else if (hasPropertyDecorator && member.visibility !== 'public') {
 			// If the Lit `state` option is set on the decorator, then that is also considered valid
 			if (member.meta?.state) {
 				return;
@@ -132,37 +142,42 @@ const rule: RuleModule = {
 					// Change identifier to "internal property"
 					const actions: RuleFixAction[] = [
 						{
-							kind: "changeIdentifier",
+							kind: 'changeIdentifier',
 							identifier: decoratorIdentifier,
-							newText
-						}
+							newText,
+						},
 					];
 
 					// Find the object literal node (the config of the "@property" decorator)
-					const objectLiteralNode = findChild<ObjectLiteralExpression>(decoratorIdentifier.parent, node =>
-						context.ts.isObjectLiteralExpression(node)
+					const objectLiteralNode = findChild<ObjectLiteralExpression>(
+						decoratorIdentifier.parent,
+						(node) => context.ts.isObjectLiteralExpression(node),
 					);
 
 					if (objectLiteralNode != null) {
 						// Remove the configuration if the config doesn't have any shared properties with the "state" config
-						const stateConfigProperties = ["hasChanged"];
-						if (!objectLiteralNode.properties?.some(propertyNode => stateConfigProperties.includes(propertyNode.name?.getText() || ""))) {
+						const stateConfigProperties = ['hasChanged'];
+						if (
+							!objectLiteralNode.properties?.some((propertyNode) =>
+								stateConfigProperties.includes(propertyNode.name?.getText() || ''),
+							)
+						) {
 							actions.push({
-								kind: "changeRange",
+								kind: 'changeRange',
 								range: rangeFromNode(objectLiteralNode),
-								newText: ""
+								newText: '',
 							});
 						}
 					}
 
 					return {
 						message: `Change to '${newText}'`,
-						actions
+						actions,
 					};
-				}
+				},
 			});
 		}
-	}
+	},
 };
 
 export default rule;

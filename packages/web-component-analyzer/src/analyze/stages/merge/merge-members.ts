@@ -1,13 +1,19 @@
-import type { TypeChecker } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { PriorityKind } from "../../flavors/analyzer-flavor";
-import type { ComponentMember, ComponentMemberAttribute, ComponentMemberProperty } from "../../types/features/component-member";
-import { mergeJsDoc, mergeModifiers } from "./merge-util";
+import type { TypeChecker } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { PriorityKind } from '../../flavors/analyzer-flavor';
+import type {
+	ComponentMember,
+	ComponentMemberAttribute,
+	ComponentMemberProperty,
+} from '../../types/features/component-member';
+
+import { mergeJsDoc, mergeModifiers } from './merge-util';
 
 const priorityValueMap: Record<PriorityKind, number> = {
 	low: 0,
 	medium: 1,
-	high: 2
+	high: 2,
 };
 
 interface MergeMap {
@@ -20,14 +26,17 @@ interface MergeMap {
  * @param members
  * @param context
  */
-export function mergeMembers(members: ComponentMember[], context: AnalyzerVisitContext): ComponentMember[] {
+export function mergeMembers(
+	members: ComponentMember[],
+	context: AnalyzerVisitContext,
+): ComponentMember[] {
 	// Start merging by sorting member results from high to low priority.
 	// If two priorities are the same: prioritize the first found element
 	// From node 11, equal elements keep their order after sort, but not in node 10
 	// Therefore we use "indexOf" to return correct order if two priorities are equal
 	members = [...members].sort((a, b) => {
-		const vA = priorityValueMap[a.priority || "low"];
-		const vB = priorityValueMap[b.priority || "low"];
+		const vA = priorityValueMap[a.priority || 'low'];
+		const vB = priorityValueMap[b.priority || 'low'];
 
 		if (vA === vB) {
 			const iA = members.indexOf(a);
@@ -43,7 +52,7 @@ export function mergeMembers(members: ComponentMember[], context: AnalyzerVisitC
 	// These are stored in maps for speed, because we are going to lookup a member per each memberResult
 	const mergeMap: MergeMap = {
 		props: new Map<string, ComponentMemberProperty>(),
-		attrs: new Map<string, ComponentMemberAttribute>()
+		attrs: new Map<string, ComponentMemberAttribute>(),
 	};
 
 	// Merge all members one by one adding them to the merge map
@@ -66,17 +75,20 @@ export function mergeMembers(members: ComponentMember[], context: AnalyzerVisitC
 
 		// Add to merge map
 		switch (newMember.kind) {
-			case "attribute":
+			case 'attribute':
 				mergeMap.attrs.set(newMember.attrName, newMember);
 				break;
-			case "property":
+			case 'property':
 				mergeMap.props.set(newMember.propName, newMember);
 				break;
 		}
 	}
 
 	// Return merged results with only "high" priorities
-	return [...mergeMap.props.values(), ...mergeMap.attrs.values()].map(member => ({ ...member, priority: "high" }));
+	return [...mergeMap.props.values(), ...mergeMap.attrs.values()].map((member) => ({
+		...member,
+		priority: 'high',
+	}));
 }
 
 /**
@@ -86,10 +98,10 @@ export function mergeMembers(members: ComponentMember[], context: AnalyzerVisitC
  */
 function clearMergeMapWithMember(member: ComponentMember, mergeMap: MergeMap) {
 	switch (member.kind) {
-		case "attribute":
+		case 'attribute':
 			mergeMap.attrs.delete(member.attrName);
 			break;
-		case "property":
+		case 'property':
 			mergeMap.props.delete(member.propName);
 			if (member.attrName != null) {
 				mergeMap.attrs.delete(member.attrName);
@@ -103,7 +115,10 @@ function clearMergeMapWithMember(member: ComponentMember, mergeMap: MergeMap) {
  * @param similar
  * @param mergeMap
  */
-function findMemberToMerge(similar: ComponentMember, mergeMap: MergeMap): ComponentMember | undefined {
+function findMemberToMerge(
+	similar: ComponentMember,
+	mergeMap: MergeMap,
+): ComponentMember | undefined {
 	const attrName = similar.attrName; //?.toLowerCase(); // (similar.kind === "attribute" && similar.attrName.toLowerCase()) || undefined;
 	const propName = similar.propName; /*?.toLowerCase()*/ //(similar.kind === "property" && similar.propName.toLowerCase()) || undefined;
 
@@ -144,9 +159,13 @@ function findMemberToMerge(similar: ComponentMember, mergeMap: MergeMap): Compon
  * @param rightMember
  * @param checker
  */
-function mergeMemberIntoMember<T extends ComponentMemberProperty | ComponentMemberAttribute>(leftMember: T, rightMember: T, checker: TypeChecker): T {
+function mergeMemberIntoMember<T extends ComponentMemberProperty | ComponentMemberAttribute>(
+	leftMember: T,
+	rightMember: T,
+	checker: TypeChecker,
+): T {
 	// Always prioritize merging attribute into property if possible
-	if (leftMember.kind === "attribute" && rightMember.kind === "property") {
+	if (leftMember.kind === 'attribute' && rightMember.kind === 'property') {
 		return mergeMemberIntoMember(rightMember, leftMember, checker);
 	}
 
@@ -155,9 +174,9 @@ function mergeMemberIntoMember<T extends ComponentMemberProperty | ComponentMemb
 		attrName: leftMember.attrName ?? rightMember.attrName,
 		type: (() => {
 			// Always prioritize a "property" over an "attribute" when merging types
-			if (leftMember.kind === rightMember.kind || leftMember.kind === "property") {
+			if (leftMember.kind === rightMember.kind || leftMember.kind === 'property') {
 				return leftMember.type ?? rightMember.type;
-			} else if (rightMember.kind === "property") {
+			} else if (rightMember.kind === 'property') {
 				return rightMember.type ?? leftMember.type;
 			} else {
 				return;
@@ -171,6 +190,6 @@ function mergeMemberIntoMember<T extends ComponentMemberProperty | ComponentMemb
 		required: leftMember.required ?? rightMember.required,
 		visibility: leftMember.visibility ?? rightMember.visibility,
 		deprecated: leftMember.deprecated ?? rightMember.deprecated,
-		declaration: rightMember.declaration ?? leftMember.declaration
+		declaration: rightMember.declaration ?? leftMember.declaration,
 	};
 }

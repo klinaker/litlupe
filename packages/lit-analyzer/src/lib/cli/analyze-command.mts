@@ -1,17 +1,20 @@
-import chalk from "chalk";
-import { appendFileSync, writeFileSync } from "fs";
-import type { Program, SourceFile } from "typescript";
-import { DefaultLitAnalyzerContext } from "../analyze/default-lit-analyzer-context.js";
-import { LitAnalyzer } from "../analyze/lit-analyzer.js";
-import type { LitAnalyzerConfig } from "../analyze/lit-analyzer-config.js";
-import { makeConfig } from "../analyze/lit-analyzer-config.js";
-import { analyzeGlobs } from "./analyze-globs.mjs";
-import { readLitAnalyzerConfigFromTsConfig } from "./compile.mjs";
-import { CodeDiagnosticFormatter } from "./format/code-diagnostic-formatter.mjs";
-import type { AnalysisStats, DiagnosticFormatter } from "./format/diagnostic-formatter.mjs";
-import { ListDiagnosticFormatter } from "./format/list-diagnostic-formatter.mjs";
-import { MarkdownDiagnosticFormatter } from "./format/markdown-formatter.mjs";
-import type { FormatterFormat, LitAnalyzerCliConfig } from "./lit-analyzer-cli-config.mjs";
+import type { Program, SourceFile } from 'typescript';
+
+import chalk from 'chalk';
+import { appendFileSync, writeFileSync } from 'fs';
+
+import type { LitAnalyzerConfig } from '../analyze/lit-analyzer-config.js';
+import type { AnalysisStats, DiagnosticFormatter } from './format/diagnostic-formatter.mjs';
+import type { FormatterFormat, LitAnalyzerCliConfig } from './lit-analyzer-cli-config.mjs';
+
+import { DefaultLitAnalyzerContext } from '../analyze/default-lit-analyzer-context.js';
+import { makeConfig } from '../analyze/lit-analyzer-config.js';
+import { LitAnalyzer } from '../analyze/lit-analyzer.js';
+import { analyzeGlobs } from './analyze-globs.mjs';
+import { readLitAnalyzerConfigFromTsConfig } from './compile.mjs';
+import { CodeDiagnosticFormatter } from './format/code-diagnostic-formatter.mjs';
+import { ListDiagnosticFormatter } from './format/list-diagnostic-formatter.mjs';
+import { MarkdownDiagnosticFormatter } from './format/markdown-formatter.mjs';
 
 function printText(text: string, config: LitAnalyzerCliConfig) {
 	if (config.outFile != null) {
@@ -27,12 +30,15 @@ function printText(text: string, config: LitAnalyzerCliConfig) {
  * @param globs
  * @param cliConfig
  */
-export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliConfig): Promise<boolean> {
+export async function analyzeCommand(
+	globs: string[],
+	cliConfig: LitAnalyzerCliConfig,
+): Promise<boolean> {
 	let program: Program | undefined = undefined;
 	const context = new DefaultLitAnalyzerContext({
 		getProgram() {
 			return program!;
-		}
+		},
 	});
 
 	// Read config from tsconfig.json
@@ -49,8 +55,8 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 		// Also merge rules deep
 		rules: {
 			...(configFromTS.rules || {}),
-			...(configFromCLI.rules || {})
-		}
+			...(configFromCLI.rules || {}),
+		},
 	};
 
 	// Generate final config based on CLI and "tsconfig.json"
@@ -60,13 +66,19 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 	context.updateConfig(tsPluginConfig);
 
 	// Debug config
-	context.logger.verbose("Lit Analyzer Configuration", tsPluginConfig);
+	context.logger.verbose('Lit Analyzer Configuration', tsPluginConfig);
 
 	const analyzer = new LitAnalyzer(context);
 
-	const stats: AnalysisStats = { errors: 0, warnings: 0, filesWithProblems: 0, totalFiles: 0, diagnostics: 0 };
+	const stats: AnalysisStats = {
+		errors: 0,
+		warnings: 0,
+		filesWithProblems: 0,
+		totalFiles: 0,
+		diagnostics: 0,
+	};
 
-	const formatter = getFormatter(cliConfig.format || "code");
+	const formatter = getFormatter(cliConfig.format || 'code');
 
 	const timeMap = new Map<string, number>();
 
@@ -77,13 +89,13 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 				console.log(`\n${chalk.red("  ✖ Couldn't find any files to analyze")}`);
 			} else {
 				// eslint-disable-next-line no-console
-				console.log(`Analyzing ${filePaths.length} file${filePaths.length === 1 ? "" : "s"}...`);
+				console.log(`Analyzing ${filePaths.length} file${filePaths.length === 1 ? '' : 's'}...`);
 			}
 		},
 		willAnalyzeFiles(filePaths: string[]): void {
 			// Prepare output file
 			if (cliConfig.outFile != null) {
-				writeFileSync(cliConfig.outFile, "");
+				writeFileSync(cliConfig.outFile, '');
 			}
 		},
 		analyzeSourceFile(file: SourceFile, options: { program: Program }): void | boolean {
@@ -103,7 +115,9 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 			timeMap.set(file.fileName, time);
 
 			// Filter all diagnostics by "error" if "quiet" option is active
-			diagnostics = cliConfig.quiet ? diagnostics.filter(d => d.severity === "error") : diagnostics;
+			diagnostics = cliConfig.quiet
+				? diagnostics.filter((d) => d.severity === 'error')
+				: diagnostics;
 
 			// Print the diagnostic text based on the formatter
 			const fileDiagnosticsText = formatter.diagnosticTextForFile(file, diagnostics, cliConfig);
@@ -117,8 +131,11 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 
 			// Add stats if there are more than 0 diagnostics
 			if (diagnostics.length > 0) {
-				stats.errors += diagnostics.reduce((sum, d) => (d.severity === "error" ? sum + 1 : sum), 0);
-				stats.warnings += diagnostics.reduce((sum, d) => (d.severity === "warning" ? sum + 1 : sum), 0);
+				stats.errors += diagnostics.reduce((sum, d) => (d.severity === 'error' ? sum + 1 : sum), 0);
+				stats.warnings += diagnostics.reduce(
+					(sum, d) => (d.severity === 'warning' ? sum + 1 : sum),
+					0,
+				);
 				stats.filesWithProblems += 1;
 
 				// Fail fast if "failFast" is true and the command is not successful
@@ -126,7 +143,7 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 					return false;
 				}
 			}
-		}
+		},
 	});
 
 	// Print summary text
@@ -137,9 +154,11 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 
 	// Print debugging
 	if (cliConfig.debug) {
-		const sortedTimeArray = Array.from(timeMap.entries()).sort(([, timeA], [, timeB]) => (timeA > timeB ? 1 : -1));
+		const sortedTimeArray = Array.from(timeMap.entries()).sort(([, timeA], [, timeB]) =>
+			timeA > timeB ? 1 : -1,
+		);
 		// eslint-disable-next-line no-console
-		console.log(sortedTimeArray.map(([fileName, time]) => `${fileName}: ${time}ms`).join("\n"));
+		console.log(sortedTimeArray.map(([fileName, time]) => `${fileName}: ${time}ms`).join('\n'));
 	}
 
 	// Return if this command was successful or not
@@ -148,11 +167,11 @@ export async function analyzeCommand(globs: string[], cliConfig: LitAnalyzerCliC
 
 function getFormatter(format: FormatterFormat): DiagnosticFormatter {
 	switch (format) {
-		case "list":
+		case 'list':
 			return new ListDiagnosticFormatter();
-		case "code":
+		case 'code':
 			return new CodeDiagnosticFormatter();
-		case "markdown":
+		case 'markdown':
 			return new MarkdownDiagnosticFormatter();
 		default:
 			throw new Error(`Unknown format: '${format}'`);
@@ -179,7 +198,9 @@ function isSuccessful(stats: AnalysisStats, config: LitAnalyzerCliConfig): boole
 	return true;
 }
 
-function readLitAnalyzerConfigFromCliConfig(cliConfig: LitAnalyzerCliConfig): Partial<LitAnalyzerConfig> {
+function readLitAnalyzerConfigFromCliConfig(
+	cliConfig: LitAnalyzerCliConfig,
+): Partial<LitAnalyzerConfig> {
 	const config: Partial<LitAnalyzerConfig> = {};
 
 	config.rules = cliConfig.rules;
@@ -191,7 +212,7 @@ function readLitAnalyzerConfigFromCliConfig(cliConfig: LitAnalyzerCliConfig): Pa
 
 	// Assign "logging" based on "debug" option from the CLI command
 	if (cliConfig.debug != null) {
-		config.logging = cliConfig.debug ? "verbose" : "off";
+		config.logging = cliConfig.debug ? 'verbose' : 'off';
 	}
 
 	// Assign "maxProjectImportDepth" setting from the CLI command (which overwrites tsconfig rules)

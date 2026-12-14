@@ -1,8 +1,13 @@
-import type { ExecutionContext } from "ava";
-import type { LitAnalyzerRuleId } from "../../lib/analyze/lit-analyzer-config.js";
-import type { LitDiagnostic } from "../../lib/analyze/types/lit-diagnostic.js";
+import type { ExecutionContext } from 'ava';
 
-export function hasDiagnostic(t: ExecutionContext, diagnostics: LitDiagnostic[], ruleName: LitAnalyzerRuleId): void {
+import type { LitAnalyzerRuleId } from '../../lib/analyze/lit-analyzer-config.js';
+import type { LitDiagnostic } from '../../lib/analyze/types/lit-diagnostic.js';
+
+export function hasDiagnostic(
+	t: ExecutionContext,
+	diagnostics: LitDiagnostic[],
+	ruleName: LitAnalyzerRuleId,
+): void {
 	if (diagnostics.length !== 1) {
 		prettyLogDiagnostics(t, diagnostics);
 	}
@@ -18,5 +23,5 @@ export function hasNoDiagnostics(t: ExecutionContext, diagnostics: LitDiagnostic
 }
 
 function prettyLogDiagnostics(t: ExecutionContext, diagnostics: LitDiagnostic[]) {
-	t.log(diagnostics.map(diagnostic => `${diagnostic.source}: ${diagnostic.message}`));
+	t.log(diagnostics.map((diagnostic) => `${diagnostic.source}: ${diagnostic.message}`));
 }

@@ -1,6 +1,7 @@
-import type { SimpleType } from "ts-simple-type";
-import { typeToString } from "ts-simple-type";
-import type { Type, TypeChecker } from "typescript";
+import type { SimpleType } from 'ts-simple-type';
+import type { Type, TypeChecker } from 'typescript';
+
+import { typeToString } from 'ts-simple-type';
 
 /**
  * Returns a "type hint" from a type
@@ -9,9 +10,16 @@ import type { Type, TypeChecker } from "typescript";
  * @param checker
  * @param config
  */
-export function getTypeHintFromType(type: string | Type | SimpleType | undefined, checker: TypeChecker): string | undefined {
-	if (type == null) return undefined;
-	if (typeof type === "string") return type;
+export function getTypeHintFromType(
+	type: string | Type | SimpleType | undefined,
+	checker: TypeChecker,
+): string | undefined {
+	if (type == null) {
+		return undefined;
+	}
+	if (typeof type === 'string') {
+		return type;
+	}
 
 	let typeHint: string;
 
@@ -35,12 +43,20 @@ export function getTypeHintFromType(type: string | Type | SimpleType | undefined
 	typeHint = typeToString(type, checker);
 
 	// Replace "anys" and "{}" with more human friendly representations
-	if (typeHint === "any") return undefined;
-	if (typeHint === "any[]") return "array";
-	if (typeHint === "{}") return "object";
+	if (typeHint === 'any') {
+		return undefined;
+	}
+	if (typeHint === 'any[]') {
+		return 'array';
+	}
+	if (typeHint === '{}') {
+		return 'object';
+	}
 
 	// "CustomEvent<unknown>" and "Event" of no interest
-	if (typeHint === "CustomEvent<unknown>" || typeHint === "Event") return undefined;
+	if (typeHint === 'CustomEvent<unknown>' || typeHint === 'Event') {
+		return undefined;
+	}
 
 	return typeHint;
 }

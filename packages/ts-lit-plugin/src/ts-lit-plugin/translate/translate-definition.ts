@@ -1,12 +1,13 @@
-import type { LitDefinition, LitDefinitionTarget } from "@jackolope/lit-analyzer";
-import type { DefinitionInfo, DefinitionInfoAndBoundSpan } from "typescript";
-import { tsModule } from "../../ts-module.js";
-import { translateRange } from "./translate-range.js";
+import type { LitDefinition, LitDefinitionTarget } from '@jackolope/lit-analyzer';
+import type { DefinitionInfo, DefinitionInfoAndBoundSpan } from 'typescript';
+
+import { tsModule } from '../../ts-module.js';
+import { translateRange } from './translate-range.js';
 
 export function translateDefinition(definition: LitDefinition): DefinitionInfoAndBoundSpan {
 	return {
 		definitions: definition.targets.map(translateDefinitionInfo),
-		textSpan: translateRange(definition.fromRange)
+		textSpan: translateRange(definition.fromRange),
 	};
 }
 
@@ -17,19 +18,19 @@ function translateDefinitionInfo(target: LitDefinitionTarget): DefinitionInfo {
 	let targetName: string;
 
 	switch (target.kind) {
-		case "range":
+		case 'range':
 			targetStart = target.range.start;
 			targetEnd = target.range.end;
 			targetFileName = target.sourceFile.fileName;
-			targetName = target.name || "";
+			targetName = target.name || '';
 			break;
 
-		case "node": {
+		case 'node': {
 			const node = target.node;
 			targetStart = node.getStart();
 			targetEnd = node.getEnd();
 			targetFileName = node.getSourceFile().fileName;
-			targetName = target.name || (tsModule.ts.isIdentifier(node) ? node.getText() : "");
+			targetName = target.name || (tsModule.ts.isIdentifier(node) ? node.getText() : '');
 			break;
 		}
 	}
@@ -38,11 +39,11 @@ function translateDefinitionInfo(target: LitDefinitionTarget): DefinitionInfo {
 		name: targetName,
 		textSpan: {
 			start: targetStart,
-			length: targetEnd - targetStart
+			length: targetEnd - targetStart,
 		},
 		fileName: targetFileName,
 		containerName: targetFileName,
 		kind: tsModule.ts.ScriptElementKind.memberVariableElement,
-		containerKind: tsModule.ts.ScriptElementKind.functionElement
+		containerKind: tsModule.ts.ScriptElementKind.functionElement,
 	};
 }

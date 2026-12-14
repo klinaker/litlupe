@@ -1,8 +1,11 @@
 {
 	"name": "dev",
 	"version": "1.0.0",
-	"description": "",
 	"private": true,
+	"description": "",
+	"keywords": [],
+	"license": "MIT",
+	"author": "",
 	"type": "module",
 	"dependencies": {
 		"@jackolope/ts-lit-plugin": "workspace:*",
@@ -11,9 +14,6 @@
 	"devDependencies": {
 		"typescript": "~5.8.3"
 	},
-	"keywords": [],
-	"author": "",
-	"license": "MIT",
 	"engines": {
 		"node": ">=20"
 	}

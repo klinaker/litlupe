@@ -1,29 +1,31 @@
-import type { FormatCodeSettings, SourceFile } from "typescript";
-import { ComponentAnalyzer } from "./component-analyzer/component-analyzer.js";
-import { LitCssDocumentAnalyzer } from "./document-analyzer/css/lit-css-document-analyzer.js";
-import type { LitIndexEntry } from "./document-analyzer/html/lit-html-document-analyzer.js";
-import { LitHtmlDocumentAnalyzer } from "./document-analyzer/html/lit-html-document-analyzer.js";
-import { renameLocationsForTagName } from "./document-analyzer/html/rename-locations/rename-locations-for-tag-name.js";
-import type { LitAnalyzerContext } from "./lit-analyzer-context.js";
-import { CssDocument } from "./parse/document/text-document/css-document/css-document.js";
-import { HtmlDocument } from "./parse/document/text-document/html-document/html-document.js";
-import type { TextDocument } from "./parse/document/text-document/text-document.js";
-import { setTypescriptModule } from "./ts-module.js";
-import type { LitClosingTagInfo } from "./types/lit-closing-tag-info.js";
-import type { LitCodeFix } from "./types/lit-code-fix.js";
-import type { LitCompletion } from "./types/lit-completion.js";
-import type { LitCompletionDetails } from "./types/lit-completion-details.js";
-import type { LitDefinition } from "./types/lit-definition.js";
-import type { LitDiagnostic } from "./types/lit-diagnostic.js";
-import type { LitFormatEdit } from "./types/lit-format-edit.js";
-import type { LitQuickInfo } from "./types/lit-quick-info.js";
-import type { LitRenameInfo } from "./types/lit-rename-info.js";
-import type { LitRenameLocation } from "./types/lit-rename-location.js";
-import type { DocumentOffset, Range, SourceFilePosition } from "./types/range.js";
-import { arrayFlat } from "./util/array-util.js";
-import { getNodeAtPosition, nodeIntersects } from "./util/ast-util.js";
-import { iterableFirst } from "./util/iterable-util.js";
-import { makeSourceFileRange, sfRangeToDocumentRange } from "./util/range-util.js";
+import type { FormatCodeSettings, SourceFile } from 'typescript';
+
+import type { LitIndexEntry } from './document-analyzer/html/lit-html-document-analyzer.js';
+import type { LitAnalyzerContext } from './lit-analyzer-context.js';
+import type { TextDocument } from './parse/document/text-document/text-document.js';
+import type { LitClosingTagInfo } from './types/lit-closing-tag-info.js';
+import type { LitCodeFix } from './types/lit-code-fix.js';
+import type { LitCompletionDetails } from './types/lit-completion-details.js';
+import type { LitCompletion } from './types/lit-completion.js';
+import type { LitDefinition } from './types/lit-definition.js';
+import type { LitDiagnostic } from './types/lit-diagnostic.js';
+import type { LitFormatEdit } from './types/lit-format-edit.js';
+import type { LitQuickInfo } from './types/lit-quick-info.js';
+import type { LitRenameInfo } from './types/lit-rename-info.js';
+import type { LitRenameLocation } from './types/lit-rename-location.js';
+import type { DocumentOffset, Range, SourceFilePosition } from './types/range.js';
+
+import { ComponentAnalyzer } from './component-analyzer/component-analyzer.js';
+import { LitCssDocumentAnalyzer } from './document-analyzer/css/lit-css-document-analyzer.js';
+import { LitHtmlDocumentAnalyzer } from './document-analyzer/html/lit-html-document-analyzer.js';
+import { renameLocationsForTagName } from './document-analyzer/html/rename-locations/rename-locations-for-tag-name.js';
+import { CssDocument } from './parse/document/text-document/css-document/css-document.js';
+import { HtmlDocument } from './parse/document/text-document/html-document/html-document.js';
+import { setTypescriptModule } from './ts-module.js';
+import { arrayFlat } from './util/array-util.js';
+import { getNodeAtPosition, nodeIntersects } from './util/ast-util.js';
+import { iterableFirst } from './util/iterable-util.js';
+import { makeSourceFileRange, sfRangeToDocumentRange } from './util/range-util.js';
 
 export class LitAnalyzer {
 	private litHtmlDocumentAnalyzer = new LitHtmlDocumentAnalyzer();
@@ -36,11 +38,16 @@ export class LitAnalyzer {
 		setTypescriptModule(context.ts);
 	}
 
-	getDefinitionAtPosition(file: SourceFile, position: SourceFilePosition): LitDefinition | undefined {
+	getDefinitionAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+	): LitDefinition | undefined {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
-		if (document == null) return undefined;
+		if (document == null) {
+			return undefined;
+		}
 
 		this.context.updateComponents(file);
 
@@ -73,7 +80,9 @@ export class LitAnalyzer {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
-		if (document == null) return undefined;
+		if (document == null) {
+			return undefined;
+		}
 
 		this.context.updateComponents(file);
 
@@ -85,7 +94,10 @@ export class LitAnalyzer {
 		return;
 	}
 
-	getRenameInfoAtPosition(file: SourceFile, position: SourceFilePosition): LitRenameInfo | undefined {
+	getRenameInfoAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+	): LitRenameInfo | undefined {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
@@ -97,19 +109,27 @@ export class LitAnalyzer {
 			}
 		} else {
 			const nodeUnderCursor = getNodeAtPosition(file, position);
-			if (nodeUnderCursor == null) return undefined;
+			if (nodeUnderCursor == null) {
+				return undefined;
+			}
 
 			if (this.context.ts.isStringLiteralLike(nodeUnderCursor)) {
 				const tagName = nodeUnderCursor.text;
 				const definition = this.context.definitionStore.getDefinitionForTagName(tagName);
 
-				if (definition != null && nodeIntersects(nodeUnderCursor, iterableFirst(definition.tagNameNodes)!)) {
+				if (
+					definition != null &&
+					nodeIntersects(nodeUnderCursor, iterableFirst(definition.tagNameNodes)!)
+				) {
 					return {
 						fullDisplayName: tagName,
 						displayName: tagName,
-						range: makeSourceFileRange({ start: nodeUnderCursor.getStart() + 1, end: nodeUnderCursor.getEnd() - 1 }),
-						kind: "label",
-						target: definition
+						range: makeSourceFileRange({
+							start: nodeUnderCursor.getStart() + 1,
+							end: nodeUnderCursor.getEnd() - 1,
+						}),
+						kind: 'label',
+						target: definition,
 					};
 				}
 			}
@@ -117,31 +137,45 @@ export class LitAnalyzer {
 		return;
 	}
 
-	getRenameLocationsAtPosition(file: SourceFile, position: SourceFilePosition): LitRenameLocation[] {
+	getRenameLocationsAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+	): LitRenameLocation[] {
 		this.context.setContextBase({ file });
 
 		const renameInfo = this.getRenameInfoAtPosition(file, position);
-		if (renameInfo == null) return [];
+		if (renameInfo == null) {
+			return [];
+		}
 
-		if ("document" in renameInfo) {
+		if ('document' in renameInfo) {
 			const document = renameInfo.document;
 			const offset = document.virtualDocument.sfPositionToDocumentOffset(position);
 
 			if (document instanceof CssDocument) {
 				return [];
 			} else {
-				return this.litHtmlDocumentAnalyzer.getRenameLocationsAtOffset(document, offset, this.context);
+				return this.litHtmlDocumentAnalyzer.getRenameLocationsAtOffset(
+					document,
+					offset,
+					this.context,
+				);
 			}
 		} else {
 			return renameLocationsForTagName(renameInfo.target.tagName, this.context);
 		}
 	}
 
-	getClosingTagAtPosition(file: SourceFile, position: SourceFilePosition): LitClosingTagInfo | undefined {
+	getClosingTagAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+	): LitClosingTagInfo | undefined {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
-		if (document == null) return undefined;
+		if (document == null) {
+			return undefined;
+		}
 
 		this.context.updateComponents(file);
 
@@ -151,26 +185,47 @@ export class LitAnalyzer {
 		return;
 	}
 
-	getCompletionDetailsAtPosition(file: SourceFile, position: SourceFilePosition, name: string): LitCompletionDetails | undefined {
+	getCompletionDetailsAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+		name: string,
+	): LitCompletionDetails | undefined {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
-		if (document == null) return undefined;
+		if (document == null) {
+			return undefined;
+		}
 
 		if (document instanceof CssDocument) {
-			return this.litCssDocumentAnalyzer.getCompletionDetailsAtOffset(document, offset, name, this.context);
+			return this.litCssDocumentAnalyzer.getCompletionDetailsAtOffset(
+				document,
+				offset,
+				name,
+				this.context,
+			);
 		} else if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getCompletionDetailsAtOffset(document, offset, name, this.context);
+			return this.litHtmlDocumentAnalyzer.getCompletionDetailsAtOffset(
+				document,
+				offset,
+				name,
+				this.context,
+			);
 		}
 		return;
 	}
 
-	getCompletionsAtPosition(file: SourceFile, position: SourceFilePosition): LitCompletion[] | undefined {
+	getCompletionsAtPosition(
+		file: SourceFile,
+		position: SourceFilePosition,
+	): LitCompletion[] | undefined {
 		this.context.setContextBase({ file });
 
 		const { document, offset } = this.getDocumentAndOffsetAtPosition(file, position);
 
-		if (document == null) return undefined;
+		if (document == null) {
+			return undefined;
+		}
 
 		this.context.updateComponents(file);
 
@@ -238,14 +293,22 @@ export class LitAnalyzer {
 
 		// Return fixes for intersecting document
 		if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getCodeFixesAtOffsetRange(document, sfRangeToDocumentRange(document, sourceFileRange), this.context);
+			return this.litHtmlDocumentAnalyzer.getCodeFixesAtOffsetRange(
+				document,
+				sfRangeToDocumentRange(document, sourceFileRange),
+				this.context,
+			);
 		}
 
 		// Else, return fixes for components in this file
 		else {
 			const definitions = this.context.definitionStore.getDefinitionsWithDeclarationInFile(file);
 			for (const definition of definitions) {
-				const result = this.componentAnalyzer.getCodeFixesAtOffsetRange(definition, makeSourceFileRange(sourceFileRange), this.context);
+				const result = this.componentAnalyzer.getCodeFixesAtOffsetRange(
+					definition,
+					makeSourceFileRange(sourceFileRange),
+					this.context,
+				);
 				if (result.length > 0) {
 					return result;
 				}
@@ -253,7 +316,11 @@ export class LitAnalyzer {
 
 			const components = this.context.definitionStore.getComponentDeclarationsInFile(file);
 			for (const component of components) {
-				const result = this.componentAnalyzer.getCodeFixesAtOffsetRange(component, makeSourceFileRange(sourceFileRange), this.context);
+				const result = this.componentAnalyzer.getCodeFixesAtOffsetRange(
+					component,
+					makeSourceFileRange(sourceFileRange),
+					this.context,
+				);
 				if (result.length > 0) {
 					return result;
 				}
@@ -269,7 +336,7 @@ export class LitAnalyzer {
 		const documents = this.getDocumentsInFile(file);
 
 		return arrayFlat(
-			documents.map(document => {
+			documents.map((document) => {
 				if (document instanceof CssDocument) {
 					return [];
 				} else if (document instanceof HtmlDocument) {
@@ -277,19 +344,23 @@ export class LitAnalyzer {
 				}
 
 				return [];
-			})
+			}),
 		);
 	}
 
 	private getDocumentAndOffsetAtPosition(
 		sourceFile: SourceFile,
-		position: SourceFilePosition
+		position: SourceFilePosition,
 	): { document: TextDocument | undefined; offset: DocumentOffset } {
-		const document = this.context.documentStore.getDocumentAtPosition(sourceFile, position, this.context.config);
+		const document = this.context.documentStore.getDocumentAtPosition(
+			sourceFile,
+			position,
+			this.context.config,
+		);
 
 		return {
 			document,
-			offset: document != null ? document.virtualDocument.sfPositionToDocumentOffset(position) : -1
+			offset: document != null ? document.virtualDocument.sfPositionToDocumentOffset(position) : -1,
 		};
 	}
 

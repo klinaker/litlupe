@@ -1,12 +1,13 @@
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentFeatureBase } from "../../types/features/component-feature";
-import type { ComponentMember } from "../../types/features/component-member";
-import { getDecorators } from "../../util/ast-util";
-import type { Node, ClassDeclaration } from "typescript";
+import type { Node, ClassDeclaration } from 'typescript';
 
-import type { ComponentMethod } from "../../types/features/component-method";
-import type { AnalyzerFlavor } from "../analyzer-flavor";
-import { getLwcComponent } from "./utils";
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { ComponentFeatureBase } from '../../types/features/component-feature';
+import type { ComponentMember } from '../../types/features/component-member';
+import type { ComponentMethod } from '../../types/features/component-method';
+import type { AnalyzerFlavor } from '../analyzer-flavor';
+
+import { getDecorators } from '../../util/ast-util';
+import { getLwcComponent } from './utils';
 
 // In LWC, the public properties & methods must be tagged with @api
 // everything else becomes protected and not accessible externally
@@ -24,7 +25,7 @@ function hasApiDecorator(node: Node | undefined, context: AnalyzerVisitContext) 
 		if (ts.isIdentifier(expression)) {
 			const identifier = expression;
 			const kind = identifier.text;
-			if (kind === "api") {
+			if (kind === 'api') {
 				return true;
 			}
 		}
@@ -33,7 +34,10 @@ function hasApiDecorator(node: Node | undefined, context: AnalyzerVisitContext) 
 	return false;
 }
 
-function findClassDeclaration(node: Node | undefined, { ts }: AnalyzerVisitContext): ClassDeclaration | undefined {
+function findClassDeclaration(
+	node: Node | undefined,
+	{ ts }: AnalyzerVisitContext,
+): ClassDeclaration | undefined {
 	while (node) {
 		if (ts.isClassDeclaration(node)) {
 			return node;
@@ -54,25 +58,25 @@ function isLWCComponent(component: ComponentFeatureBase, context: AnalyzerVisitC
 	return false;
 }
 
-export const refineFeature: AnalyzerFlavor["refineFeature"] = {
+export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 	member: (member: ComponentMember, context: AnalyzerVisitContext): ComponentMember | undefined => {
 		if (isLWCComponent(member, context)) {
-			const visibility = hasApiDecorator(member.node, context) ? "public" : "protected";
+			const visibility = hasApiDecorator(member.node, context) ? 'public' : 'protected';
 			return {
 				...member,
-				visibility
+				visibility,
 			};
 		}
 		return member;
 	},
 	method: (method: ComponentMethod, context: AnalyzerVisitContext): ComponentMethod | undefined => {
 		if (isLWCComponent(method, context)) {
-			const visibility = hasApiDecorator(method.node, context) ? "public" : "protected";
+			const visibility = hasApiDecorator(method.node, context) ? 'public' : 'protected';
 			return {
 				...method,
-				visibility
+				visibility,
 			};
 		}
 		return method;
-	}
+	},
 };

@@ -1,10 +1,18 @@
-import type { Node } from "typescript";
-import { arrayDefined } from "../../../util/array-util";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { AnalyzerDeclarationVisitContext, AnalyzerFlavor, FeatureVisitReturnTypeMap } from "../../flavors/analyzer-flavor";
-import type { ComponentFeature } from "../../types/features/component-feature";
+import type { Node } from 'typescript';
 
-export type VisitFeatureEmitMap = { [K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K][]) => void };
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type {
+	AnalyzerDeclarationVisitContext,
+	AnalyzerFlavor,
+	FeatureVisitReturnTypeMap,
+} from '../../flavors/analyzer-flavor';
+import type { ComponentFeature } from '../../types/features/component-feature';
+
+import { arrayDefined } from '../../../util/array-util';
+
+export type VisitFeatureEmitMap = {
+	[K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K][]) => void;
+};
 
 /**
  * Uses flavors to find features for a node
@@ -12,8 +20,12 @@ export type VisitFeatureEmitMap = { [K in ComponentFeature]: (result: FeatureVis
  * @param context
  * @param emitMap
  */
-export function visitFeatures<ReturnType>(node: Node, context: AnalyzerDeclarationVisitContext, emitMap: Partial<VisitFeatureEmitMap>): void {
-	const visitMaps = arrayDefined(context.flavors.map(flavor => flavor.discoverFeatures));
+export function visitFeatures<ReturnType>(
+	node: Node,
+	context: AnalyzerDeclarationVisitContext,
+	emitMap: Partial<VisitFeatureEmitMap>,
+): void {
+	const visitMaps = arrayDefined(context.flavors.map((flavor) => flavor.discoverFeatures));
 
 	visitFeaturesWithVisitMaps(node, context, visitMaps, emitMap);
 }
@@ -28,8 +40,8 @@ export function visitFeatures<ReturnType>(node: Node, context: AnalyzerDeclarati
 export function visitFeaturesWithVisitMaps<ReturnType>(
 	node: Node,
 	context: AnalyzerVisitContext,
-	visitMaps: NonNullable<AnalyzerFlavor["discoverFeatures"]>[],
-	emitMap: Partial<VisitFeatureEmitMap>
+	visitMaps: NonNullable<AnalyzerFlavor['discoverFeatures']>[],
+	emitMap: Partial<VisitFeatureEmitMap>,
 ): void {
 	for (const feature of context.config.features || []) {
 		// Visit all features: always "continue"
@@ -46,7 +58,7 @@ export function visitFeaturesWithVisitMaps<ReturnType>(
 	}
 
 	// Visit child nodes
-	node.forEachChild(child => {
+	node.forEachChild((child) => {
 		visitFeaturesWithVisitMaps(child, context, visitMaps, emitMap);
 	});
 }

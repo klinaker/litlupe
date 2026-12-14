@@ -5,7 +5,7 @@
  */
 export function arrayFlat<T>(items: (T[] | T)[]): T[] {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	if ("flat" in (items as any)) {
+	if ('flat' in (items as any)) {
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		return (items as any).flat();
 	}

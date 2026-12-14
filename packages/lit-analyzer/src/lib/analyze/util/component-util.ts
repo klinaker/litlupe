@@ -1,14 +1,22 @@
-import type { SourceFile } from "typescript";
-import type { ComponentDeclaration, ComponentDefinition } from "@jackolope/web-component-analyzer";
-import { visitAllHeritageClauses } from "@jackolope/web-component-analyzer";
+import type { ComponentDeclaration, ComponentDefinition } from '@jackolope/web-component-analyzer';
+import type { SourceFile } from 'typescript';
 
-export function getDeclarationsInFile(definition: ComponentDefinition, sourceFile: SourceFile): ComponentDeclaration[] {
+import { visitAllHeritageClauses } from '@jackolope/web-component-analyzer';
+
+export function getDeclarationsInFile(
+	definition: ComponentDefinition,
+	sourceFile: SourceFile,
+): ComponentDeclaration[] {
 	const declarations = new Set<ComponentDeclaration>();
-	emitDeclarationsInFile(definition, sourceFile, decl => declarations.add(decl));
+	emitDeclarationsInFile(definition, sourceFile, (decl) => declarations.add(decl));
 	return Array.from(declarations);
 }
 
-function emitDeclarationsInFile(definition: ComponentDefinition, sourceFile: SourceFile, emit: (decl: ComponentDeclaration) => unknown): void {
+function emitDeclarationsInFile(
+	definition: ComponentDefinition,
+	sourceFile: SourceFile,
+	emit: (decl: ComponentDeclaration) => unknown,
+): void {
 	const declaration = definition.declaration;
 
 	if (declaration == null) {
@@ -21,7 +29,7 @@ function emitDeclarationsInFile(definition: ComponentDefinition, sourceFile: Sou
 		}
 	}
 
-	visitAllHeritageClauses(declaration, clause => {
+	visitAllHeritageClauses(declaration, (clause) => {
 		if (clause.declaration && clause.declaration.sourceFile === sourceFile) {
 			if (emit(clause.declaration) === false) {
 				return;

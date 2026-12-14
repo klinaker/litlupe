@@ -1,21 +1,22 @@
-import type { HtmlNodeAttr } from "../../../../types/html-node/html-node-attr-types.js";
-import type { HtmlNode } from "../../../../types/html-node/html-node-types.js";
-import type { DocumentOffset, DocumentRange } from "../../../../types/range.js";
-import { intersects } from "../../../../util/range-util.js";
-import type { VirtualDocument } from "../../virtual-document/virtual-document.js";
-import { TextDocument } from "../text-document.js";
+import type { HtmlNodeAttr } from '../../../../types/html-node/html-node-attr-types.js';
+import type { HtmlNode } from '../../../../types/html-node/html-node-types.js';
+import type { DocumentOffset, DocumentRange } from '../../../../types/range.js';
+import type { VirtualDocument } from '../../virtual-document/virtual-document.js';
+
+import { intersects } from '../../../../util/range-util.js';
+import { TextDocument } from '../text-document.js';
 
 export class HtmlDocument extends TextDocument {
 	constructor(
 		virtualDocument: VirtualDocument,
-		public rootNodes: HtmlNode[]
+		public rootNodes: HtmlNode[],
 	) {
 		super(virtualDocument);
 	}
 
 	htmlAttrAreaAtOffset(offset: DocumentOffset | DocumentRange): HtmlNode | undefined {
-		return this.mapFindOne(node => {
-			const offsetNum = typeof offset === "number" ? offset : offset.end;
+		return this.mapFindOne((node) => {
+			const offsetNum = typeof offset === 'number' ? offset : offset.end;
 			if (offsetNum > node.location.name.end && intersects(offset, node.location.startTag)) {
 				// Check if the position intersects any attributes. Break if so.
 				for (const htmlAttr of node.attributes) {
@@ -31,27 +32,37 @@ export class HtmlDocument extends TextDocument {
 	}
 
 	htmlAttrAssignmentAtOffset(offset: DocumentOffset | DocumentRange): HtmlNodeAttr | undefined {
-		return this.findAttr(attr =>
-			attr.assignment != null && attr.assignment.location != null ? intersects(offset, attr.assignment.location) : false
+		return this.findAttr((attr) =>
+			attr.assignment != null && attr.assignment.location != null
+				? intersects(offset, attr.assignment.location)
+				: false,
 		);
 	}
 
 	htmlAttrNameAtOffset(offset: DocumentOffset | DocumentRange): HtmlNodeAttr | undefined {
-		return this.findAttr(attr => intersects(offset, attr.location.name));
+		return this.findAttr((attr) => intersects(offset, attr.location.name));
 	}
 
 	htmlNodeNameAtOffset(offset: DocumentOffset | DocumentRange): HtmlNode | undefined {
 		return this.findNode(
-			node => intersects(offset, node.location.name) || (node.location.endTag != null && intersects(offset, node.location.endTag))
+			(node) =>
+				intersects(offset, node.location.name) ||
+				(node.location.endTag != null && intersects(offset, node.location.endTag)),
 		);
 	}
 
-	htmlNodeOrAttrAtOffset(offset: DocumentOffset | DocumentRange): HtmlNode | HtmlNodeAttr | undefined {
+	htmlNodeOrAttrAtOffset(
+		offset: DocumentOffset | DocumentRange,
+	): HtmlNode | HtmlNodeAttr | undefined {
 		const htmlNode = this.htmlNodeNameAtOffset(offset);
-		if (htmlNode != null) return htmlNode;
+		if (htmlNode != null) {
+			return htmlNode;
+		}
 
 		const htmlAttr = this.htmlAttrNameAtOffset(offset);
-		if (htmlAttr != null) return htmlAttr;
+		if (htmlAttr != null) {
+			return htmlAttr;
+		}
 		return;
 	}
 
@@ -64,7 +75,7 @@ export class HtmlDocument extends TextDocument {
 		let closestNode: HtmlNode | undefined = undefined;
 
 		// Use 'findNode' to iterate nodes. Keep track of the closest node.
-		this.findNode(node => {
+		this.findNode((node) => {
 			if (offset < node.location.startTag.end) {
 				// Break as soon as we find a node that starts AFTER the offset.
 				// The closestNode would now be the previous found node.
@@ -80,17 +91,21 @@ export class HtmlDocument extends TextDocument {
 	}
 
 	findAttr(test: (node: HtmlNodeAttr) => boolean): HtmlNodeAttr | undefined {
-		return this.mapFindOne(node => {
+		return this.mapFindOne((node) => {
 			for (const attr of node.attributes) {
-				if (test(attr)) return attr;
+				if (test(attr)) {
+					return attr;
+				}
 			}
 			return;
 		});
 	}
 
 	findNode(test: (node: HtmlNode) => boolean): HtmlNode | undefined {
-		return this.mapFindOne(node => {
-			if (test(node)) return node;
+		return this.mapFindOne((node) => {
+			if (test(node)) {
+				return node;
+			}
 			return;
 		});
 	}
@@ -100,10 +115,10 @@ export class HtmlDocument extends TextDocument {
 
 		function childrenLoop(node: HtmlNode) {
 			items.push(map(node));
-			node.children.forEach(childNode => childrenLoop(childNode));
+			node.children.forEach((childNode) => childrenLoop(childNode));
 		}
 
-		this.rootNodes.forEach(rootNode => childrenLoop(rootNode));
+		this.rootNodes.forEach((rootNode) => childrenLoop(rootNode));
 
 		return items;
 	}

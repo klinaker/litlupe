@@ -2,13 +2,36 @@
 	"name": "@jackolope/web-component-analyzer",
 	"version": "4.0.4",
 	"description": "Utilities for analyzer the types of web components",
-	"main": "lib/cjs/api.js",
-	"module": "lib/esm/api.js",
-	"types": "lib/cjs/src/api.d.ts",
+	"keywords": [
+		"components",
+		"web",
+		"web components"
+	],
+	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
+	"bugs": {
+		"url": "https://github.com/JackRobards/lit-analyzer/issues"
+	},
+	"license": "MIT",
+	"author": "Rune Mehlsen",
+	"contributors": [
+		{
+			"name": "Rune Mehlsen",
+			"url": "https://github.com/runem",
+			"img": "https://avatars0.githubusercontent.com/u/5372940?s=400&u=43d97899257af3c47715679512919eadb07eab26&v=4"
+		}
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/JackRobards/lit-analyzer.git"
+	},
 	"files": [
 		"/lib/",
 		"cli.js"
 	],
+	"type": "commonjs",
+	"main": "lib/cjs/api.js",
+	"module": "lib/esm/api.js",
+	"types": "lib/cjs/src/api.d.ts",
 	"exports": {
 		"types": "./lib/cjs/src/api.d.ts",
 		"import": "./lib/esm/api.js",
@@ -22,9 +45,7 @@
 		"test:all": "wireit",
 		"test:current": "wireit",
 		"eslint": "eslint src test",
-		"test:watch": "ava --watch --color",
-		"prettier:check": "prettier --check \"src/**/*.{ts,tsx}\"",
-		"prettier:write": "prettier --write \"src/**/*.{ts,tsx}\""
+		"test:watch": "ava --watch --color"
 	},
 	"wireit": {
 		"build": {
@@ -68,28 +89,6 @@
 			"command": "cross-env TS_MODULE=current ava --color"
 		}
 	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/JackRobards/lit-analyzer.git"
-	},
-	"keywords": [
-		"web components",
-		"web",
-		"components"
-	],
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://github.com/runem",
-			"img": "https://avatars0.githubusercontent.com/u/5372940?s=400&u=43d97899257af3c47715679512919eadb07eab26&v=4"
-		}
-	],
-	"author": "Rune Mehlsen",
-	"license": "MIT",
-	"bugs": {
-		"url": "https://github.com/JackRobards/lit-analyzer/issues"
-	},
-	"homepage": "https://github.com/JackRobards/lit-analyzer#readme",
 	"dependencies": {
 		"ts-simple-type": "2.0.0-next.0",
 		"typescript": "~5.8.3"
@@ -116,17 +115,16 @@
 		"extensions": [
 			"ts"
 		],
-		"require": [
-			"ts-node/register"
-		],
 		"files": [
 			"test/**/*.ts",
 			"!test/helpers/**/*"
+		],
+		"require": [
+			"ts-node/register"
 		],
 		"timeout": "2m"
 	},
 	"engines": {
 		"node": ">=20"
-	},
-	"type": "commonjs"
+	}
 }

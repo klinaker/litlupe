@@ -13,7 +13,7 @@ export enum LitAnalyzerLoggerLevel {
 	ERROR = 1,
 	WARN = 2,
 	DEBUG = 3,
-	VERBOSE = 4
+	VERBOSE = 4,
 }
 
 export class DefaultLitAnalyzerLogger implements LitAnalyzerLogger {
@@ -84,15 +84,15 @@ export class DefaultLitAnalyzerLogger implements LitAnalyzerLogger {
 	protected severityPrefix(level: LitAnalyzerLoggerLevel): string {
 		switch (level) {
 			case LitAnalyzerLoggerLevel.VERBOSE:
-				return "\x1b[36mVERBOSE\x1b[0m"; // CYAN
+				return '\x1b[36mVERBOSE\x1b[0m'; // CYAN
 			case LitAnalyzerLoggerLevel.DEBUG:
-				return "\x1b[33mDEBUG\x1b[0m"; // YELLOW
+				return '\x1b[33mDEBUG\x1b[0m'; // YELLOW
 			case LitAnalyzerLoggerLevel.WARN:
-				return "\x1b[35mWARN\x1b[0m"; // PURPLE
+				return '\x1b[35mWARN\x1b[0m'; // PURPLE
 			case LitAnalyzerLoggerLevel.ERROR:
-				return "\x1b[31mERROR\x1b[0m"; // RED
+				return '\x1b[31mERROR\x1b[0m'; // RED
 			case LitAnalyzerLoggerLevel.OFF:
-				return "";
+				return '';
 		}
 	}
 }

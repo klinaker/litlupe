@@ -1,16 +1,21 @@
-import type { Node } from "typescript";
-import type { ComponentMethod } from "../../types/features/component-method";
-import { getMemberVisibilityFromNode, hasModifier } from "../../util/ast-util";
-import { getJsDoc } from "../../util/js-doc-util";
-import { lazy } from "../../util/lazy";
-import type { AnalyzerDeclarationVisitContext } from "../analyzer-flavor";
+import type { Node } from 'typescript';
+
+import type { ComponentMethod } from '../../types/features/component-method';
+import type { AnalyzerDeclarationVisitContext } from '../analyzer-flavor';
+
+import { getMemberVisibilityFromNode, hasModifier } from '../../util/ast-util';
+import { getJsDoc } from '../../util/js-doc-util';
+import { lazy } from '../../util/lazy';
 
 /**
  * Discovers methods
  * @param node
  * @param context
  */
-export function discoverMethods(node: Node, context: AnalyzerDeclarationVisitContext): ComponentMethod[] | undefined {
+export function discoverMethods(
+	node: Node,
+	context: AnalyzerDeclarationVisitContext,
+): ComponentMethod[] | undefined {
 	const { ts } = context;
 
 	// Never pick up method declaration not declared directly on the declaration node being traversed
@@ -19,7 +24,10 @@ export function discoverMethods(node: Node, context: AnalyzerDeclarationVisitCon
 	}
 
 	// class { myMethod () {} }
-	if ((ts.isMethodDeclaration(node) || ts.isMethodSignature(node)) && !hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)) {
+	if (
+		(ts.isMethodDeclaration(node) || ts.isMethodSignature(node)) &&
+		!hasModifier(node, ts.SyntaxKind.StaticKeyword, ts)
+	) {
 		// Outscope static methods for now
 		const name = node.name.getText();
 
@@ -36,8 +44,8 @@ export function discoverMethods(node: Node, context: AnalyzerDeclarationVisitCon
 				name,
 				node: node,
 				visibility: getMemberVisibilityFromNode(node, ts),
-				type: lazy(() => context.checker.getTypeAtLocation(node))
-			}
+				type: lazy(() => context.checker.getTypeAtLocation(node)),
+			},
 		];
 	}
 
@@ -45,5 +53,5 @@ export function discoverMethods(node: Node, context: AnalyzerDeclarationVisitCon
 }
 
 function isHTMLElementMethodName(name: string): boolean {
-	return ["attributeChangedCallback", "connectedCallback", "disconnectedCallback"].includes(name);
+	return ['attributeChangedCallback', 'connectedCallback', 'disconnectedCallback'].includes(name);
 }

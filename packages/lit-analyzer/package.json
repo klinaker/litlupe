@@ -2,26 +2,59 @@
 	"name": "@jackolope/lit-analyzer",
 	"version": "3.2.1",
 	"description": "CLI that type checks bindings in lit-html templates",
-	"author": "runem",
+	"keywords": [
+		"components",
+		"javascript",
+		"lit",
+		"lit-element",
+		"lit-html",
+		"tagged",
+		"template",
+		"typescript",
+		"web",
+		"web components"
+	],
 	"license": "MIT",
+	"author": "runem",
+	"contributors": [
+		{
+			"name": "Rune Mehlsen",
+			"url": "https://twitter.com/runemehlsen",
+			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
+		},
+		{
+			"name": "Andreas Mehlsen",
+			"url": "https://twitter.com/andreasmehlsen",
+			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
+		},
+		{
+			"name": "You?",
+			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
+			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
+		}
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/JackRobards/lit-analyzer.git"
 	},
-	"keywords": [
-		"lit-html",
-		"lit",
-		"lit-element",
-		"javascript",
-		"typescript",
-		"web components",
-		"web",
-		"components",
-		"tagged",
-		"template"
-	],
 	"bin": {
 		"lit-analyzer": "cli.mjs"
+	},
+	"files": [
+		"/lib/",
+		"index.js",
+		"index.d.ts",
+		"index.d.ts.map",
+		"cli.mjs"
+	],
+	"type": "commonjs",
+	"main": "index.js",
+	"types": "index.d.ts",
+	"exports": {
+		".": {
+			"types": "./index.d.ts",
+			"default": "./index.js"
+		}
 	},
 	"scripts": {
 		"build": "wireit",
@@ -79,21 +112,6 @@
 			"command": "node scripts/check-version.js"
 		}
 	},
-	"main": "index.js",
-	"types": "index.d.ts",
-	"exports": {
-		".": {
-			"types": "./index.d.ts",
-			"default": "./index.js"
-		}
-	},
-	"files": [
-		"/lib/",
-		"index.js",
-		"index.d.ts",
-		"index.d.ts.map",
-		"cli.mjs"
-	],
 	"dependencies": {
 		"@jackolope/web-component-analyzer": "^4.0.4",
 		"@vscode/web-custom-data": "^0.6.3",
@@ -120,35 +138,17 @@
 	},
 	"ava": {
 		"cache": true,
-		"timeout": "200s",
 		"extensions": [
 			"js"
 		],
-		"snapshotDir": "test/snapshots/results",
 		"files": [
 			"test/**/*.js",
 			"!test/helpers/**/*"
-		]
+		],
+		"snapshotDir": "test/snapshots/results",
+		"timeout": "200s"
 	},
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://twitter.com/runemehlsen",
-			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
-		},
-		{
-			"name": "Andreas Mehlsen",
-			"url": "https://twitter.com/andreasmehlsen",
-			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
-		},
-		{
-			"name": "You?",
-			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
-			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
-		}
-	],
 	"engines": {
 		"node": ">=20"
-	},
-	"type": "commonjs"
+	}
 }

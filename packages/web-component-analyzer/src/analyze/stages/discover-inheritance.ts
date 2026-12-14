@@ -1,8 +1,13 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../analyzer-visit-context";
-import type { InheritanceResult } from "../flavors/analyzer-flavor";
-import type { ComponentDeclarationKind, ComponentHeritageClause } from "../types/component-declaration";
-import { visitInheritance } from "./flavor/visit-inheritance";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../analyzer-visit-context';
+import type { InheritanceResult } from '../flavors/analyzer-flavor';
+import type {
+	ComponentDeclarationKind,
+	ComponentHeritageClause,
+} from '../types/component-declaration';
+
+import { visitInheritance } from './flavor/visit-inheritance';
 
 /**
  * Uses flavors in order to discover inheritance from one of more nodes.
@@ -10,7 +15,11 @@ import { visitInheritance } from "./flavor/visit-inheritance";
  * @param visitedNodes
  * @param context
  */
-export function discoverInheritance(startNode: Node | Node[], visitedNodes: Set<Node>, context: AnalyzerVisitContext): Required<InheritanceResult> {
+export function discoverInheritance(
+	startNode: Node | Node[],
+	visitedNodes: Set<Node>,
+	context: AnalyzerVisitContext,
+): Required<InheritanceResult> {
 	const nodes = Array.isArray(startNode) ? startNode : [startNode];
 
 	let declarationKind: ComponentDeclarationKind | undefined = undefined;
@@ -21,7 +30,7 @@ export function discoverInheritance(startNode: Node | Node[], visitedNodes: Set<
 		visitedNodes.add(node);
 
 		// Visit inheritance using flavors
-		visitInheritance(node, context, result => {
+		visitInheritance(node, context, (result) => {
 			// Combine results into one single result
 			declarationKind = declarationKind || result.declarationKind;
 
@@ -40,6 +49,6 @@ export function discoverInheritance(startNode: Node | Node[], visitedNodes: Set<
 	return {
 		declarationNodes: Array.from(declarationNodes),
 		heritageClauses,
-		declarationKind: declarationKind || "class"
+		declarationKind: declarationKind || 'class',
 	};
 }

@@ -1,11 +1,11 @@
+import { DefaultLitAnalyzerLogger, LitAnalyzerLoggerLevel } from '@jackolope/lit-analyzer';
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { appendFileSync, writeFileSync } from "fs";
-import { DefaultLitAnalyzerLogger, LitAnalyzerLoggerLevel } from "@jackolope/lit-analyzer";
-import { join } from "path";
-import { inspect } from "util";
-import * as tsServer from "typescript/lib/tsserverlibrary.js";
+import { appendFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import * as tsServer from 'typescript/lib/tsserverlibrary.js';
+import { inspect } from 'util';
 
-const LOG_FILE_NAME = "lit-plugin.log";
+const LOG_FILE_NAME = 'lit-plugin.log';
 
 /**
  * This class takes care of logging while fixing issues regarding the type script service logger.
@@ -68,7 +68,7 @@ export class Logger extends DefaultLitAnalyzerLogger {
 	 */
 	resetLogs(): void {
 		if (this.level > LitAnalyzerLoggerLevel.OFF) {
-			writeFileSync(this.logPath, "");
+			writeFileSync(this.logPath, '');
 		}
 	}
 
@@ -84,7 +84,7 @@ export class Logger extends DefaultLitAnalyzerLogger {
 				colors: true,
 				depth: 6,
 				breakLength: 50,
-				maxArrayLength: 10
+				maxArrayLength: 10,
 			});
 			try {
 				appendFileSync(this.logPath, `${prefix}${message}\n`);
@@ -93,7 +93,7 @@ export class Logger extends DefaultLitAnalyzerLogger {
 			}
 			this.tsLogger?.msg(
 				`[@jackolope/ts-lit-plugin] ${message}`,
-				level === LitAnalyzerLoggerLevel.ERROR ? tsServer.server.Msg.Err : tsServer.server.Msg.Info
+				level === LitAnalyzerLoggerLevel.ERROR ? tsServer.server.Msg.Err : tsServer.server.Msg.Info,
 			);
 		}
 	}

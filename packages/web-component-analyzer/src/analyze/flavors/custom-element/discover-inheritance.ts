@@ -1,26 +1,36 @@
-import type { ConstructSignatureDeclaration, HeritageClause, Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { ComponentDeclarationKind, ComponentHeritageClause, ComponentHeritageClauseKind } from "../../types/component-declaration";
-import { findChild, findChildren } from "../../util/ast-util";
-import { resolveDeclarationsDeep } from "../../util/resolve-declarations";
-import type { InheritanceResult } from "../analyzer-flavor";
+import type { ConstructSignatureDeclaration, HeritageClause, Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type {
+	ComponentDeclarationKind,
+	ComponentHeritageClause,
+	ComponentHeritageClauseKind,
+} from '../../types/component-declaration';
+import type { InheritanceResult } from '../analyzer-flavor';
+
+import { findChild, findChildren } from '../../util/ast-util';
+import { resolveDeclarationsDeep } from '../../util/resolve-declarations';
 
 /**
  * Discovers inheritance from a node by looking at "extends" and "implements"
  * @param node
  * @param baseContext
  */
-export function discoverInheritance(node: Node, baseContext: AnalyzerVisitContext): InheritanceResult | undefined {
+export function discoverInheritance(
+	node: Node,
+	baseContext: AnalyzerVisitContext,
+): InheritanceResult | undefined {
 	let declarationKind: ComponentDeclarationKind | undefined = undefined;
 	const heritageClauses: ComponentHeritageClause[] = [];
 	const declarationNodes = new Set<Node>();
 
 	const context: InheritanceAnalyzerVisitContext = {
 		...baseContext,
-		emitDeclaration: decl => declarationNodes.add(decl),
-		emitInheritance: (kind, identifier) => heritageClauses.push({ kind, identifier, declaration: undefined }),
-		emitDeclarationKind: kind => (declarationKind = declarationKind || kind),
-		visitedNodes: new Set<Node>()
+		emitDeclaration: (decl) => declarationNodes.add(decl),
+		emitInheritance: (kind, identifier) =>
+			heritageClauses.push({ kind, identifier, declaration: undefined }),
+		emitDeclarationKind: (kind) => (declarationKind = declarationKind || kind),
+		visitedNodes: new Set<Node>(),
 	};
 
 	// Resolve the structure of the node
@@ -32,7 +42,7 @@ export function discoverInheritance(node: Node, baseContext: AnalyzerVisitContex
 	return {
 		declarationNodes: Array.from(declarationNodes),
 		heritageClauses,
-		declarationKind
+		declarationKind,
 	};
 }
 
@@ -61,7 +71,7 @@ function resolveStructure(node: Node, context: InheritanceAnalyzerVisitContext) 
 
 	// Emit declaration node if we've found a class of interface
 	else if (ts.isClassLike(node) || ts.isInterfaceDeclaration(node)) {
-		context.emitDeclarationKind(ts.isClassLike(node) ? "class" : "interface");
+		context.emitDeclarationKind(ts.isClassLike(node) ? 'class' : 'interface');
 		context.emitDeclaration(node);
 
 		// Resolve inheritance
@@ -74,17 +84,17 @@ function resolveStructure(node: Node, context: InheritanceAnalyzerVisitContext) 
 
 	// Emit a declaration node if this node is a type literal
 	else if (ts.isTypeLiteralNode(node) || ts.isObjectLiteralExpression(node)) {
-		context.emitDeclarationKind("interface");
+		context.emitDeclarationKind('interface');
 		context.emitDeclaration(node);
 	}
 
 	// Emit a mixin if this node is a function
 	else if (ts.isFunctionLike(node) || ts.isCallLikeExpression(node)) {
-		context.emitDeclarationKind("mixin");
+		context.emitDeclarationKind('mixin');
 
 		if (ts.isFunctionLike(node) && node.getSourceFile().isDeclarationFile) {
 			// Find any identifiers if the node is in a declaration file
-			findChildren(node.type, ts.isIdentifier, identifier => {
+			findChildren(node.type, ts.isIdentifier, (identifier) => {
 				resolveStructure(identifier, context);
 			});
 		} else {
@@ -125,7 +135,7 @@ function resolveStructure(node: Node, context: InheritanceAnalyzerVisitContext) 
 function resolveHeritage(
 	heritage: HeritageClause | ComponentHeritageClauseKind | undefined,
 	node: Node,
-	context: InheritanceAnalyzerVisitContext
+	context: InheritanceAnalyzerVisitContext,
 ): void {
 	const { ts } = context;
 
@@ -146,7 +156,7 @@ function resolveHeritage(
 		// Resolve and traverse the mixin function
 		// Example: class MyElement extends MyMixin(MyBase) --> MyMixin
 		if (identifier != null && ts.isIdentifier(identifier)) {
-			resolveHeritage("mixin", identifier, context);
+			resolveHeritage('mixin', identifier, context);
 		}
 	} else if (ts.isIdentifier(node)) {
 		// Try to handle situation like this, by resolving the variable in between
@@ -169,7 +179,7 @@ function resolveHeritage(
 						emitDeclarationKind: () => {},
 						emitDeclaration: () => {
 							hasDeclaration = true;
-						}
+						},
 					});
 
 					if (!hasDeclaration) {
@@ -189,12 +199,13 @@ function resolveHeritage(
 		if (!dontEmitHeritageClause) {
 			// This is an "implements" clause if implement keyword is used or if all the resolved declarations are interfaces
 			const kind: ComponentHeritageClauseKind =
-				heritage != null && typeof heritage === "string"
+				heritage != null && typeof heritage === 'string'
 					? heritage
 					: heritage?.token === ts.SyntaxKind.ImplementsKeyword ||
-						  (declarations.length > 0 && !declarations.some(decl => !context.ts.isInterfaceDeclaration(decl)))
-						? "implements"
-						: "extends";
+						  (declarations.length > 0 &&
+								!declarations.some((decl) => !context.ts.isInterfaceDeclaration(decl)))
+						? 'implements'
+						: 'extends';
 
 			context.emitInheritance(kind, node);
 		}
@@ -209,14 +220,16 @@ function resolveHeritage(
 function emitTypeLiteralsDeclarations(node: Node, context: InheritanceAnalyzerVisitContext) {
 	if (context.ts.isTypeLiteralNode(node)) {
 		// If we encounter a construct signature, follow the type
-		const construct = node.members?.find((member): member is ConstructSignatureDeclaration => context.ts.isConstructSignatureDeclaration(member));
+		const construct = node.members?.find((member): member is ConstructSignatureDeclaration =>
+			context.ts.isConstructSignatureDeclaration(member),
+		);
 		if (construct != null && construct.type != null) {
-			context.emitDeclarationKind("mixin");
+			context.emitDeclarationKind('mixin');
 			emitTypeLiteralsDeclarations(construct.type, context);
 		} else {
 			context.emitDeclaration(node);
 		}
 	} else {
-		node.forEachChild(n => emitTypeLiteralsDeclarations(n, context));
+		node.forEachChild((n) => emitTypeLiteralsDeclarations(n, context));
 	}
 }

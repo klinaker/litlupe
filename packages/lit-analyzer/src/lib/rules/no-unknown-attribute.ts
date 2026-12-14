@@ -1,48 +1,63 @@
-import type { LitAnalyzerConfig } from "../analyze/lit-analyzer-config.js";
-import type { HtmlTag } from "../analyze/parse/parse-html-data/html-tag.js";
-import { litAttributeModifierForTarget } from "../analyze/parse/parse-html-data/html-tag.js";
-import type { AnalyzerDefinitionStore } from "../analyze/store/analyzer-definition-store.js";
-import { HtmlNodeAttrAssignmentKind } from "../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrKind } from "../analyze/types/html-node/html-node-attr-types.js";
-import { HtmlNodeKind } from "../analyze/types/html-node/html-node-types.js";
-import type { RuleFix } from "../analyze/types/rule/rule-fix.js";
-import type { RuleModule } from "../analyze/types/rule/rule-module.js";
-import { suggestTargetForHtmlAttr } from "../analyze/util/attribute-util.js";
-import { rangeFromHtmlNodeAttr } from "../analyze/util/range-util.js";
+import type { LitAnalyzerConfig } from '../analyze/lit-analyzer-config.js';
+import type { HtmlTag } from '../analyze/parse/parse-html-data/html-tag.js';
+import type { AnalyzerDefinitionStore } from '../analyze/store/analyzer-definition-store.js';
+import type { RuleFix } from '../analyze/types/rule/rule-fix.js';
+import type { RuleModule } from '../analyze/types/rule/rule-module.js';
+
+import { litAttributeModifierForTarget } from '../analyze/parse/parse-html-data/html-tag.js';
+import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
+import { HtmlNodeKind } from '../analyze/types/html-node/html-node-types.js';
+import { suggestTargetForHtmlAttr } from '../analyze/util/attribute-util.js';
+import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
 
 /**
  * This rule validates that only known attributes are used in attribute bindings.
  */
 const rule: RuleModule = {
-	id: "no-unknown-attribute",
+	id: 'no-unknown-attribute',
 	meta: {
-		priority: "low"
+		priority: 'low',
 	},
 	visitHtmlAttribute(htmlAttr, context) {
 		const { htmlStore, config, definitionStore } = context;
 
 		// Ignore "style" and "svg" attrs because I don't yet have all data for them.
-		if (htmlAttr.htmlNode.kind !== HtmlNodeKind.NODE) return;
+		if (htmlAttr.htmlNode.kind !== HtmlNodeKind.NODE) {
+			return;
+		}
 
 		// Only validate attribute bindings.
-		if (htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE && htmlAttr.kind !== HtmlNodeAttrKind.BOOLEAN_ATTRIBUTE) return;
+		if (
+			htmlAttr.kind !== HtmlNodeAttrKind.ATTRIBUTE &&
+			htmlAttr.kind !== HtmlNodeAttrKind.BOOLEAN_ATTRIBUTE
+		) {
+			return;
+		}
 
 		// Report a diagnostic if the target is unknown
 		const htmlAttrTarget = htmlStore.getHtmlAttrTarget(htmlAttr);
 		if (htmlAttrTarget == null) {
 			// Don't report unknown attributes on unknown tag names
 			const htmlTag = htmlStore.getHtmlTag(htmlAttr.htmlNode);
-			if (htmlTag == null) return;
+			if (htmlTag == null) {
+				return;
+			}
 
 			// Ignore unknown "data-" attributes
-			if (htmlAttr.name.startsWith("data-")) return;
+			if (htmlAttr.name.startsWith('data-')) {
+				return;
+			}
 
 			// Ignore element expressions
-			if (htmlAttr.assignment?.kind === HtmlNodeAttrAssignmentKind.ELEMENT_EXPRESSION) return;
+			if (htmlAttr.assignment?.kind === HtmlNodeAttrAssignmentKind.ELEMENT_EXPRESSION) {
+				return;
+			}
 
 			// Get suggested target
 			const suggestedTarget = suggestTargetForHtmlAttr(htmlAttr, htmlStore);
-			const suggestedModifier = suggestedTarget == null ? undefined : litAttributeModifierForTarget(suggestedTarget);
+			const suggestedModifier =
+				suggestedTarget == null ? undefined : litAttributeModifierForTarget(suggestedTarget);
 			const suggestedMemberName = suggestedTarget == null ? undefined : suggestedTarget.name;
 
 			const suggestion = getSuggestionText({ config, htmlTag, definitionStore });
@@ -50,7 +65,10 @@ const rule: RuleModule = {
 			context.report({
 				location: rangeFromHtmlNodeAttr(htmlAttr),
 				message: `Unknown attribute '${htmlAttr.name}'.`,
-				fixMessage: suggestedMemberName == null ? undefined : `Did you mean '${suggestedModifier}${suggestedMemberName}'?`,
+				fixMessage:
+					suggestedMemberName == null
+						? undefined
+						: `Did you mean '${suggestedModifier}${suggestedMemberName}'?`,
 				suggestion,
 				fix: () =>
 					[
@@ -58,11 +76,11 @@ const rule: RuleModule = {
 							message: `Change attribute to 'data-${htmlAttr.name}'`,
 							actions: [
 								{
-									kind: "changeAttributeName",
+									kind: 'changeAttributeName',
 									newName: `data-${htmlAttr.name}`,
-									htmlAttr
-								}
-							]
+									htmlAttr,
+								},
+							],
 						} as RuleFix,
 						...(suggestedMemberName == null
 							? []
@@ -71,24 +89,24 @@ const rule: RuleModule = {
 										message: `Change attribute to '${suggestedModifier}${suggestedMemberName}'`,
 										actions: [
 											{
-												kind: "changeAttributeName",
+												kind: 'changeAttributeName',
 												newName: suggestedMemberName,
-												htmlAttr
+												htmlAttr,
 											},
 											{
-												kind: "changeAttributeModifier",
+												kind: 'changeAttributeModifier',
 												newModifier: suggestedModifier,
-												htmlAttr
-											}
-										]
-									} as RuleFix
-								])
-					] as RuleFix[]
+												htmlAttr,
+											},
+										],
+									} as RuleFix,
+								]),
+					] as RuleFix[],
 			});
 		}
 
 		return;
-	}
+	},
 };
 
 export default rule;
@@ -102,7 +120,7 @@ export default rule;
 function getSuggestionText({
 	config,
 	definitionStore,
-	htmlTag
+	htmlTag,
 }: {
 	config: LitAnalyzerConfig;
 	definitionStore: AnalyzerDefinitionStore;
@@ -114,7 +132,9 @@ function getSuggestionText({
 
 	const tagHasDeclaration = htmlTag.declaration != null;
 	const tagIsBuiltIn = htmlTag.builtIn || false;
-	const tagIsFromLibrary = definitionStore.getDefinitionForTagName(htmlTag.tagName)?.sourceFile?.isDeclarationFile || false;
+	const tagIsFromLibrary =
+		definitionStore.getDefinitionForTagName(htmlTag.tagName)?.sourceFile?.isDeclarationFile ||
+		false;
 
 	return tagIsBuiltIn
 		? `This is a built in tag. Please consider using a 'data-*' attribute, adding the attribute to 'globalAttributes' or disabling the 'no-unknown-attribute' rule.`

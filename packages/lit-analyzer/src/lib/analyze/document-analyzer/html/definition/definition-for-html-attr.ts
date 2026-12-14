@@ -1,13 +1,19 @@
-import type { LitAnalyzerContext } from "../../../lit-analyzer-context.js";
-import { isHtmlEvent, isHtmlMember } from "../../../parse/parse-html-data/html-tag.js";
-import type { HtmlNodeAttr } from "../../../types/html-node/html-node-attr-types.js";
-import type { LitDefinition } from "../../../types/lit-definition.js";
-import { getNodeIdentifier } from "../../../util/ast-util.js";
-import { rangeFromHtmlNodeAttr } from "../../../util/range-util.js";
+import type { LitAnalyzerContext } from '../../../lit-analyzer-context.js';
+import type { HtmlNodeAttr } from '../../../types/html-node/html-node-attr-types.js';
+import type { LitDefinition } from '../../../types/lit-definition.js';
 
-export function definitionForHtmlAttr(htmlAttr: HtmlNodeAttr, { htmlStore, ts }: LitAnalyzerContext): LitDefinition | undefined {
+import { isHtmlEvent, isHtmlMember } from '../../../parse/parse-html-data/html-tag.js';
+import { getNodeIdentifier } from '../../../util/ast-util.js';
+import { rangeFromHtmlNodeAttr } from '../../../util/range-util.js';
+
+export function definitionForHtmlAttr(
+	htmlAttr: HtmlNodeAttr,
+	{ htmlStore, ts }: LitAnalyzerContext,
+): LitDefinition | undefined {
 	const target = htmlStore.getHtmlAttrTarget(htmlAttr);
-	if (target == null) return undefined;
+	if (target == null) {
+		return undefined;
+	}
 
 	if (isHtmlMember(target) && target.declaration != null) {
 		const node = target.declaration.node;
@@ -16,11 +22,11 @@ export function definitionForHtmlAttr(htmlAttr: HtmlNodeAttr, { htmlStore, ts }:
 			fromRange: rangeFromHtmlNodeAttr(htmlAttr),
 			targets: [
 				{
-					kind: "node",
+					kind: 'node',
 					node: getNodeIdentifier(node, ts) || node,
-					name: target.name
-				}
-			]
+					name: target.name,
+				},
+			],
 		};
 	} else if (isHtmlEvent(target) && target.declaration != null) {
 		const node = target.declaration.node;
@@ -29,11 +35,11 @@ export function definitionForHtmlAttr(htmlAttr: HtmlNodeAttr, { htmlStore, ts }:
 			fromRange: rangeFromHtmlNodeAttr(htmlAttr),
 			targets: [
 				{
-					kind: "node",
+					kind: 'node',
 					node: getNodeIdentifier(node, ts) || node,
-					name: target.name
-				}
-			]
+					name: target.name,
+				},
+			],
 		};
 	}
 	return;

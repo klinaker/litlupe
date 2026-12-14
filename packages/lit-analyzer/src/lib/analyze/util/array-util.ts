@@ -5,7 +5,7 @@
  */
 export function arrayFlat<T>(items: (T[] | T)[]): T[] {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	if ("flat" in (items as any)) {
+	if ('flat' in (items as any)) {
 		return items.flat() as T[];
 	}
 
@@ -34,6 +34,6 @@ export function arrayDefined<T>(array: (T | undefined)[]): T[] {
  * @param splitter
  * @param finalSplitter
  */
-export function joinArray(items: string[], splitter = ", ", finalSplitter = "or"): string {
+export function joinArray(items: string[], splitter = ', ', finalSplitter = 'or'): string {
 	return items.join(splitter).replace(/, ([^,]*)$/, ` ${finalSplitter} $1`);
 }

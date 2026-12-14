@@ -1,63 +1,79 @@
-import type { HTMLDataV1 } from "vscode-html-languageservice";
-import type { LitDiagnosticSeverity } from "./types/lit-diagnostic.js";
+import type { HTMLDataV1 } from 'vscode-html-languageservice';
 
-export type LitAnalyzerRuleSeverity = "on" | "off" | "warn" | "warning" | "error" | 0 | 1 | 2 | true | false;
+import type { LitDiagnosticSeverity } from './types/lit-diagnostic.js';
+
+export type LitAnalyzerRuleSeverity =
+	| 'on'
+	| 'off'
+	| 'warn'
+	| 'warning'
+	| 'error'
+	| 0
+	| 1
+	| 2
+	| true
+	| false;
 
 export type LitAnalyzerRuleId =
-	| "no-unknown-tag-name"
-	| "no-missing-import"
-	| "no-unclosed-tag"
-	| "no-unknown-attribute"
-	| "no-unknown-property"
-	| "no-unknown-event"
-	| "no-unknown-slot"
-	| "no-unintended-mixed-binding"
-	| "no-invalid-boolean-binding"
-	| "no-expressionless-property-binding"
-	| "no-noncallable-event-binding"
-	| "no-boolean-in-attribute-binding"
-	| "no-complex-attribute-binding"
-	| "no-nullable-attribute-binding"
-	| "no-incompatible-type-binding"
-	| "no-invalid-directive-binding"
-	| "no-incompatible-property-type"
-	| "no-invalid-attribute-name"
-	| "no-invalid-tag-name"
-	| "no-invalid-css"
-	| "no-property-visibility-mismatch"
-	| "no-legacy-attribute"
-	| "no-missing-element-type-definition";
+	| 'no-unknown-tag-name'
+	| 'no-missing-import'
+	| 'no-unclosed-tag'
+	| 'no-unknown-attribute'
+	| 'no-unknown-property'
+	| 'no-unknown-event'
+	| 'no-unknown-slot'
+	| 'no-unintended-mixed-binding'
+	| 'no-invalid-boolean-binding'
+	| 'no-expressionless-property-binding'
+	| 'no-noncallable-event-binding'
+	| 'no-boolean-in-attribute-binding'
+	| 'no-complex-attribute-binding'
+	| 'no-nullable-attribute-binding'
+	| 'no-incompatible-type-binding'
+	| 'no-invalid-directive-binding'
+	| 'no-incompatible-property-type'
+	| 'no-invalid-attribute-name'
+	| 'no-invalid-tag-name'
+	| 'no-invalid-css'
+	| 'no-property-visibility-mismatch'
+	| 'no-legacy-attribute'
+	| 'no-missing-element-type-definition';
 
-export type LitAnalyzerRules = Partial<Record<LitAnalyzerRuleId, LitAnalyzerRuleSeverity | [LitAnalyzerRuleSeverity]>>;
+export type LitAnalyzerRules = Partial<
+	Record<LitAnalyzerRuleId, LitAnalyzerRuleSeverity | [LitAnalyzerRuleSeverity]>
+>;
 
 /**
  * The values of this map are tuples where 1st element is
  * non-strict severity and 2nd element is "strict" severity
  */
-const DEFAULT_RULES_SEVERITY: Record<LitAnalyzerRuleId, [LitAnalyzerRuleSeverity, LitAnalyzerRuleSeverity]> = {
-	"no-unknown-tag-name": ["off", "warn"],
-	"no-missing-import": ["off", "warn"],
-	"no-unclosed-tag": ["warn", "error"],
-	"no-unknown-attribute": ["off", "warn"],
-	"no-unknown-property": ["off", "warn"],
-	"no-unknown-event": ["off", "off"],
-	"no-unknown-slot": ["off", "warn"],
-	"no-unintended-mixed-binding": ["warn", "warn"],
-	"no-invalid-boolean-binding": ["error", "error"],
-	"no-expressionless-property-binding": ["error", "error"],
-	"no-noncallable-event-binding": ["error", "error"],
-	"no-boolean-in-attribute-binding": ["error", "error"],
-	"no-complex-attribute-binding": ["error", "error"],
-	"no-nullable-attribute-binding": ["off", "off"],
-	"no-incompatible-type-binding": ["error", "error"],
-	"no-invalid-directive-binding": ["error", "error"],
-	"no-incompatible-property-type": ["warn", "error"],
-	"no-invalid-attribute-name": ["error", "error"],
-	"no-invalid-tag-name": ["error", "error"],
-	"no-invalid-css": ["warn", "error"],
-	"no-property-visibility-mismatch": ["off", "warning"],
-	"no-legacy-attribute": ["off", "off"],
-	"no-missing-element-type-definition": ["off", "off"]
+const DEFAULT_RULES_SEVERITY: Record<
+	LitAnalyzerRuleId,
+	[LitAnalyzerRuleSeverity, LitAnalyzerRuleSeverity]
+> = {
+	'no-unknown-tag-name': ['off', 'warn'],
+	'no-missing-import': ['off', 'warn'],
+	'no-unclosed-tag': ['warn', 'error'],
+	'no-unknown-attribute': ['off', 'warn'],
+	'no-unknown-property': ['off', 'warn'],
+	'no-unknown-event': ['off', 'off'],
+	'no-unknown-slot': ['off', 'warn'],
+	'no-unintended-mixed-binding': ['warn', 'warn'],
+	'no-invalid-boolean-binding': ['error', 'error'],
+	'no-expressionless-property-binding': ['error', 'error'],
+	'no-noncallable-event-binding': ['error', 'error'],
+	'no-boolean-in-attribute-binding': ['error', 'error'],
+	'no-complex-attribute-binding': ['error', 'error'],
+	'no-nullable-attribute-binding': ['off', 'off'],
+	'no-incompatible-type-binding': ['error', 'error'],
+	'no-invalid-directive-binding': ['error', 'error'],
+	'no-incompatible-property-type': ['warn', 'error'],
+	'no-invalid-attribute-name': ['error', 'error'],
+	'no-invalid-tag-name': ['error', 'error'],
+	'no-invalid-css': ['warn', 'error'],
+	'no-property-visibility-mismatch': ['off', 'warning'],
+	'no-legacy-attribute': ['off', 'off'],
+	'no-missing-element-type-definition': ['off', 'off'],
 };
 
 // All rule names order alphabetically
@@ -73,51 +89,59 @@ export const RULE_ID_CODE_MAP = ALL_RULE_IDS.reduce(
 		acc[ruleId] = i + 2300;
 		return acc;
 	},
-	{} as Record<LitAnalyzerRuleId, number>
+	{} as Record<LitAnalyzerRuleId, number>,
 );
 
 export function ruleIdCode(ruleId: LitAnalyzerRuleId): number {
 	return RULE_ID_CODE_MAP[ruleId];
 }
 
-export function ruleSeverity(rules: LitAnalyzerConfig | LitAnalyzerRules, ruleId: LitAnalyzerRuleId): LitAnalyzerRuleSeverity {
-	if ("rules" in rules) return ruleSeverity(rules.rules, ruleId);
+export function ruleSeverity(
+	rules: LitAnalyzerConfig | LitAnalyzerRules,
+	ruleId: LitAnalyzerRuleId,
+): LitAnalyzerRuleSeverity {
+	if ('rules' in rules) {
+		return ruleSeverity(rules.rules, ruleId);
+	}
 
-	const ruleConfig = rules[ruleId] || "off";
+	const ruleConfig = rules[ruleId] || 'off';
 	return Array.isArray(ruleConfig) ? ruleConfig[0] : ruleConfig;
 }
 
 export function isRuleDisabled(config: LitAnalyzerConfig, ruleId: LitAnalyzerRuleId): boolean {
-	return ["off", 0, false].includes(ruleSeverity(config, ruleId));
+	return ['off', 0, false].includes(ruleSeverity(config, ruleId));
 }
 
 export function isRuleEnabled(config: LitAnalyzerConfig, ruleId: LitAnalyzerRuleId): boolean {
 	return !isRuleDisabled(config, ruleId);
 }
 
-export function litDiagnosticRuleSeverity(config: LitAnalyzerConfig, ruleId: LitAnalyzerRuleId): LitDiagnosticSeverity {
+export function litDiagnosticRuleSeverity(
+	config: LitAnalyzerConfig,
+	ruleId: LitAnalyzerRuleId,
+): LitDiagnosticSeverity {
 	switch (ruleSeverity(config, ruleId)) {
-		case "off":
+		case 'off':
 		case false:
 		case 0:
-			return "warning";
+			return 'warning';
 
-		case "warn":
-		case "warning":
+		case 'warn':
+		case 'warning':
 		case true:
-		case "on":
+		case 'on':
 		case 1:
-			return "warning";
+			return 'warning';
 
-		case "error":
+		case 'error':
 		case 2:
-			return "error";
+			return 'error';
 	}
 }
 
-export type LitAnalyzerLogging = "off" | "error" | "warn" | "debug" | "verbose";
+export type LitAnalyzerLogging = 'off' | 'error' | 'warn' | 'debug' | 'verbose';
 
-export type LitSecuritySystem = "off" | "ClosureSafeTypes";
+export type LitSecuritySystem = 'off' | 'ClosureSafeTypes';
 
 export interface LitAnalyzerConfig {
 	strict: boolean;
@@ -151,47 +175,54 @@ function expectNever(never: never) {
  * @param userOptions
  */
 export function makeConfig(userOptions: Partial<LitAnalyzerConfig> = {}): LitAnalyzerConfig {
-	let securitySystem = userOptions.securitySystem || "off";
+	let securitySystem = userOptions.securitySystem || 'off';
 	switch (securitySystem) {
-		case "off":
-		case "ClosureSafeTypes":
+		case 'off':
+		case 'ClosureSafeTypes':
 			break; // legal values
 		default:
 			// Log an error here? Or maybe throw?
 			expectNever(securitySystem);
 			// Unknown values get converted to "off".
-			securitySystem = "off";
+			securitySystem = 'off';
 	}
 
 	return {
 		strict: userOptions.strict || false,
 		rules: makeRules(userOptions),
-		securitySystem: userOptions.securitySystem || "off",
+		securitySystem: userOptions.securitySystem || 'off',
 
 		disable: userOptions.disable || false,
-		logging: userOptions.logging || "off",
+		logging: userOptions.logging || 'off',
 		cwd: userOptions.cwd || process.cwd(),
 		format: {
-			disable: userOptions.format != null ? userOptions.format.disable : false // always disable formatting for now
+			disable: userOptions.format != null ? userOptions.format.disable : false, // always disable formatting for now
 		},
 		dontSuggestConfigChanges: userOptions.dontSuggestConfigChanges || false,
-		dontShowSuggestions: userOptions.dontShowSuggestions || getDeprecatedOption(userOptions, "skipSuggestions") || false,
+		dontShowSuggestions:
+			userOptions.dontShowSuggestions ||
+			getDeprecatedOption(userOptions, 'skipSuggestions') ||
+			false,
 		maxProjectImportDepth: parseImportDepth(userOptions.maxProjectImportDepth, Infinity),
 		maxNodeModuleImportDepth: parseImportDepth(userOptions.maxNodeModuleImportDepth, 1),
 
 		// Template tags
-		htmlTemplateTags: userOptions.htmlTemplateTags || ["html", "raw"],
-		cssTemplateTags: userOptions.cssTemplateTags || ["css"],
+		htmlTemplateTags: userOptions.htmlTemplateTags || ['html', 'raw'],
+		cssTemplateTags: userOptions.cssTemplateTags || ['css'],
 
 		// Global additions
-		globalTags: userOptions.globalTags || getDeprecatedOption(userOptions, "externalHtmlTagNames") || [],
+		globalTags:
+			userOptions.globalTags || getDeprecatedOption(userOptions, 'externalHtmlTagNames') || [],
 		globalAttributes: userOptions.globalAttributes || [],
 		globalEvents: userOptions.globalEvents || [],
-		customHtmlData: userOptions.customHtmlData || []
+		customHtmlData: userOptions.customHtmlData || [],
 	};
 }
 
-function getDeprecatedOption<T>(userOptions: Partial<LitAnalyzerConfig>, name: string): T | undefined {
+function getDeprecatedOption<T>(
+	userOptions: Partial<LitAnalyzerConfig>,
+	name: string,
+): T | undefined {
 	return (userOptions as Record<string, T>)[name];
 }
 
@@ -220,50 +251,50 @@ function getDefaultRules(userOptions: Partial<LitAnalyzerConfig>): LitAnalyzerRu
 			acc[ruleId] = isStrict ? severities[1] : severities[0];
 			return acc;
 		},
-		{} as unknown as LitAnalyzerRules
+		{} as unknown as LitAnalyzerRules,
 	);
 }
 
 function getDeprecatedMappedRules(userOptions: Partial<LitAnalyzerConfig>): LitAnalyzerRules {
 	const mappedDeprecatedRules: LitAnalyzerRules = {};
 
-	if (getDeprecatedOption(userOptions, "skipMissingImports") === true) {
-		mappedDeprecatedRules["no-missing-import"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipMissingImports') === true) {
+		mappedDeprecatedRules['no-missing-import'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipUnknownTags") === true) {
-		mappedDeprecatedRules["no-unknown-tag-name"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipUnknownTags') === true) {
+		mappedDeprecatedRules['no-unknown-tag-name'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipUnknownAttributes") === true) {
-		mappedDeprecatedRules["no-unknown-attribute"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipUnknownAttributes') === true) {
+		mappedDeprecatedRules['no-unknown-attribute'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipUnknownProperties") === true) {
-		mappedDeprecatedRules["no-unknown-property"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipUnknownProperties') === true) {
+		mappedDeprecatedRules['no-unknown-property'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipUnknownSlots") === true) {
-		mappedDeprecatedRules["no-unknown-slot"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipUnknownSlots') === true) {
+		mappedDeprecatedRules['no-unknown-slot'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipCssChecks") === true) {
-		mappedDeprecatedRules["no-invalid-css"] = "off";
+	if (getDeprecatedOption(userOptions, 'skipCssChecks') === true) {
+		mappedDeprecatedRules['no-invalid-css'] = 'off';
 	}
 
-	if (getDeprecatedOption(userOptions, "checkUnknownEvents") === true) {
-		mappedDeprecatedRules["no-unknown-event"] = "warn";
+	if (getDeprecatedOption(userOptions, 'checkUnknownEvents') === true) {
+		mappedDeprecatedRules['no-unknown-event'] = 'warn';
 	}
 
-	if (getDeprecatedOption(userOptions, "skipTypeChecking") === true) {
+	if (getDeprecatedOption(userOptions, 'skipTypeChecking') === true) {
 		Object.assign(mappedDeprecatedRules, {
-			"no-invalid-boolean-binding": "off",
-			"no-noncallable-event-binding": "off",
-			"no-boolean-in-attribute-binding": "off",
-			"no-complex-attribute-binding": "off",
-			"no-nullable-attribute-binding": "off",
-			"no-incompatible-type-binding": "off",
-			"no-incompatible-property-type": "off"
+			'no-invalid-boolean-binding': 'off',
+			'no-noncallable-event-binding': 'off',
+			'no-boolean-in-attribute-binding': 'off',
+			'no-complex-attribute-binding': 'off',
+			'no-nullable-attribute-binding': 'off',
+			'no-incompatible-type-binding': 'off',
+			'no-incompatible-property-type': 'off',
 		} as LitAnalyzerRules);
 	}
 

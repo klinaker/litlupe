@@ -74,7 +74,7 @@ Below you will see an example of what to add to your library typescript definiti
 ```typescript
 declare global {
 	interface HTMLElementTagNameMap {
-		"my-element": MyElement;
+		'my-element': MyElement;
 	}
 }
 ```
@@ -93,7 +93,7 @@ html`<my-element></my-element>`;
 The following example is not considered a warning:
 
 ```js
-import "my-element.js";
+import 'my-element.js';
 html`<my-element></my-element>`;
 ```
 
@@ -129,7 +129,7 @@ The following example is considered a warning:
 ```ts
 export class MyElement extends HTMLElement {}
 
-customElements.define("my-element", MyElement);
+customElements.define('my-element', MyElement);
 ```
 
 The following example is not considered a warning:
@@ -137,11 +137,11 @@ The following example is not considered a warning:
 ```ts
 export class MyElement extends HTMLElement {}
 
-customElements.define("my-element", MyElement);
+customElements.define('my-element', MyElement);
 
 declare global {
 	interface HTMLElementTagNameMap {
-		"my-element": MyElement;
+		'my-element': MyElement;
 	}
 }
 ```
@@ -193,7 +193,7 @@ Using the "@slot" jsdoc tag on your custom element class, you can tell which slo
  * @slot left
  */
 class MyElement extends HTMLElement {}
-customElements.define("my-element", MyElement);
+customElements.define('my-element', MyElement);
 ```
 
 The following example is considered a warning:
@@ -249,7 +249,7 @@ It never makes sense to use the boolean attribute binding on a non-boolean type.
 The following example is considered a warning:
 
 ```js
-html`<input ?type="${"button"}" />`;
+html`<input ?type="${'button'}" />`;
 ```
 
 The following example is not considered a warning:
@@ -355,7 +355,7 @@ The following examples are considered warnings:
 ```js
 html`<input type="wrongvalue" />`;
 html`<input placeholder />`;
-html`<input max="${"hello"}" />`;
+html`<input max="${'hello'}" />`;
 html`<my-list .listItems="${123}"></my-list>`;
 ```
 
@@ -405,17 +405,17 @@ This rule disallows mixed value bindings where a character `'`, `"`, `}` or `/` 
 The following examples are considered warnings:
 
 ```js
-html`<input .value=${"myvalue"}" />`;
-html`<input value="${"myvalue"}}" />`;
-html`<input value=${"myvalue"} />`;
+html`<input .value='${'myvalue'}"' />`;
+html`<input value="${'myvalue'}}" />`;
+html`<input value=${'myvalue'} />`;
 html`<input ?required=${true} />`;
 ```
 
 The following examples are not considered warnings:
 
 ```js
-html`<input .value=${"myvalue"} />`;
-html`<input value="${"myvalue"}" />`;
+html`<input .value=${'myvalue'} />`;
+html`<input value="${'myvalue'}" />`;
 html`<input ?required=${true} />`;
 html`<input @input="${console.log}" />`;
 ```
@@ -490,8 +490,8 @@ class MyElement extends LitElement {
 	static get properties() {
 		return {
 			text: {
-				attribute: "invalid=name"
-			}
+				attribute: 'invalid=name',
+			},
 		};
 	}
 }
@@ -504,19 +504,19 @@ When defining a custom element, the tag name is checked to make sure it's a vali
 The following example is considered a warning:
 
 ```js
-@customElement("wrongElementName")
+@customElement('wrongElementName')
 class MyElement extends LitElement {}
 
-customElements.define("alsoWrongName", MyElement);
+customElements.define('alsoWrongName', MyElement);
 ```
 
 The following example is not considered a warning:
 
 ```js
-@customElement("my-element")
+@customElement('my-element')
 class MyElement extends LitElement {}
 
-customElements.define("correct-element-name", MyElement);
+customElements.define('correct-element-name', MyElement);
 ```
 
 #### no-property-visibility-mismatch

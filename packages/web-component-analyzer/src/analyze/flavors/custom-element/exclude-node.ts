@@ -1,5 +1,6 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
 
 /**
  * Excludes nodes from "lib.dom.d.ts" if analyzeLibDom is false
@@ -15,5 +16,5 @@ export function excludeNode(node: Node, context: AnalyzerVisitContext): boolean 
 }
 
 function isLibDom(node: Node) {
-	return node.getSourceFile().fileName.endsWith("lib.dom.d.ts");
+	return node.getSourceFile().fileName.endsWith('lib.dom.d.ts');
 }

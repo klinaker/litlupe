@@ -1,13 +1,18 @@
-import type { JSDocUnknownTag } from "typescript";
-import type { LitAnalyzerContext } from "../../../lit-analyzer-context.js";
-import { HtmlDocument } from "../../../parse/document/text-document/html-document/html-document.js";
-import type { HtmlNode } from "../../../types/html-node/html-node-types.js";
-import type { LitRenameLocation } from "../../../types/lit-rename-location.js";
-import { findChild } from "../../../util/ast-util.js";
-import { iterableFirst } from "../../../util/iterable-util.js";
-import { documentRangeToSFRange, makeSourceFileRange } from "../../../util/range-util.js";
+import type { JSDocUnknownTag } from 'typescript';
 
-export function renameLocationsForTagName(tagName: string, context: LitAnalyzerContext): LitRenameLocation[] {
+import type { LitAnalyzerContext } from '../../../lit-analyzer-context.js';
+import type { HtmlNode } from '../../../types/html-node/html-node-types.js';
+import type { LitRenameLocation } from '../../../types/lit-rename-location.js';
+
+import { HtmlDocument } from '../../../parse/document/text-document/html-document/html-document.js';
+import { findChild } from '../../../util/ast-util.js';
+import { iterableFirst } from '../../../util/iterable-util.js';
+import { documentRangeToSFRange, makeSourceFileRange } from '../../../util/range-util.js';
+
+export function renameLocationsForTagName(
+	tagName: string,
+	context: LitAnalyzerContext,
+): LitRenameLocation[] {
 	const locations: LitRenameLocation[] = [];
 
 	for (const sourceFile of context.program.getSourceFiles()) {
@@ -15,14 +20,14 @@ export function renameLocationsForTagName(tagName: string, context: LitAnalyzerC
 
 		for (const document of documents) {
 			if (document instanceof HtmlDocument) {
-				document.rootNodes.forEach(rootNode =>
+				document.rootNodes.forEach((rootNode) =>
 					visitHtmlNode(rootNode, {
 						document,
 						tagName,
 						emitRenameLocation(location: LitRenameLocation): void {
 							locations.push(location);
-						}
-					})
+						},
+					}),
 				);
 			}
 		}
@@ -37,12 +42,18 @@ export function renameLocationsForTagName(tagName: string, context: LitAnalyzerC
 			const fileName = definitionNode.getSourceFile().fileName;
 
 			if (context.ts.isCallLikeExpression(definitionNode)) {
-				const stringLiteralNode = findChild(definitionNode, child => context.ts.isStringLiteralLike(child) && child.text === tagName);
+				const stringLiteralNode = findChild(
+					definitionNode,
+					(child) => context.ts.isStringLiteralLike(child) && child.text === tagName,
+				);
 
 				if (stringLiteralNode != null) {
 					locations.push({
 						fileName,
-						range: makeSourceFileRange({ start: stringLiteralNode.getStart() + 1, end: stringLiteralNode.getEnd() - 1 })
+						range: makeSourceFileRange({
+							start: stringLiteralNode.getStart() + 1,
+							end: stringLiteralNode.getEnd() - 1,
+						}),
 					});
 				}
 			} else if (definitionNode.kind === context.ts.SyntaxKind.JSDocTag) {
@@ -53,16 +64,22 @@ export function renameLocationsForTagName(tagName: string, context: LitAnalyzerC
 
 					locations.push({
 						fileName,
-						range: makeSourceFileRange({ start, end: start + jsDocTagNode.comment.length })
+						range: makeSourceFileRange({ start, end: start + jsDocTagNode.comment.length }),
 					});
 				}
 			} else if (context.ts.isInterfaceDeclaration(definitionNode)) {
-				const stringLiteralNode = findChild(definitionNode, child => context.ts.isStringLiteralLike(child) && child.text === tagName);
+				const stringLiteralNode = findChild(
+					definitionNode,
+					(child) => context.ts.isStringLiteralLike(child) && child.text === tagName,
+				);
 
 				if (stringLiteralNode != null) {
 					locations.push({
 						fileName,
-						range: makeSourceFileRange({ start: stringLiteralNode.getStart() + 1, end: stringLiteralNode.getEnd() - 1 })
+						range: makeSourceFileRange({
+							start: stringLiteralNode.getStart() + 1,
+							end: stringLiteralNode.getEnd() - 1,
+						}),
 					});
 				}
 			}
@@ -82,17 +99,17 @@ function visitHtmlNode(node: HtmlNode, context: VisitHtmlNodeContext) {
 	if (node.tagName === context.tagName) {
 		context.emitRenameLocation({
 			range: documentRangeToSFRange(context.document, node.location.name),
-			fileName: context.document.virtualDocument.fileName
+			fileName: context.document.virtualDocument.fileName,
 		});
 
 		if (node.location.endTag != null) {
 			const { start, end } = node.location.endTag;
 			context.emitRenameLocation({
 				range: documentRangeToSFRange(context.document, { start: start + 2, end: end - 1 }),
-				fileName: context.document.virtualDocument.fileName
+				fileName: context.document.virtualDocument.fileName,
 			});
 		}
 	}
 
-	node.children.forEach(childNode => visitHtmlNode(childNode, context));
+	node.children.forEach((childNode) => visitHtmlNode(childNode, context));
 }

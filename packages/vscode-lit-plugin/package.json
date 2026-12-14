@@ -1,16 +1,9 @@
 {
 	"name": "lit-analyzer-plugin",
-	"private": true,
 	"displayName": "lit-analyzer-plugin",
-	"description": "Syntax highlighting, type checking and code completion for lit-html",
 	"version": "2.4.2",
-	"publisher": "jackolope",
-	"icon": "docs/assets/lit-plugin@256w.png",
-	"license": "MIT",
-	"engines": {
-		"node": ">=20",
-		"vscode": "^1.63.0"
-	},
+	"private": true,
+	"description": "Syntax highlighting, type checking and code completion for lit-html",
 	"categories": [
 		"Programming Languages"
 	],
@@ -18,10 +11,29 @@
 	"bugs": {
 		"url": "https://github.com/JackRobards/lit-analyzer/issues"
 	},
+	"license": "MIT",
+	"contributors": [
+		{
+			"name": "Rune Mehlsen",
+			"url": "https://twitter.com/runemehlsen",
+			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
+		},
+		{
+			"name": "Andreas Mehlsen",
+			"url": "https://twitter.com/andreasmehlsen",
+			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
+		},
+		{
+			"name": "You?",
+			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
+			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
+		}
+	],
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/JackRobards/lit-analyzer.git"
 	},
+	"publisher": "jackolope",
 	"main": "bundle.js",
 	"scripts": {
 		"watch": "tsc -watch -p ./",
@@ -168,42 +180,18 @@
 		"typescript": "~5.8.3"
 	},
 	"devDependencies": {
+		"@jackolope/lit-analyzer": "^3.2.1",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "^24.12.0",
 		"@types/vscode": "1.63.0",
 		"@vscode/vsce": "^3.7.1",
 		"esbuild": "^0.27.3",
 		"fast-glob": "^3.2.11",
-		"@jackolope/lit-analyzer": "^3.2.1",
 		"mocha": "^11.7.1",
 		"vscode-css-languageservice": "6.3.10",
 		"vscode-html-languageservice": "5.6.2",
 		"wireit": "^0.14.12"
 	},
-	"activationEvents": [
-		"onCommand:lit-analyzer-plugin.analyze",
-		"onLanguage:javascript",
-		"onLanguage:javascriptreact",
-		"onLanguage:typescript",
-		"onLanguage:typescriptreact"
-	],
-	"contributors": [
-		{
-			"name": "Rune Mehlsen",
-			"url": "https://twitter.com/runemehlsen",
-			"img": "https://avatars2.githubusercontent.com/u/5372940?s=460&v=4"
-		},
-		{
-			"name": "Andreas Mehlsen",
-			"url": "https://twitter.com/andreasmehlsen",
-			"img": "https://avatars1.githubusercontent.com/u/6267397?s=460&v=4"
-		},
-		{
-			"name": "You?",
-			"img": "https://ui-avatars.com/api/?name=You&background=random&size=100",
-			"url": "https://github.com/JackRobards/lit-analyzer/blob/main/CONTRIBUTING.md"
-		}
-	],
 	"contributes": {
 		"commands": [
 			{
@@ -861,5 +849,17 @@
 				}
 			}
 		]
+	},
+	"activationEvents": [
+		"onCommand:lit-analyzer-plugin.analyze",
+		"onLanguage:javascript",
+		"onLanguage:javascriptreact",
+		"onLanguage:typescript",
+		"onLanguage:typescriptreact"
+	],
+	"icon": "docs/assets/lit-plugin@256w.png",
+	"engines": {
+		"node": ">=20",
+		"vscode": "^1.63.0"
 	}
 }

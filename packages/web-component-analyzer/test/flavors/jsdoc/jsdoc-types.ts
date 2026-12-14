@@ -1,15 +1,17 @@
-import test from "ava";
-import type { SimpleType } from "ts-simple-type";
-import { parseSimpleJsDocTypeExpression } from "../../../src/analyze/util/js-doc-util";
-import { getCurrentTsModule } from "../../helpers/ts-test";
+import type { SimpleType } from 'ts-simple-type';
 
-test("Parse required and union", t => {
+import test from 'ava';
+
+import { parseSimpleJsDocTypeExpression } from '../../../src/analyze/util/js-doc-util';
+import { getCurrentTsModule } from '../../helpers/ts-test';
+
+test('Parse required and union', (t) => {
 	const ts = getCurrentTsModule();
 	const program = ts.createProgram([], {});
-	const type = parseSimpleJsDocTypeExpression("!Array|undefined", { ts, program });
+	const type = parseSimpleJsDocTypeExpression('!Array|undefined', { ts, program });
 
 	t.deepEqual(type, {
-		kind: "UNION",
-		types: [{ kind: "ARRAY", type: { kind: "ANY" } }, { kind: "UNDEFINED" }]
+		kind: 'UNION',
+		types: [{ kind: 'ARRAY', type: { kind: 'ANY' } }, { kind: 'UNDEFINED' }],
 	} as SimpleType);
 });

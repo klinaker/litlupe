@@ -1,8 +1,10 @@
-import { existsSync, readFileSync } from "fs";
-import { join } from "path";
-import type { CompilerHost, CompilerOptions, Program, SourceFile } from "typescript";
-import { ModuleKind, ScriptKind, ScriptTarget } from "typescript";
-import { getCurrentTsModule, getCurrentTsModuleDirectory } from "./ts-test.js";
+import type { CompilerHost, CompilerOptions, Program, SourceFile } from 'typescript';
+
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { ModuleKind, ScriptKind, ScriptTarget } from 'typescript';
+
+import { getCurrentTsModule, getCurrentTsModuleDirectory } from './ts-test.js';
 
 // tslint:disable:no-any
 
@@ -18,30 +20,33 @@ export type TestFile = ITestFile | string;
 /**
  * Compiles 'virtual' files with Typescript
  */
-export function compileFiles(inputFiles: TestFile[] | TestFile = []): { program: Program; sourceFile: SourceFile } {
+export function compileFiles(inputFiles: TestFile[] | TestFile = []): {
+	program: Program;
+	sourceFile: SourceFile;
+} {
 	const ts = getCurrentTsModule();
 
 	const files: ITestFile[] = (Array.isArray(inputFiles) ? inputFiles : [inputFiles])
-		.map(file =>
-			typeof file === "string"
+		.map((file) =>
+			typeof file === 'string'
 				? {
 						text: file,
 						fileName: `auto-generated-${Math.floor(Math.random() * 100000)}.ts`,
-						entry: true
+						entry: true,
 					}
 				: {
 						...file,
-						fileName: file.fileName || `auto-generated-${Math.floor(Math.random() * 100000)}.ts`
-					}
+						fileName: file.fileName || `auto-generated-${Math.floor(Math.random() * 100000)}.ts`,
+					},
 		)
-		.map(file => ({ ...file, fileName: file.fileName }));
+		.map((file) => ({ ...file, fileName: file.fileName }));
 
-	const entryFile = files.find(file => file.entry === true) || files[0];
+	const entryFile = files.find((file) => file.entry === true) || files[0];
 
 	const includeLib = true; //files.find(file => file.includeLib) != null;
 
 	const readFile = (fileName: string): string | undefined => {
-		const matchedFile = files.find(currentFile => currentFile.fileName === fileName);
+		const matchedFile = files.find((currentFile) => currentFile.fileName === fileName);
 		if (matchedFile != null) {
 			return matchedFile.text;
 		}
@@ -51,13 +56,13 @@ export function compileFiles(inputFiles: TestFile[] | TestFile = []): { program:
 		}
 
 		if (existsSync(fileName)) {
-			return readFileSync(fileName, "utf8").toString();
+			return readFileSync(fileName, 'utf8').toString();
 		}
 
 		return undefined;
 	};
 	const fileExists = (fileName: string): boolean => {
-		return files.some(currentFile => currentFile.fileName === fileName);
+		return files.some((currentFile) => currentFile.fileName === fileName);
 	};
 
 	const compilerOptions: CompilerOptions = {
@@ -65,7 +70,7 @@ export function compileFiles(inputFiles: TestFile[] | TestFile = []): { program:
 		target: ScriptTarget.ESNext,
 		allowJs: true,
 		sourceMap: false,
-		strict: true // if strict = false, "undefined" and "null" will be removed from unions types.
+		strict: true, // if strict = false, "undefined" and "null" will be removed from unions types.
 	};
 
 	const compilerHost: CompilerHost = {
@@ -74,13 +79,15 @@ export function compileFiles(inputFiles: TestFile[] | TestFile = []): { program:
 		fileExists,
 		getSourceFile(fileName: string, languageVersion: ScriptTarget): SourceFile | undefined {
 			const sourceText = this.readFile(fileName);
-			if (sourceText == null) return undefined;
+			if (sourceText == null) {
+				return undefined;
+			}
 
 			return ts.createSourceFile(fileName, sourceText, languageVersion, true, ScriptKind.TS);
 		},
 
 		getCurrentDirectory() {
-			return "./";
+			return './';
 		},
 
 		getDirectories(directoryName: string) {
@@ -101,26 +108,32 @@ export function compileFiles(inputFiles: TestFile[] | TestFile = []): { program:
 
 		useCaseSensitiveFileNames() {
 			return ts.sys.useCaseSensitiveFileNames;
-		}
+		},
 	};
 
 	const program = ts.createProgram({
 		//rootNames: [...files.map(file => file.fileName!), "node_modules/typescript/lib/lib.dom.d.ts"],
-		rootNames: [...files.map(file => file.fileName!), ...(includeLib ? ["node_modules/typescript/lib/lib.dom.d.ts"] : [])], //rootNames: files.map(file => file.fileName!),
+		rootNames: [
+			...files.map((file) => file.fileName!),
+			...(includeLib ? ['node_modules/typescript/lib/lib.dom.d.ts'] : []),
+		], //rootNames: files.map(file => file.fileName!),
 		options: compilerOptions,
-		host: compilerHost
+		host: compilerHost,
 	});
 
 	// We need to overwrite this so the traversal of external modules can be tested.
 	program.isSourceFileFromExternalLibrary = (sourceFile: SourceFile): boolean => {
 		const filename = sourceFile.fileName;
-		return filename.includes("node_modules");
+		return filename.includes('node_modules');
 	};
 
-	const entrySourceFile = entryFile.fileName != null ? program.getSourceFile(entryFile.fileName)! : program.getSourceFiles()[0];
+	const entrySourceFile =
+		entryFile.fileName != null
+			? program.getSourceFile(entryFile.fileName)!
+			: program.getSourceFiles()[0];
 
 	return {
 		program,
-		sourceFile: entrySourceFile
+		sourceFile: entrySourceFile,
 	};
 }

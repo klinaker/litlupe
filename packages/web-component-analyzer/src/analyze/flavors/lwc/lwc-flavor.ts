@@ -1,7 +1,8 @@
-import type { AnalyzerFlavor } from "../analyzer-flavor";
-import { discoverMembers } from "./discover-members";
-import { discoverDefinitions } from "./discover-definitions";
-import { refineFeature } from "./refine-feature";
+import type { AnalyzerFlavor } from '../analyzer-flavor';
+
+import { discoverDefinitions } from './discover-definitions';
+import { discoverMembers } from './discover-members';
+import { refineFeature } from './refine-feature';
 
 /**
  * Flavors for analyzing LWC related features: https://lwc.dev/
@@ -9,7 +10,7 @@ import { refineFeature } from "./refine-feature";
 export class LwcFlavor implements AnalyzerFlavor {
 	discoverDefinitions = discoverDefinitions;
 	discoverFeatures = {
-		member: discoverMembers
+		member: discoverMembers,
 	};
 
 	refineFeature = refineFeature;

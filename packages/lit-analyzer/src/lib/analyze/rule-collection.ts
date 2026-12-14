@@ -1,14 +1,16 @@
-import type { ComponentDeclaration, ComponentDefinition } from "@jackolope/web-component-analyzer";
-import type { LitAnalyzerRuleId } from "./lit-analyzer-config.js";
-import { isRuleEnabled } from "./lit-analyzer-config.js";
-import type { LitAnalyzerContext } from "./lit-analyzer-context.js";
-import type { HtmlDocument } from "./parse/document/text-document/html-document/html-document.js";
-import type { HtmlNodeAttr } from "./types/html-node/html-node-attr-types.js";
-import type { HtmlNode } from "./types/html-node/html-node-types.js";
-import { HtmlNodeKind } from "./types/html-node/html-node-types.js";
-import type { RuleDiagnostic } from "./types/rule/rule-diagnostic.js";
-import type { RuleModule, RuleModuleImplementation } from "./types/rule/rule-module.js";
-import type { RuleModuleContext } from "./types/rule/rule-module-context.js";
+import type { ComponentDeclaration, ComponentDefinition } from '@jackolope/web-component-analyzer';
+
+import type { LitAnalyzerRuleId } from './lit-analyzer-config.js';
+import type { LitAnalyzerContext } from './lit-analyzer-context.js';
+import type { HtmlDocument } from './parse/document/text-document/html-document/html-document.js';
+import type { HtmlNodeAttr } from './types/html-node/html-node-attr-types.js';
+import type { HtmlNode } from './types/html-node/html-node-types.js';
+import type { RuleDiagnostic } from './types/rule/rule-diagnostic.js';
+import type { RuleModuleContext } from './types/rule/rule-module-context.js';
+import type { RuleModule, RuleModuleImplementation } from './types/rule/rule-module.js';
+
+import { isRuleEnabled } from './lit-analyzer-config.js';
+import { HtmlNodeKind } from './types/html-node/html-node-types.js';
 
 export interface ReportedRuleDiagnostic {
 	source: LitAnalyzerRuleId;
@@ -29,11 +31,20 @@ export class RuleCollection {
 		functionName: VisitFunctionName,
 		parameter: Parameters<NonNullable<RuleModuleImplementation[VisitFunctionName]>>[0],
 		report: (diagnostic: ReportedRuleDiagnostic) => void,
-		baseContext: LitAnalyzerContext
+		baseContext: LitAnalyzerContext,
 	): void {
 		let shouldBreak = false;
 
-		const { config, htmlStore, program, definitionStore, dependencyStore, documentStore, logger, ts } = baseContext;
+		const {
+			config,
+			htmlStore,
+			program,
+			definitionStore,
+			dependencyStore,
+			documentStore,
+			logger,
+			ts,
+		} = baseContext;
 
 		let currentRuleId: LitAnalyzerRuleId | undefined = undefined;
 
@@ -55,7 +66,7 @@ export class RuleCollection {
 			},
 			break(): void {
 				shouldBreak = true;
-			}
+			},
 		};
 
 		for (const rule of this.rules) {
@@ -75,35 +86,54 @@ export class RuleCollection {
 		}
 	}
 
-	getDiagnosticsFromDeclaration(declaration: ComponentDeclaration, baseContext: LitAnalyzerContext): ReportedRuleDiagnostic[] {
+	getDiagnosticsFromDeclaration(
+		declaration: ComponentDeclaration,
+		baseContext: LitAnalyzerContext,
+	): ReportedRuleDiagnostic[] {
 		const file = baseContext.currentFile;
 
 		const diagnostics: ReportedRuleDiagnostic[] = [];
 
-		this.invokeRules("visitComponentDeclaration", declaration, d => diagnostics.push(d), baseContext);
+		this.invokeRules(
+			'visitComponentDeclaration',
+			declaration,
+			(d) => diagnostics.push(d),
+			baseContext,
+		);
 
 		for (const member of declaration.members) {
 			if (member.node.getSourceFile() === file) {
-				this.invokeRules("visitComponentMember", member, d => diagnostics.push(d), baseContext);
+				this.invokeRules('visitComponentMember', member, (d) => diagnostics.push(d), baseContext);
 			}
 		}
 
 		return diagnostics;
 	}
 
-	getDiagnosticsFromDefinition(definition: ComponentDefinition, baseContext: LitAnalyzerContext): ReportedRuleDiagnostic[] {
+	getDiagnosticsFromDefinition(
+		definition: ComponentDefinition,
+		baseContext: LitAnalyzerContext,
+	): ReportedRuleDiagnostic[] {
 		const file = baseContext.currentFile;
 
 		const diagnostics: ReportedRuleDiagnostic[] = [];
 
 		if (definition.sourceFile === file) {
-			this.invokeRules("visitComponentDefinition", definition, d => diagnostics.push(d), baseContext);
+			this.invokeRules(
+				'visitComponentDefinition',
+				definition,
+				(d) => diagnostics.push(d),
+				baseContext,
+			);
 		}
 
 		return diagnostics;
 	}
 
-	getDiagnosticsFromDocument(htmlDocument: HtmlDocument, baseContext: LitAnalyzerContext): ReportedRuleDiagnostic[] {
+	getDiagnosticsFromDocument(
+		htmlDocument: HtmlDocument,
+		baseContext: LitAnalyzerContext,
+	): ReportedRuleDiagnostic[] {
 		const diagnostics: ReportedRuleDiagnostic[] = [];
 
 		const iterateNodes = (nodes: HtmlNode[]) => {
@@ -113,14 +143,19 @@ export class RuleCollection {
 					continue;
 				}
 
-				this.invokeRules("visitHtmlNode", childNode, d => diagnostics.push(d), baseContext);
+				this.invokeRules('visitHtmlNode', childNode, (d) => diagnostics.push(d), baseContext);
 
 				const iterateAttrs = (attrs: HtmlNodeAttr[]) => {
 					for (const attr of attrs) {
-						this.invokeRules("visitHtmlAttribute", attr, d => diagnostics.push(d), baseContext);
+						this.invokeRules('visitHtmlAttribute', attr, (d) => diagnostics.push(d), baseContext);
 
 						if (attr.assignment != null) {
-							this.invokeRules("visitHtmlAssignment", attr.assignment, d => diagnostics.push(d), baseContext);
+							this.invokeRules(
+								'visitHtmlAssignment',
+								attr.assignment,
+								(d) => diagnostics.push(d),
+								baseContext,
+							);
 						}
 					}
 				};
@@ -140,11 +175,11 @@ export class RuleCollection {
 function getPriorityValue(rule: RuleModule): number {
 	if (rule.meta?.priority != null) {
 		switch (rule.meta?.priority) {
-			case "low":
+			case 'low':
 				return 0;
-			case "medium":
+			case 'medium':
 				return 1;
-			case "high":
+			case 'high':
 				return 2;
 		}
 	}

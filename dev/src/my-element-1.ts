@@ -1,17 +1,18 @@
-import { html, LitElement } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
-import "./my-element-2";
+import { html, LitElement } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
 
-@customElement("my-element")
+import './my-element-2';
+
+@customElement('my-element')
 export class MyElement extends LitElement {
-	@property({ attribute: "hell>o" }) test: number | undefined;
+	@property({ attribute: 'hell>o' }) test: number | undefined;
 
 	@property({ type: Date }) private test2: number | undefined;
 
 	@state() internal: number | undefined;
 
 	static get observedAttributes() {
-		return ["this is a test", "testing"];
+		return ['this is a test', 'testing'];
 	}
 
 	render() {
@@ -28,7 +29,7 @@ export class MyElement extends LitElement {
 			<my-element></my-element>
 			<my-element></my-element>
 			<my-element></my-element>
-			<my-element2 .foo="${"bar"}"></my-element2>
+			<my-element2 .foo="${'bar'}"></my-element2>
 		`;
 	}
 }

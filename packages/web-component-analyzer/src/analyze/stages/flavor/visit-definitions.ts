@@ -1,7 +1,9 @@
-import type { Node } from "typescript";
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { DefinitionNodeResult } from "../../flavors/analyzer-flavor";
-import { executeFunctionsUntilMatch } from "../../util/execute-functions-until-match";
+import type { Node } from 'typescript';
+
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type { DefinitionNodeResult } from '../../flavors/analyzer-flavor';
+
+import { executeFunctionsUntilMatch } from '../../util/execute-functions-until-match';
 
 /**
  * Uses flavors to visit definitions
@@ -9,17 +11,23 @@ import { executeFunctionsUntilMatch } from "../../util/execute-functions-until-m
  * @param context
  * @param emit
  */
-export function visitDefinitions(node: Node, context: AnalyzerVisitContext, emit: (results: DefinitionNodeResult[]) => void): void {
-	const result = executeFunctionsUntilMatch(context.flavors, "discoverDefinitions", node, context);
+export function visitDefinitions(
+	node: Node,
+	context: AnalyzerVisitContext,
+	emit: (results: DefinitionNodeResult[]) => void,
+): void {
+	const result = executeFunctionsUntilMatch(context.flavors, 'discoverDefinitions', node, context);
 
 	if (result != null) {
 		emit(result.value);
 
-		if (!result.shouldContinue) return;
+		if (!result.shouldContinue) {
+			return;
+		}
 	}
 
 	// Visit child nodes
-	node.forEachChild(child => {
+	node.forEachChild((child) => {
 		visitDefinitions(child, context, emit);
 	});
 }

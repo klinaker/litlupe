@@ -1,1 +1,1 @@
-export * from "./analyze/index";
+export * from './analyze/index';

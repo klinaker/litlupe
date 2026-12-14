@@ -1,6 +1,6 @@
-import * as path from "path";
-import Mocha from "mocha";
-import fastGlob from "fast-glob";
+import fastGlob from 'fast-glob';
+import Mocha from 'mocha';
+import * as path from 'path';
 
 /**
  * Runs all tests in src/test that are named like *-test.ts with Mocha.
@@ -11,18 +11,18 @@ import fastGlob from "fast-glob";
  */
 export async function run(): Promise<void> {
 	const mocha = new Mocha({
-		ui: "tdd",
+		ui: 'tdd',
 		color: true,
-		timeout: 60_000
+		timeout: 60_000,
 	});
 
-	const testsRoot = path.join(__dirname, "..");
-	const files = fastGlob.sync("**/*-test.js", { cwd: testsRoot });
+	const testsRoot = path.join(__dirname, '..');
+	const files = fastGlob.sync('**/*-test.js', { cwd: testsRoot });
 	for (const file of files) {
 		mocha.addFile(path.resolve(testsRoot, file));
 	}
-	const failures = await new Promise<number>(resolve => {
-		mocha.run(num => resolve(num));
+	const failures = await new Promise<number>((resolve) => {
+		mocha.run((num) => resolve(num));
 	});
 	if (failures > 0) {
 		throw new Error(`${failures} tests failed.`);

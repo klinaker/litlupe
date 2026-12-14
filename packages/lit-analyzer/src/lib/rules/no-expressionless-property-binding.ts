@@ -1,15 +1,16 @@
-import { HtmlNodeAttrAssignmentKind } from "../analyze/types/html-node/html-node-attr-assignment-types.js";
-import { HtmlNodeAttrKind } from "../analyze/types/html-node/html-node-attr-types.js";
-import type { RuleModule } from "../analyze/types/rule/rule-module.js";
-import { rangeFromHtmlNodeAttr } from "../analyze/util/range-util.js";
+import type { RuleModule } from '../analyze/types/rule/rule-module.js';
+
+import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
+import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
 
 /**
  * This rule validates that non-attribute bindings are always used with an expression.
  */
 const rule: RuleModule = {
-	id: "no-expressionless-property-binding",
+	id: 'no-expressionless-property-binding',
 	meta: {
-		priority: "high"
+		priority: 'high',
 	},
 
 	visitHtmlAssignment(assignment, context) {
@@ -23,24 +24,24 @@ const rule: RuleModule = {
 					case HtmlNodeAttrKind.EVENT_LISTENER:
 						context.report({
 							location: rangeFromHtmlNodeAttr(htmlAttr),
-							message: `You are using an event listener binding without an expression`
+							message: `You are using an event listener binding without an expression`,
 						});
 						break;
 					case HtmlNodeAttrKind.BOOLEAN_ATTRIBUTE:
 						context.report({
 							location: rangeFromHtmlNodeAttr(htmlAttr),
-							message: `You are using a boolean attribute binding without an expression`
+							message: `You are using a boolean attribute binding without an expression`,
 						});
 						break;
 					case HtmlNodeAttrKind.PROPERTY:
 						context.report({
 							location: rangeFromHtmlNodeAttr(htmlAttr),
-							message: `You are using a property binding without an expression`
+							message: `You are using a property binding without an expression`,
 						});
 						break;
 				}
 		}
-	}
+	},
 };
 
 export default rule;

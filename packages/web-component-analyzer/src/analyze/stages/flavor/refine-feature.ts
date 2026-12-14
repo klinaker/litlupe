@@ -1,8 +1,16 @@
-import type { AnalyzerVisitContext } from "../../analyzer-visit-context";
-import type { AnalyzerDeclarationVisitContext, FeatureVisitReturnTypeMap } from "../../flavors/analyzer-flavor";
-import type { ComponentFeature, ComponentFeatureBase } from "../../types/features/component-feature";
+import type { AnalyzerVisitContext } from '../../analyzer-visit-context';
+import type {
+	AnalyzerDeclarationVisitContext,
+	FeatureVisitReturnTypeMap,
+} from '../../flavors/analyzer-flavor';
+import type {
+	ComponentFeature,
+	ComponentFeatureBase,
+} from '../../types/features/component-feature';
 
-export type RefineFeatureEmitMap = { [K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K]) => void };
+export type RefineFeatureEmitMap = {
+	[K in ComponentFeature]: (result: FeatureVisitReturnTypeMap[K]) => void;
+};
 
 /**
  * Uses flavors to refine a feature
@@ -12,11 +20,14 @@ export type RefineFeatureEmitMap = { [K in ComponentFeature]: (result: FeatureVi
  * @param context
  * @param emitMap
  */
-export function refineFeature<FeatureKind extends ComponentFeature, ValueType extends ComponentFeatureBase = FeatureVisitReturnTypeMap[FeatureKind]>(
+export function refineFeature<
+	FeatureKind extends ComponentFeature,
+	ValueType extends ComponentFeatureBase = FeatureVisitReturnTypeMap[FeatureKind],
+>(
 	featureKind: FeatureKind,
 	value: ValueType | ValueType[],
 	context: AnalyzerVisitContext | AnalyzerDeclarationVisitContext,
-	emitMap: Partial<RefineFeatureEmitMap>
+	emitMap: Partial<RefineFeatureEmitMap>,
 ): void {
 	/*if (Array.isArray(value)) {
 		value.forEach(v => refineComponentFeature(featureKind, v, context, emitMap));
@@ -26,7 +37,7 @@ export function refineFeature<FeatureKind extends ComponentFeature, ValueType ex
 	let refinedValue: undefined | ComponentFeatureBase | ComponentFeatureBase[] = value;
 
 	// Add "declaration" to the feature if necessary
-	if ("getDeclaration" in context && refinedValue != null) {
+	if ('getDeclaration' in context && refinedValue != null) {
 		const decl = context.getDeclaration();
 
 		if (Array.isArray(refinedValue)) {
@@ -51,7 +62,9 @@ export function refineFeature<FeatureKind extends ComponentFeature, ValueType ex
 					// eslint-disable-next-line @typescript-eslint/no-explicit-any
 					const refined = refineFunc(val as any, context);
 					if (refined != null) {
-						newValue.push(...((Array.isArray(refined) ? refined : [refined]) as unknown as ValueType[]));
+						newValue.push(
+							...((Array.isArray(refined) ? refined : [refined]) as unknown as ValueType[]),
+						);
 					}
 				}
 				refinedValue = newValue.length === 0 ? undefined : newValue;
@@ -63,7 +76,9 @@ export function refineFeature<FeatureKind extends ComponentFeature, ValueType ex
 	}
 
 	if (refinedValue != null) {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		(Array.isArray(refinedValue) ? refinedValue : [refinedValue]).forEach(v => emitMap?.[featureKind]?.(v as any));
+		(Array.isArray(refinedValue) ? refinedValue : [refinedValue]).forEach((v) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			emitMap?.[featureKind]?.(v as any),
+		);
 	}
 }
