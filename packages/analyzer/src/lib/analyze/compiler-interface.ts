@@ -1,5 +1,6 @@
 import type {
 	CompilerOperation,
+	CompilerSymbol,
 	CompilerPrimitive,
 	CompilerType,
 	CompilerNode,
@@ -39,6 +40,12 @@ export interface LitCompilerOperation extends CompilerOperation {
 	sourceFileNames?(): readonly string[];
 	/** Whether relative ESM imports require explicit JS file extensions (e.g. Node16/NodeNext). */
 	usesExplicitImportExtensions?(): boolean;
+	resolveName?(
+		name: string,
+		location: CompilerNode,
+		includeGlobals?: boolean,
+	): CompilerSymbol | undefined;
+	decoratorSettings?(): { experimentalDecorators: boolean; useDefineForClassFields: boolean };
 	references(type: CompilerType, parameters: readonly CompilerType[]): boolean;
 	directiveValue(type: CompilerType): CompilerType | undefined;
 	genericShape(type: CompilerType): 'array' | 'tuple' | 'object' | 'unsupported' | 'leaf';

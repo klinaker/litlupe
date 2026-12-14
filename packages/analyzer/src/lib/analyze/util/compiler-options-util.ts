@@ -1,3 +1,14 @@
+export function decoratorSettings(
+	options: { experimentalDecorators?: boolean; useDefineForClassFields?: boolean; target?: number },
+	es2022: number,
+) {
+	return {
+		experimentalDecorators: options.experimentalDecorators === true,
+		useDefineForClassFields:
+			options.useDefineForClassFields ?? (options.target == null || options.target >= es2022),
+	};
+}
+
 /**
  * Determines whether a TypeScript program requires explicit JS extensions on relative ESM imports.
  */

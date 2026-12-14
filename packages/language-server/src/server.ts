@@ -70,6 +70,7 @@ export function startLitLanguageServer(
 	let config: ProjectOptions = {};
 	let workspaceRoot: string | undefined;
 	let configurationSupported = false;
+	let documentChanges = false;
 	let dynamicWatchedFiles = false;
 	let shuttingDown = false;
 	let metadata = false;
@@ -325,6 +326,7 @@ export function startLitLanguageServer(
 	connection.onInitialize((params) => {
 		workspaceRoot = resolveWorkspaceRoot(params);
 		metadata = params.capabilities.experimental?.litlupe === 1;
+		documentChanges = params.capabilities.workspace?.workspaceEdit?.documentChanges === true;
 		configurationSupported = params.capabilities.workspace?.configuration === true;
 		dynamicWatchedFiles =
 			params.capabilities.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
@@ -455,7 +457,13 @@ export function startLitLanguageServer(
 		request<WorkspaceEdit | null>('rename', params.textDocument.uri, params, token, null),
 	);
 	connection.onCodeAction((params, token) =>
-		request<CodeAction[]>('codeAction', params.textDocument.uri, params, token, []),
+		request<CodeAction[]>(
+			'codeAction',
+			params.textDocument.uri,
+			{ ...params, documentChanges },
+			token,
+			[],
+		),
 	);
 	connection.onSignatureHelp(() => ({ signatures: [] }));
 	connection.onShutdown(async () => {

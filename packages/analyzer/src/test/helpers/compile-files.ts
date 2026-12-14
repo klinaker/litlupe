@@ -2,7 +2,7 @@ import type { CompilerHost, CompilerOptions, Program, SourceFile } from 'typescr
 
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { ModuleKind, ScriptKind, ScriptTarget } from 'typescript';
+import { ModuleKind, ScriptTarget } from 'typescript';
 
 import { getCurrentTsModule, getCurrentTsModuleDirectory } from './ts-test.js';
 
@@ -83,7 +83,7 @@ export function compileFiles(
 				return undefined;
 			}
 
-			return ts.createSourceFile(fileName, sourceText, languageVersion, true, ScriptKind.TS);
+			return ts.createSourceFile(fileName, sourceText, languageVersion, true);
 		},
 
 		getCurrentDirectory() {

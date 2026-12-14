@@ -146,3 +146,18 @@ test('rename preserves client URI spelling and rejects incomplete document sets'
 		{},
 	);
 });
+test('a missing or invalid destination discards the entire quick fix', () => {
+	const opened = TextDocument.create('file:///repo/%61pp.ts', 'typescript', 7, 'example');
+	const edit = { fileName: '/repo/app.ts', range: { start: 0, end: 0 }, newText: 'import' };
+	const translate = (other: typeof edit) =>
+		translateCodeActions(
+			[{ name: '', message: 'Add property', actions: [edit, other] }],
+			'/repo/app.ts',
+			(name) => (name === edit.fileName ? opened : undefined),
+		);
+	assert.deepEqual(translate({ ...edit, fileName: 'missing.ts' }), []);
+	assert.deepEqual(translate({ ...edit, range: { start: 9, end: 9 } }), []);
+	assert.deepEqual(Object.keys(translate({ ...edit, newText: 'member' })[0].edit!.changes!), [
+		opened.uri,
+	]);
+});

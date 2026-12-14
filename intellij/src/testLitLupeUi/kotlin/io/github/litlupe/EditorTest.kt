@@ -46,7 +46,7 @@ fun sources(dir: Path) = Files.walk(dir).use { paths ->
 }
 
 enum class Fixture {
-    STANDARD, TYPO, COMPLETION, EVENTS;
+    STANDARD, TYPO, COMPLETION, EVENTS, DECLARATION;
 
     fun prepare(file: Path) {
         val text = file.readText()
@@ -62,6 +62,18 @@ enum class Fixture {
                 const events = html`<input @change=${(e: Event) => {}} badattr />
                     <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
             """.trimIndent() + "\n")
+            DECLARATION -> {
+                file.resolveSibling("panel.ts").writeText("""
+                    import { LitElement } from 'lit';
+                    import { customElement } from 'lit/decorators.js';
+
+                    @customElement('info-panel')
+                    export class InfoPanel extends LitElement {}
+                """.trimIndent() + "\n")
+                file.writeText("import './panel.js';\n" +
+                    text.replaceFirst(binding, "$binding .numItems=\${42}") +
+                    "const panel = html`<info-panel ?is-ready=\${true}></info-panel>`;\n")
+            }
         }
     }
 }
@@ -165,7 +177,7 @@ abstract class EditorTest {
         driver.withContext(EDT) { utility<Probe>().choose(list.component, index) }
     }
 
-    protected fun awaitDiagnostics() {
+    protected fun awaitDiagnostics(additional: (String) -> Boolean = { true }) {
         val text = expected.getValue("app.ts")
         val typo = ".busi=" in text
         val start = text.indexOf(if (typo) ".busi=" else ".busy=") + 1
@@ -175,6 +187,7 @@ abstract class EditorTest {
         awaitHighlights("LitLupe diagnostics at $start (typo present = $typo)") { snapshot ->
             val lines = snapshot.lines()
             "Unknown attribute 'unknown-attr'" in snapshot &&
+                additional(snapshot) &&
                 (error < 0 || lines.any { it.startsWith("$error..${error + 9} TS2322") }) &&
                 if (typo) lines.any { it.startsWith("${property}'busi'") }
                 else lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }

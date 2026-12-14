@@ -390,6 +390,28 @@ export class DefaultLitLupeContext implements LitLupeContext {
 				: HtmlDataSourceKind.DECLARED,
 		);
 		this.definitionStore.forgetAnalysisResultForFile({ fileName });
+
+		// The HTML store also indexes one tag per name. Restore a surviving definition.
+		for (const { tagName } of existingResult.componentDefinitions) {
+			const definition = this.definitionStore.getDefinitionForTagName(tagName);
+			if (definition == null) {
+				continue;
+			}
+			const source = this.operation.sourceFile(definition.sourceFile.fileName);
+			if (source != null) {
+				const file = this.operation.fileInfo(source);
+				const tag = convertComponentDeclarationToHtmlTag(definition.declaration, definition, {
+					operation: this.operation,
+					addDeclarationPropertiesAsAttributes: file.isExternalLibrary,
+				});
+				this.htmlStore.absorbCollection(
+					{ tags: [tag], global: {} },
+					file.isDefaultLibrary
+						? HtmlDataSourceKind.BUILT_IN_DECLARED
+						: HtmlDataSourceKind.DECLARED,
+				);
+			}
+		}
 	}
 
 	private findComponentsInFile(fileName: string) {
@@ -428,29 +450,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			return;
 		}
 
-		// Forget
-		const existingResult = this.definitionStore.getAnalysisResultForFile(sourceFile);
-		if (existingResult != null) {
-			this.htmlStore.forgetCollection(
-				{
-					tags: existingResult.componentDefinitions.map((d) => d.tagName),
-					global: {
-						events: existingResult.globalFeatures?.events.map((e) => e.name),
-						slots: existingResult.globalFeatures?.slots.map((s) => s.name || ''),
-						cssParts: existingResult.globalFeatures?.cssParts.map((s) => s.name || ''),
-						cssProperties: existingResult.globalFeatures?.cssProperties.map((s) => s.name || ''),
-						attributes: existingResult.globalFeatures?.members
-							.filter((m) => m.kind === 'attribute')
-							.map((m) => m.attrName || ''),
-						properties: existingResult.globalFeatures?.members
-							.filter((m) => m.kind === 'property')
-							.map((m) => m.propName || ''),
-					},
-				},
-				reg,
-			);
-			this.definitionStore.forgetAnalysisResultForFile(sourceFile);
-		}
+		this.forgetComponents(fileName);
 
 		// Absorb
 		this.definitionStore.absorbAnalysisResult(sourceFile, analyzeResult);

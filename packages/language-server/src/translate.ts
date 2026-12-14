@@ -197,25 +197,39 @@ export function translateCodeActions(
 	fixes: LitCodeFix[],
 	defaultFileName: string,
 	documentForFile: DocumentForFile,
+	versionForUri?: (uri: string) => number | null,
 ): CodeAction[] {
-	return fixes.map((fix): CodeAction => {
+	return fixes.flatMap((fix): CodeAction[] => {
 		const changes: Record<string, TextEdit[]> = {};
-		for (const action of fix.actions) {
-			const fileName = action.fileName ?? defaultFileName;
+		for (const [fileName, actions] of Map.groupBy(
+			fix.actions,
+			(a) => a.fileName ?? defaultFileName,
+		)) {
 			const document = documentForFile(fileName);
 			if (document == null) {
-				continue;
+				return [];
 			}
-			(changes[pathToFileURL(fileName).href] ??= []).push({
-				range: rangeFromOffsets(document, action.range.start, action.range.end),
-				newText: action.newText,
-			});
+			const edits = (changes[document.uri] ??= []);
+			for (const {
+				range: { start, end },
+				newText,
+			} of actions) {
+				if (start < 0 || end < start || end > document.getText().length) {
+					return [];
+				}
+				edits.push(TextEdit.replace(rangeFromOffsets(document, start, end), newText));
+			}
 		}
-		return {
-			title: fix.message,
-			kind: CodeActionKind.QuickFix,
-			edit: { changes },
-		};
+		const edit =
+			versionForUri == null
+				? { changes }
+				: {
+						documentChanges: Object.entries(changes).map(([uri, edits]) => ({
+							textDocument: { uri, version: versionForUri(uri) },
+							edits,
+						})),
+					};
+		return [{ title: fix.message, kind: CodeActionKind.QuickFix, edit }];
 	});
 }
 

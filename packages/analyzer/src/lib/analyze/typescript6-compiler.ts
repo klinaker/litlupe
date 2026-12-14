@@ -36,7 +36,7 @@ import type * as AnalyzerContextTypes from './litlupe-context.js';
 
 import { GenericTypeViews } from './generic-type.js';
 import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
-import { usesExplicitImportExtensions } from './util/compiler-options-util.js';
+import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
 const primitiveKinds: Record<CompilerPrimitive, SimpleTypeKind> = {
 	any: 'ANY',
@@ -83,6 +83,25 @@ export class TypeScript6CompilerOperation
 	private get genericViews(): GenericTypeViews {
 		this._genericViews ??= new GenericTypeViews(this);
 		return this._genericViews;
+	}
+
+	resolveName(
+		name: string,
+		location: CompilerNode,
+		includeGlobals = false,
+	): CompilerSymbol | undefined {
+		const meaning = this.ts.SymbolFlags.Value | this.ts.SymbolFlags.Alias;
+		const symbol = this.checker.resolveName(
+			name,
+			this.nativeNode(location),
+			meaning,
+			!includeGlobals,
+		);
+		return symbol == null ? undefined : this.wrap(symbol, 'symbol');
+	}
+
+	decoratorSettings() {
+		return decoratorSettings(this.program.getCompilerOptions(), this.ts.ScriptTarget.ES2022);
 	}
 
 	usesExplicitImportExtensions(): boolean {

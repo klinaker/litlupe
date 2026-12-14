@@ -10,5 +10,7 @@ export interface ComponentDefinition {
 	tagName: string;
 	/** This file registers the element via customElements.define or @customElement. */
 	hasRegistration?: boolean;
+	/** Constructor identifier at each registration site. Missing for factories and class expressions. */
+	registrationNodes?: (CompilerLocation | undefined)[];
 	declaration?: ComponentDeclaration;
 }

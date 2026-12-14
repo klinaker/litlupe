@@ -184,8 +184,9 @@ export class VirtualAstDocument implements VirtualDocument {
 		next: string | undefined,
 		index: number,
 	): string {
-		if (length < 4) {
-			throw new Error('Internal error: unexpected expression length: ' + length);
+		// During editing, an empty ${} still occupies three characters in the source.
+		if (length === 3) {
+			return '___';
 		}
 		const indexString = index.toString(36);
 		if (indexString.length > length - 2) {

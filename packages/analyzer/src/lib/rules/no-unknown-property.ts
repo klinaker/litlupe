@@ -10,6 +10,7 @@ import { HtmlNodeKind } from '../analyze/types/html-node/html-node-types.js';
 import { suggestTargetForHtmlAttr } from '../analyze/util/attribute-util.js';
 import { iterableFirst } from '../analyze/util/iterable-util.js';
 import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+import { declarationFixes } from './util/binding-declaration/fix.js';
 
 /**
  * This rule validates that only known properties are used in bindings.
@@ -59,25 +60,19 @@ const rule: RuleModule = {
 						? undefined
 						: `Did you mean '${suggestedModifier}${suggestedMemberName}'?`,
 				suggestion,
-				fix:
-					suggestedMemberName == null
-						? undefined
-						: () =>
-								({
-									message: `Change property to '${suggestedModifier}${suggestedMemberName}'`,
-									actions: [
-										{
-											kind: 'changeAttributeModifier',
-											newModifier: suggestedModifier,
-											htmlAttr,
-										},
-										{
-											kind: 'changeAttributeName',
-											newName: suggestedMemberName,
-											htmlAttr,
-										},
-									],
-								}) as RuleFix,
+				fix: () => {
+					const fixes: RuleFix[] = [];
+					if (suggestedMemberName != null) {
+						fixes.push({
+							message: `Change property to '${suggestedModifier}${suggestedMemberName}'`,
+							actions: [
+								{ kind: 'changeAttributeModifier', newModifier: suggestedModifier!, htmlAttr },
+								{ kind: 'changeAttributeName', newName: suggestedMemberName, htmlAttr },
+							],
+						});
+					}
+					return [...fixes, ...declarationFixes(htmlAttr, context)];
+				},
 			});
 		}
 
