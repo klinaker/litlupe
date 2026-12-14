@@ -5,6 +5,7 @@ import type { LitElementPropertyConfig } from '../../types/features/lit-element-
 
 import { getDecorators } from '../../util/ast-util.js';
 import { resolveNodeValue } from '../../util/resolve-node-value.js';
+import { isLitDecoratorAlias } from './decorator-alias.js';
 
 type LitElementPropertyDecoratorKind = 'property' | 'internalProperty' | 'state';
 
@@ -38,6 +39,10 @@ function getLitElementPropertyDecorator(
 			const kind = String(compiler.value(identifier, 'text')) as LitElementPropertyDecoratorKind;
 			if (LIT_ELEMENT_PROPERTY_DECORATOR_KINDS.includes(kind)) {
 				return { expression, kind };
+			}
+			// A generated @property may reuse a named Lit import under a local alias.
+			if (isLitDecoratorAlias(identifier, 'property', context)) {
+				return { expression, kind: 'property' };
 			}
 		}
 	}

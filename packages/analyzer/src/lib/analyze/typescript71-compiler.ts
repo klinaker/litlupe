@@ -22,7 +22,7 @@ import type {
 } from './compiler-interface.js';
 
 import { GenericTypeViews } from './generic-type.js';
-import { usesExplicitImportExtensions } from './util/compiler-options-util.js';
+import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
 type VirtualType =
 	| { kind: CompilerPrimitive | 'object' }
@@ -217,6 +217,25 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 	private get genericViews(): GenericTypeViews {
 		this._genericViews ??= new GenericTypeViews(this);
 		return this._genericViews;
+	}
+
+	resolveName(
+		name: string,
+		location: CompilerNode,
+		includeGlobals = false,
+	): CompilerSymbol | undefined {
+		const meaning = this.sync.SymbolFlags.Value | this.sync.SymbolFlags.Alias;
+		const symbol = this.checker.resolveName(
+			name,
+			meaning,
+			this.nativeNode(location),
+			!includeGlobals,
+		);
+		return symbol == null ? undefined : this.wrap(symbol, 'symbol');
+	}
+
+	decoratorSettings() {
+		return decoratorSettings(this.program.getCompilerOptions(), this.sync.ScriptTarget.ES2022);
 	}
 
 	usesExplicitImportExtensions(): boolean {

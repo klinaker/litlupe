@@ -12,7 +12,7 @@ import { getDeclarationsInFile } from '../../util/component-util.js';
 
 export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	private analysisResultForFile = new Map<string, AnalyzerResult>();
-	private definitionForTagName = new Map<string, ComponentDefinition>();
+	private definitionsForTagName = new Map<string, ComponentDefinition[]>();
 
 	private intersectingDefinitionsForFile = new Map<string, Set<ComponentDefinition>>();
 
@@ -20,7 +20,9 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		this.analysisResultForFile.set(sourceFile.fileName, result);
 
 		for (const definition of result.componentDefinitions) {
-			this.definitionForTagName.set(definition.tagName, definition);
+			const candidates = this.definitionsForTagName.get(definition.tagName) ?? [];
+			candidates.push(definition);
+			this.definitionsForTagName.set(definition.tagName, candidates);
 			for (const file of definitionFiles(definition)) {
 				addToSetInMap(this.intersectingDefinitionsForFile, file, definition);
 			}
@@ -34,7 +36,14 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		}
 
 		for (const definition of result.componentDefinitions) {
-			this.definitionForTagName.delete(definition.tagName);
+			const remaining = this.getDefinitionsForTagName(definition.tagName).filter(
+				(d) => d !== definition,
+			);
+			if (remaining.length) {
+				this.definitionsForTagName.set(definition.tagName, remaining);
+			} else {
+				this.definitionsForTagName.delete(definition.tagName);
+			}
 			for (const file of definitionFiles(definition)) {
 				const definitions = this.intersectingDefinitionsForFile.get(file);
 				definitions?.delete(definition);
@@ -67,8 +76,12 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		return Array.from(declarations);
 	}
 
+	getDefinitionsForTagName(tagName: string): readonly ComponentDefinition[] {
+		return this.definitionsForTagName.get(tagName) ?? [];
+	}
+
 	getDefinitionForTagName(tagName: string): ComponentDefinition | undefined {
-		return this.definitionForTagName.get(tagName);
+		return this.definitionsForTagName.get(tagName)?.at(-1);
 	}
 
 	getDefinitionsInFile(sourceFile: { fileName: string }): ComponentDefinition[] {
@@ -85,6 +98,9 @@ function definitionFiles(definition: ComponentDefinition): Set<string> {
 	}
 	if (definition.declaration != null) {
 		files.add(definition.declaration.sourceFile.fileName);
+		for (const node of definition.declaration.declarationNodes) {
+			files.add(node.fileName);
+		}
 		visitAllHeritageClauses(definition.declaration, (clause) => {
 			if (clause.declaration != null) {
 				files.add(clause.declaration.sourceFile.fileName);

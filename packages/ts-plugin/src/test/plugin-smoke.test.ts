@@ -1,6 +1,6 @@
 import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
 
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -208,4 +208,47 @@ it('keeps the language service active if the shared log directory is unavailable
 	expect(info.project.projectService.logger.info).toHaveBeenCalledWith(
 		expect.stringContaining('litlupe.log'),
 	);
+});
+it('returns one file change for both Lit declaration edits through the CJS bridge', () => {
+	const text = 'import "./widget.js"; html`<x-widget .numItems=${42}></x-widget>`;';
+	const { filePath, program } = makeProgram(text);
+	const dir = dirname(filePath);
+	const fileName = join(dir, 'widget.ts');
+	const lit = join(dir, 'node_modules', 'lit');
+	mkdirSync(lit, { recursive: true });
+	writeFileSync(join(lit, 'index.d.ts'), 'export class LitElement extends HTMLElement {}');
+	writeFileSync(
+		join(lit, 'decorators.d.ts'),
+		'export declare const customElement:any, property:any;',
+	);
+	const source = [
+		'import {LitElement} from "lit";',
+		'import {customElement} from "lit/decorators.js";',
+		'@customElement("x-widget")',
+		'export class Widget extends LitElement {}',
+	].join('\n');
+	writeFileSync(fileName, source);
+	const info = makeFakeInfo(ts.createProgram([filePath, fileName], program.getCompilerOptions()), {
+		strict: true,
+	});
+	info.languageService.getCodeFixesAtPosition = () => [];
+	const service = pluginModuleFactory({ typescript: ts }).create(info);
+	const start = text.indexOf('numItems');
+	const fixes = service.getCodeFixesAtPosition(filePath, start, start + 8, [], {}, {});
+	const fix = fixes.find(
+		(f) => f.description === "Add reactive property 'numItems: number' to Widget",
+	);
+	expect(fix?.changes).toEqual([
+		{
+			fileName,
+			textChanges: [
+				{ span: { start: source.indexOf('customElement'), length: 0 }, newText: 'property, ' },
+				{
+					span: { start: source.length - 1, length: 0 },
+					newText:
+						'\n  @property({ attribute: false })\n  accessor numItems: number | undefined;\n',
+				},
+			],
+		},
+	]);
 });

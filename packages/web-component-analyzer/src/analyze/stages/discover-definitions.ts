@@ -1,5 +1,6 @@
 import type { AnalyzerVisitContext } from '../analyzer-visit-context.js';
 import type { CompilerNode } from '../compiler-interface.js';
+import type { DefinitionNodeResult } from '../flavors/analyzer-flavor.js';
 import type { ComponentDeclaration } from '../types/component-declaration.js';
 import type { ComponentDefinition } from '../types/component-definition.js';
 
@@ -69,13 +70,14 @@ function analyzeAndDedupeDefinitions(
 				tagNameDefinitionMap.set(result.tagName, definition);
 			}
 
+			const identifier = result.identifierNode && compiler.location(result.identifierNode);
+			if (identifier) {
+				definition.identifierNodes.add(identifier);
+			}
 			if (result.isRegistration) {
 				definition.hasRegistration = true;
-			}
-
-			// Add the discovered identifier node to the definition
-			if (result.identifierNode != null) {
-				definition.identifierNodes.add(compiler.location(result.identifierNode));
+				// Keep an entry even when a factory hides the constructor.
+				(definition.registrationNodes ??= []).push(identifier);
 			}
 
 			// Add the discovered tag name node to the definition
@@ -90,18 +92,7 @@ function analyzeAndDedupeDefinitions(
 				definitionToDeclarationMap.set(definition, declarationNodeSet);
 			}
 
-			// Grab the symbol from the identifier node and get the declarations
-			// If the is no symbol on the result, use "result.declarationNode" instead
-			const symbol =
-				result.identifierNode != null ? getSymbol(result.identifierNode, context) : undefined;
-			const declarations =
-				symbol != null
-					? resolveSymbolDeclarations(symbol, compiler)
-					: result.declarationNode != null
-						? [result.declarationNode]
-						: [];
-
-			for (const decl of declarations) {
+			for (const decl of definitionDeclarations(result, context)) {
 				declarationNodeSet.add(decl);
 			}
 		}
@@ -125,4 +116,14 @@ function analyzeAndDedupeDefinitions(
 	}
 
 	return definitionToDeclarationMap;
+}
+
+function definitionDeclarations(result: DefinitionNodeResult, context: AnalyzerVisitContext) {
+	const { compiler } = context;
+	const symbol = result.identifierNode && getSymbol(result.identifierNode, context);
+	return symbol
+		? resolveSymbolDeclarations(symbol, compiler)
+		: result.declarationNode
+			? [result.declarationNode]
+			: [];
 }

@@ -155,6 +155,8 @@ Static `observedAttributes` getters and array properties declare known attribute
 
 You will get a warning whenever you use an unknown attribute or property. This check is made on both custom elements and built in elements.
 
+For a registered project component, the [quick fixes for unknown bindings](jsdoc.md#quick-fixes-for-unknown-bindings) can document an existing API on a plain `HTMLElement` or add a reactive property to a decorated `LitElement`. Choose a spelling correction if the binding was a typo.
+
 **The following example is considered a warning:**
 
 ```js
