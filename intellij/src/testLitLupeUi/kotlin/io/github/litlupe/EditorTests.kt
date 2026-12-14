@@ -116,3 +116,35 @@ class QuickFixTest : EditorTest() {
         awaitDiagnostics()
     }
 }
+
+class EventListenerTest : EditorTest() {
+    @Test
+    fun correctListener() = scenario(Fixture.EVENTS) {
+        val source = original.getValue("app.ts")
+        val corrected = source.replace("@clik=", "@click=")
+        awaitListeners(source)
+        at("@clik", 3)
+        action("ShowIntentionActions")
+        choose("Change event to '@click'", intention = true)
+        checkFiles(original + ("app.ts" to corrected))
+        awaitListeners(corrected)
+        action("\$Undo")
+        checkFiles(original)
+        awaitListeners(source)
+    }
+
+    private fun awaitListeners(text: String) {
+        val typo = text.indexOf("@clik=") + 1
+        // Both inspections must have caught up with the edit before checking for absent warnings.
+        val malformed = text.indexOf("@input")
+        val handler = text.indexOf("@blur") + 1
+        awaitHighlights("HTML and LitLupe listener diagnostics (typo present = ${typo > 0})") { snapshot ->
+            "Attribute badattr is not allowed here" in snapshot &&
+                "$malformed..${malformed + 6} Attribute @input is not allowed here" in snapshot &&
+                "$handler..${handler + 4} You are setting up an event listener with a non-callable type" in snapshot &&
+                listOf("@change", "@clik", "@click", "@blur").none { "Attribute $it is not allowed here" in snapshot } &&
+                if (typo > 0) "$typo..${typo + 4} Unknown event 'clik'" in snapshot
+                else "Unknown event" !in snapshot
+        }
+    }
+}

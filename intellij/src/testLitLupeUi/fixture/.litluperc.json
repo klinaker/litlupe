@@ -1,1 +1,1 @@
-{ "strict": true }
+{ "strict": true, "rules": { "no-unknown-event": "warn" } }

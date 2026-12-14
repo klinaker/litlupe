@@ -1,12 +1,25 @@
-import type { LitLupeConfig } from '../analyze/litlupe-config.js';
-import type { HtmlTag } from '../analyze/parse/parse-html-data/html-tag.js';
+import type { AnalyzerHtmlStore } from '../analyze/store/analyzer-html-store.js';
+import type { IHtmlNodeAttrEventListener } from '../analyze/types/html-node/html-node-attr-types.js';
 import type { RuleModule } from '../analyze/types/rule/rule-module.js';
 
-import { litAttributeModifierForTarget } from '../analyze/parse/parse-html-data/html-tag.js';
 import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
 import { HtmlNodeKind } from '../analyze/types/html-node/html-node-types.js';
 import { suggestTargetForHtmlAttr } from '../analyze/util/attribute-util.js';
+import { isValidAttributeName } from '../analyze/util/is-valid-name.js';
 import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+
+function suggestedEventName(htmlAttr: IHtmlNodeAttrEventListener, htmlStore: AnalyzerHtmlStore) {
+	const name = suggestTargetForHtmlAttr(htmlAttr, htmlStore)?.name;
+	// Dispatched event names need not be safe to insert into a tagged template.
+	if (!name || !isValidAttributeName(name) || /[\s\p{Cc}<`\\]|\$\{/u.test(name)) {
+		return;
+	}
+	const normalized = name.toLowerCase();
+	const duplicate = htmlAttr.htmlNode.attributes.some(
+		(attr) => attr.kind === HtmlNodeAttrKind.EVENT_LISTENER && attr.name === normalized,
+	);
+	return duplicate ? undefined : name;
+}
 
 /**
  * This rule validates that only known events are used in event listener bindings.
@@ -29,59 +42,39 @@ const rule: RuleModule = {
 			return;
 		}
 
-		// Report a diagnostic if the target is unknown
-		const htmlAttrTarget = htmlStore.getHtmlAttrTarget(htmlAttr);
-		if (htmlAttrTarget == null) {
-			// Don't report unknown properties on unknown tags
-			const htmlTag = htmlStore.getHtmlTag(htmlAttr.htmlNode);
-			if (htmlTag == null) {
-				return;
-			}
-
-			// Get suggested target
-			const suggestedTarget = suggestTargetForHtmlAttr(htmlAttr, htmlStore);
-			const suggestedMemberName =
-				(suggestedTarget &&
-					`${litAttributeModifierForTarget(suggestedTarget, context.operation)}${suggestedTarget.name}`) ||
-				undefined;
-
-			const suggestion = getSuggestionText(config, htmlTag);
-
-			context.report({
-				location: rangeFromHtmlNodeAttr(htmlAttr),
-				message: `Unknown event '${htmlAttr.name}'.`,
-				fixMessage:
-					suggestedMemberName == null ? undefined : `Did you mean '${suggestedMemberName}'?`,
-				suggestion,
-				fix:
-					suggestedMemberName == null
-						? undefined
-						: () => ({
-								message: `Change event to '${suggestedMemberName}'`,
-								actions: [
-									{
-										kind: 'changeAttributeName',
-										newName: suggestedMemberName,
-										htmlAttr,
-									},
-								],
-							}),
-			});
+		if (
+			htmlStore.getHtmlAttrTarget(htmlAttr) != null ||
+			htmlStore.getHtmlTag(htmlAttr.htmlNode) == null
+		) {
+			return;
 		}
+
+		const location = rangeFromHtmlNodeAttr(htmlAttr);
+		const name = context.file.text.slice(location.start, location.end);
+		// The HTML parser lowercases names and replaces interpolations with placeholders.
+		if (name.toLowerCase() !== htmlAttr.name) {
+			return;
+		}
+
+		const suggestedName = suggestedEventName(htmlAttr, htmlStore);
+		const declaration = `If this is a custom event, add '@fires ${name}' to the emitting component's JSDoc`;
+		context.report({
+			location,
+			message: `Unknown event '${name}'.`,
+			fixMessage: suggestedName == null ? undefined : `Did you mean '@${suggestedName}'?`,
+			suggestion: config.dontSuggestConfigChanges
+				? `${declaration}.`
+				: `${declaration} or list '${name}' in 'globalEvents'.`,
+			fix:
+				suggestedName == null
+					? undefined
+					: () => ({
+							message: `Change event to '@${suggestedName}'`,
+							// The edit range already excludes the @ modifier.
+							actions: [{ kind: 'changeAttributeName', newName: suggestedName, htmlAttr }],
+						}),
+		});
 	},
 };
 
 export default rule;
-
-/**
- * Returns a suggestion text for the unknown event rule.
- * @param config
- * @param htmlTag
- */
-function getSuggestionText(config: LitLupeConfig, htmlTag: HtmlTag): string | undefined {
-	if (config.dontSuggestConfigChanges) {
-		return `Please consider adding '@fires ${htmlTag.tagName}' to the jsdoc on a component class`;
-	}
-
-	return `Please consider adding '@fires ${htmlTag.tagName}' to the jsdoc on a component class, adding it to 'globalEvents' or disabling the 'no-unknown-event' rule.`;
-}
