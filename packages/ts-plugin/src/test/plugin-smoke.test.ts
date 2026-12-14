@@ -67,6 +67,7 @@ describe('ts-plugin CJS bridge', () => {
 		const info = makeFakeInfo(program);
 		info.languageService = ts.createLanguageService({
 			...ts.sys,
+			useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
 			getCompilationSettings: () => program.getCompilerOptions(),
 			getScriptFileNames: () => [filePath],
 			getScriptVersion: () => '1',
