@@ -4,6 +4,7 @@ import com.intellij.driver.client.service
 import com.intellij.driver.client.utility
 import com.intellij.driver.model.OnDispatcher.EDT
 import com.intellij.driver.sdk.FileEditorManager
+import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.editor
@@ -114,5 +115,56 @@ class QuickFixTest : EditorTest() {
         action("\$Undo")
         checkFiles(original)
         awaitDiagnostics()
+    }
+}
+
+class BindingDeclarationTest : EditorTest() {
+    @Test
+    fun declareAcrossFiles() = scenario(Fixture.DECLARATION) {
+        val documented = original + ("button.ts" to original.getValue("button.ts")
+            .replaceFirst("changes. */", "changes.\n * @prop {Number} numItems\n */"))
+        val both = documented + ("panel.ts" to """
+            import { LitElement } from 'lit';
+            import { property, customElement } from 'lit/decorators.js';
+
+            @customElement('info-panel')
+            export class InfoPanel extends LitElement {
+              @property({ type: Boolean, attribute: 'is-ready' })
+              accessor isReady = false;
+            }
+        """.trimIndent() + "\n")
+
+        fun verify(files: Map<String, String>) {
+            checkFiles(files)
+            awaitDiagnostics { messages ->
+                ("Unknown property 'numitems'" in messages) == (files == original) &&
+                    ("Unknown attribute 'is-ready'" in messages) == (files != both)
+            }
+        }
+
+        fun confirmHistory(name: String) {
+            // IDEA asks for confirmation because the command changed another file.
+            driver.invokeAction("\$$name", now = false, component = driver.ui.editor().component)
+            driver.ui.dialog(title = name) {
+                val ok = okButton.component
+                driver.withContext(EDT) { utility<Probe>().confirm(ok) }
+            }
+            actions.appendText("Confirmed $name\n")
+        }
+
+        fun applyFix(token: String, title: String, before: Map<String, String>, after: Map<String, String>) {
+            at(token, 3)
+            action("ShowIntentionActions")
+            choose(title, intention = true)
+            verify(after)
+            confirmHistory("Undo")
+            verify(before)
+            confirmHistory("Redo")
+            verify(after)
+        }
+
+        verify(original)
+        applyFix(".numItems", "Document property 'numItems: number' on SaveButton", original, documented)
+        applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", documented, both)
     }
 }

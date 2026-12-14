@@ -28,7 +28,7 @@ The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/proj
 
 Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install --frozen-lockfile` first.
 
-From the repository root, run all five scenarios (separate from `pnpm check` and `./gradlew test`):
+From the repository root, run all editor scenarios (separate from `pnpm check` and `./gradlew test`):
 
 ```sh
 pnpm test:ide
@@ -40,7 +40,7 @@ On headless Linux:
 xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
 ```
 
-To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, or `RenameTest`), run from this directory:
+To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
 
 ```sh
 ./gradlew testLitLupeUi --tests '*RenameTest'
