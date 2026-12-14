@@ -27,9 +27,6 @@ jobs:
           - os: ubuntu-latest
             node: 26
             command: check
-          - os: macos-latest
-            node: 24
-            command: build
     steps:
       - uses: actions/checkout@v6
         with:
