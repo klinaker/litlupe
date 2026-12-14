@@ -1,5 +1,5 @@
 import type { ProjectOptions } from '@litlupe/analyzer/config';
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 import type { CompilerBackendSetting } from './compiler-backend.js';
 import type { DocumentSnapshot, Operation, Work, WorkerEvent } from './worker-protocol.js';

@@ -8,7 +8,7 @@ import type {
 	FileEvent,
 	HoverParams,
 	RenameParams,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 import { DefaultLitLupeContext, LitLupe, makeConfig } from '@litlupe/analyzer';
 import { readFileSync } from 'node:fs';

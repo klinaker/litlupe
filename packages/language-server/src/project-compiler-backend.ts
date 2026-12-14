@@ -1,5 +1,5 @@
 import type { LitCompiler } from '@litlupe/analyzer';
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 import type { CompilerBackend, CompilerBackendSetting } from './compiler-backend.js';
 
