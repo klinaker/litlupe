@@ -13,7 +13,7 @@ versioning:
     storage: repository
 
 catalog:
-  '@stylistic/eslint-plugin': 5.10.0
+  '@stylistic/eslint-plugin': 6.1.0
   ajv: 8.20.0
   '@types/node': 26.6.12
   '@vscode/web-custom-data': 0.6.4
