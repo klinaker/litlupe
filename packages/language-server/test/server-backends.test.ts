@@ -1,5 +1,5 @@
 import type { TestContext } from 'vitest';
-import type { InitializeResult, RegistrationParams } from 'vscode-languageserver/node.js';
+import type { InitializeResult, RegistrationParams } from 'vscode-languageserver/node';
 
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,8 +12,8 @@ import {
 	createMessageConnection,
 	StreamMessageReader,
 	StreamMessageWriter,
-} from 'vscode-jsonrpc/node.js';
-import { createConnection } from 'vscode-languageserver/node.js';
+} from 'vscode-jsonrpc/node';
+import { createConnection } from 'vscode-languageserver/node';
 
 import type { CompilerBackendSetting } from '../lib/compiler-backend.js';
 import type { Work, WorkerEvent } from '../lib/worker-protocol.js';

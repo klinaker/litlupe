@@ -8,7 +8,7 @@ import type {
 	WorkspaceEdit,
 	CodeAction,
 	Diagnostic,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 import {
 	readLitLupeConfigFromCompilerOptions,
@@ -29,7 +29,7 @@ import {
 	TextDocumentSyncKind,
 	ResponseError,
 	DidChangeWatchedFilesNotification,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 import type { TransportFactory } from './project-scheduler.js';
 import type { Operation, WorkerEvent } from './worker-protocol.js';

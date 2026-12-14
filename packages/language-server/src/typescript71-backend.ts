@@ -1,6 +1,6 @@
 import type * as FileSystem from 'typescript-7.1/fs' with { 'resolution-mode': 'import' };
 import type * as Sync from 'typescript-7.1/sync' with { 'resolution-mode': 'import' };
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 import { TypeScript71Project } from '@litlupe/analyzer/typescript71';
 import { readFileSync } from 'node:fs';

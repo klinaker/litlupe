@@ -18,16 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26.x
           cache: pnpm
@@ -38,7 +38,7 @@ jobs:
           LITLUPE_TEST_BRIDGE: '1'
       - run: ./gradlew test inspectZip
         working-directory: intellij
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: litlupe-unsigned
           path: intellij/build/distributions/litlupe-*.zip
@@ -50,16 +50,16 @@ jobs:
     # Keep failures visible in the job and summary during the advisory rollout.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
       - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 26.x
           cache: pnpm
@@ -90,7 +90,7 @@ jobs:
           if len(cases) != len(expected) or passed != expected:
               raise SystemExit(f"Expected all five IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
           PY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ide-e2e-results
@@ -108,10 +108,10 @@ jobs:
       matrix:
         ide: [current, IU-2026.2, IU-2026.3.1, WS-2026.1.4, WS-2026.2, WS-2026.3]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
