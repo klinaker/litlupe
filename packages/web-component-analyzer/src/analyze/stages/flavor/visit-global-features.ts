@@ -11,7 +11,7 @@ import { visitFeaturesWithVisitMaps } from './visit-features.js';
  * @param context
  * @param emitMap
  */
-export function visitGlobalFeatures<ReturnType>(
+export function visitGlobalFeatures(
 	node: CompilerNode,
 	context: AnalyzerVisitContext,
 	emitMap: Partial<VisitFeatureEmitMap>,

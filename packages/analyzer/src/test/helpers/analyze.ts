@@ -33,8 +33,10 @@ export function prepareAnalyzer(
 	const ts = getCurrentTsModule();
 
 	let compiledProgram: Program | undefined;
-	const getProgram = (): Program =>
-		(compiledProgram ??= compileFiles(inputFiles, compilerOptions).program);
+	const getProgram = (): Program => {
+		compiledProgram ??= compileFiles(inputFiles, compilerOptions).program;
+		return compiledProgram;
+	};
 
 	let sourceFile: SourceFile;
 	let fixture: ReturnType<typeof create71Fixture> | undefined;

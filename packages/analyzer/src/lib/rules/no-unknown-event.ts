@@ -1,6 +1,5 @@
 import type { LitLupeConfig } from '../analyze/litlupe-config.js';
 import type { HtmlTag } from '../analyze/parse/parse-html-data/html-tag.js';
-import type { AnalyzerDefinitionStore } from '../analyze/store/analyzer-definition-store.js';
 import type { RuleModule } from '../analyze/types/rule/rule-module.js';
 
 import { litAttributeModifierForTarget } from '../analyze/parse/parse-html-data/html-tag.js';
@@ -18,7 +17,7 @@ const rule: RuleModule = {
 		priority: 'low',
 	},
 	visitHtmlAttribute(htmlAttr, context) {
-		const { htmlStore, config, definitionStore } = context;
+		const { htmlStore, config } = context;
 
 		// Ignore "style" and "svg" attrs because I don't yet have all data for them.
 		if (htmlAttr.htmlNode.kind !== HtmlNodeKind.NODE) {
@@ -46,7 +45,7 @@ const rule: RuleModule = {
 					`${litAttributeModifierForTarget(suggestedTarget, context.operation)}${suggestedTarget.name}`) ||
 				undefined;
 
-			const suggestion = getSuggestionText({ config, definitionStore, htmlTag });
+			const suggestion = getSuggestionText(config, htmlTag);
 
 			context.report({
 				location: rangeFromHtmlNodeAttr(htmlAttr),
@@ -77,18 +76,9 @@ export default rule;
 /**
  * Returns a suggestion text for the unknown event rule.
  * @param config
- * @param definitionStore
  * @param htmlTag
  */
-function getSuggestionText({
-	config,
-	definitionStore,
-	htmlTag,
-}: {
-	config: LitLupeConfig;
-	definitionStore: AnalyzerDefinitionStore;
-	htmlTag: HtmlTag;
-}): string | undefined {
+function getSuggestionText(config: LitLupeConfig, htmlTag: HtmlTag): string | undefined {
 	if (config.dontSuggestConfigChanges) {
 		return `Please consider adding '@fires ${htmlTag.tagName}' to the jsdoc on a component class`;
 	}

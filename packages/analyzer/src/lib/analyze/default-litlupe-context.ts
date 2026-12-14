@@ -38,7 +38,12 @@ export class DefaultLitLupeContext implements LitLupeContext {
 	private defaultCompiler: LitCompiler | undefined;
 
 	get compiler(): LitCompiler {
-		return this.handler.compiler ?? (this.defaultCompiler ??= defaultCompiler(this.handler));
+		const compiler = this.handler.compiler;
+		if (compiler != null) {
+			return compiler;
+		}
+		this.defaultCompiler ??= defaultCompiler(this.handler);
+		return this.defaultCompiler;
 	}
 
 	private readonly fileContents = new Map<string, string>();
@@ -224,7 +229,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		this.findDependenciesInFile(fileName);
 	}
 
-	updateComponents(fileName: string): void {
+	updateComponents(_fileName: string): void {
 		this.findInvalidatedComponents();
 		this.analyzeSubclassExtensions();
 	}

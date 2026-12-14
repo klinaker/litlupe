@@ -49,7 +49,7 @@ function parseHtmlNodeAttr(
 	const { htmlNode } = context;
 	const { name, modifier } = parseLitAttrName(p5Attr.name);
 
-	const location = makeHtmlAttrLocation(p5Node, p5Attr, context);
+	const location = makeHtmlAttrLocation(p5Node, p5Attr);
 	if (location == null) {
 		return undefined;
 	}
@@ -73,12 +73,10 @@ function parseHtmlNodeAttr(
  * Returns source code location based on a p5Node.
  * @param p5Node
  * @param p5Attr
- * @param context
  */
 function makeHtmlAttrLocation(
 	p5Node: DefaultTreeAdapterTypes.Element,
 	p5Attr: Token.Attribute,
-	context: ParseHtmlAttrContext,
 ): IHtmlNodeAttrSourceCodeLocation | undefined {
 	const { name, modifier } = parseLitAttrName(p5Attr.name);
 

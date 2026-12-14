@@ -24,6 +24,7 @@ export function lazy<T extends (...args: unknown[]) => unknown>(func: T): T {
 			return value;
 		}
 		called = true;
-		return (value = func(...args));
+		value = func(...args);
+		return value;
 	}) as unknown as T;
 }

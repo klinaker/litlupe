@@ -14,11 +14,12 @@
 	"scripts": {
 		"build": "pnpm -r run build",
 		"format": "oxfmt",
-		"lint": "oxlint && oxfmt --check",
+		"lint": "oxlint --deny-warnings && oxfmt --check",
 		"test": "pnpm build && pnpm -r run test",
 		"test:watch": "pnpm -r --parallel run test:watch",
 		"fallow:check": "fallow dead-code --fail-on-issues",
-		"check": "pnpm test && pnpm lint && pnpm fallow:check",
+		"check:complexity": "fallow health --complexity --max-crap 0 --no-cache --baseline-mode identity --baseline fallow-health-baseline.json",
+		"check": "pnpm test && pnpm lint && pnpm fallow:check && pnpm check:complexity",
 		"test:packed": "bash scripts/test-packed.sh",
 		"test:ide": "cd intellij && ./gradlew testLitLupeUi"
 	},

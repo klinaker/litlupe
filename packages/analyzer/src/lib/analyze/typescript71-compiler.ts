@@ -215,7 +215,8 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 	private _genericViews: GenericTypeViews | undefined;
 
 	private get genericViews(): GenericTypeViews {
-		return (this._genericViews ??= new GenericTypeViews(this));
+		this._genericViews ??= new GenericTypeViews(this);
+		return this._genericViews;
 	}
 
 	usesExplicitImportExtensions(): boolean {

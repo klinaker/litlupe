@@ -1,5 +1,6 @@
 {
 	"$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+	"health": { "maxCyclomatic": 10, "maxCognitive": 15 },
 	"entry": [
 		"intellij/src/testLitLupeUi/fixture/src/*.ts",
 		"intellij/src/testLitLupeUi/expected/*.ts",

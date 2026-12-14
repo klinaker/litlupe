@@ -1,0 +1,810 @@
+{
+	"kind": "health",
+	"finding_counts": {
+		"packages/analyzer/src/lib/analyze/data/get-built-in-html-collection.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/default-litlupe-context.ts": {
+			"complexity_high": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-document-analyzer.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-vscode-service.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/html/completion/completions-for-html-attrs.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/html/rename-locations/rename-locations-for-tag-name.ts": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/generic-type.ts": {
+			"complexity_critical": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 3
+			}
+		},
+		"packages/analyzer/src/lib/analyze/litlupe-config.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/convert-component-definitions-to-html-collection.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/document/parse-documents-in-source-file.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/parse-dependencies/visit-dependencies.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts": {
+			"complexity_critical": {
+				"count": 1
+			},
+			"complexity_high": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts": {
+			"complexity_moderate": {
+				"count": 6
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts": {
+			"complexity_critical": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 14
+			}
+		},
+		"packages/analyzer/src/lib/analyze/util/rule-fix-util.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/cli/analyze-command.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/cli/parse-cli-arguments.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-boolean-in-attribute-binding.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-complex-attribute-binding.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-incompatible-property-type.ts": {
+			"complexity_high": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-incompatible-type-binding.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-invalid-directive-binding.ts": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-property-visibility-mismatch.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-unknown-attribute.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/directive/get-directive.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/is-assignable-in-attribute-binding.ts": {
+			"complexity_high": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/resolve-generic-component-type.ts": {
+			"complexity_high": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 3
+			}
+		},
+		"packages/analyzer/src/test/helpers/analyze.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/analysis-engine.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/project-scheduler.ts": {
+			"complexity_moderate": {
+				"count": 3
+			}
+		},
+		"packages/language-server/src/project-watch.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/server.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/language-server/src/translate.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/typescript71-backend.ts": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/ts-plugin/src/ts-plugin/translate/translate-target-kind.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-definitions.ts": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-events.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-inheritance.ts": {
+			"complexity_critical": {
+				"count": 1
+			},
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-members.ts": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-definitions.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts": {
+			"complexity_critical": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/parse-lit-property-configuration.ts": {
+			"complexity_high": {
+				"count": 1
+			},
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lwc/utils.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/analyze-declaration.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/discover-definitions.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/flavor/refine-feature.ts": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/merge/merge-members.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/typescript6-compiler.ts": {
+			"complexity_moderate": {
+				"count": 2
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/ast-util.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/component-cache.ts": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/js-doc-util.ts": {
+			"complexity_moderate": {
+				"count": 3
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/resolve-node-value.ts": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/test/helpers/util.ts": {
+			"complexity_high": {
+				"count": 1
+			}
+		}
+	},
+	"identity_finding_counts": {
+		"packages/analyzer/src/lib/analyze/data/get-built-in-html-collection.ts\u0000getBuiltInHtmlCollection": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/default-litlupe-context.ts\u0000findInvalidatedComponents": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/default-litlupe-context.ts\u0000isCancellationRequested": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-document-analyzer.ts\u0000getDefinitionAtOffset": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-vscode-service.ts\u0000getQuickInfo": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-vscode-service.ts\u0000translateCompletionItemKind": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/html/completion/completions-for-html-attrs.ts\u0000targetToCompletion": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/document-analyzer/html/rename-locations/rename-locations-for-tag-name.ts\u0000renameLocationsForTagName": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/generic-type.ts\u0000affected": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/generic-type.ts\u0000compare": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/generic-type.ts\u0000create": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/generic-type.ts\u0000unsupported": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/litlupe-config.ts\u0000litDiagnosticRuleSeverity": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/litlupe-config.ts\u0000makeConfig": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/convert-component-definitions-to-html-collection.ts\u0000convertComponentDeclarationToHtmlTag": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/convert-component-definitions-to-html-collection.ts\u0000convertComponentFeaturesToHtml": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/document/parse-documents-in-source-file.ts\u0000unpackHtmlDocument": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/parse-dependencies/visit-dependencies.ts\u0000visit": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/parse/parse-dependencies/visit-dependencies.ts\u0000visitImport": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000invalidateCache": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000iterateAllEventsForNode": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000mergeDataSourcesAndInvalidate": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source.ts\u0000absorbCollection": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000genericShape": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000isAssignableTo": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000isLit1Directive": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000isTypeBindableToEventListener": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000nativeEventListener": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript6-compiler.ts\u0000typeInfo": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000<arrow>": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000genericShape": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000getTypeScript71Runtime": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isAssignableJavaScript": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isAssignableTo": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isDirective": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isPrimitive": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000matchesPropertyConverter": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000node": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000relaxInferredType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000typeFromSpec": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000typeInfo": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000typeText": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000value": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000visit": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/analyze/util/rule-fix-util.ts\u0000ruleFixActionConverter": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/cli/analyze-command.ts\u0000analyzeFiles": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/cli/parse-cli-arguments.ts\u0000parseCliArguments": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-boolean-in-attribute-binding.ts\u0000visitHtmlAssignment": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-complex-attribute-binding.ts\u0000visitHtmlAssignment": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-incompatible-property-type.ts\u0000validateLitPropertyConfig": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-incompatible-property-type.ts\u0000visitComponentMember": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-incompatible-type-binding.ts\u0000isMatchingArrowCallback": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-invalid-directive-binding.ts\u0000visitHtmlAssignment": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-property-visibility-mismatch.ts\u0000visitComponentMember": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/no-unknown-attribute.ts\u0000visitHtmlAttribute": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/directive/get-directive.ts\u0000resolveDirective": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/is-assignable-in-attribute-binding.ts\u0000isAssignableInAttributeBinding": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/is-assignable-in-attribute-binding.ts\u0000isAssignableInPrimitiveArray": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/is-assignable-in-attribute-binding.ts\u0000isAssignableToTypeWithStringCoercion": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/resolve-generic-component-type.ts\u0000infer": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/resolve-generic-component-type.ts\u0000inheritedSetterType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/resolve-generic-component-type.ts\u0000memberType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/lib/rules/util/type/resolve-generic-component-type.ts\u0000resolveGenericComponentType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/analyzer/src/test/helpers/analyze.ts\u0000prepareAnalyzer": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/analysis-engine.ts\u0000<arrow>": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/project-scheduler.ts\u0000fail": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/project-scheduler.ts\u0000pump": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/project-scheduler.ts\u0000receive": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/project-watch.ts\u0000update": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/server.ts\u0000<arrow>": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/server.ts\u0000worker.on(\"message\")": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/translate.ts\u0000targetKind": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/language-server/src/typescript71-backend.ts\u0000<arrow>": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/ts-plugin/src/ts-plugin/translate/translate-target-kind.ts\u0000translateTargetKind": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-definitions.ts\u0000discoverDefinitions": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-events.ts\u0000discoverEvents": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-inheritance.ts\u0000resolveHeritage": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-inheritance.ts\u0000resolveStructure": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-members.ts\u0000discoverMembers": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-definitions.ts\u0000discoverDefinitions": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts\u0000discoverMembers": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts\u0000parsePropertyDecorator": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts\u0000parseStaticProperties": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/parse-lit-property-configuration.ts\u0000getLitPropertyOptions": {
+			"complexity_high": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lit-element/parse-lit-property-configuration.ts\u0000getLitPropertyType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/flavors/lwc/utils.ts\u0000_isLwcComponent": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/analyze-declaration.ts\u0000analyzeComponentDeclaration": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/discover-definitions.ts\u0000<arrow>": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/flavor/refine-feature.ts\u0000refineFeature": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/merge/merge-members.ts\u0000mergeMemberIntoMember": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/stages/merge/merge-members.ts\u0000mergeMembers": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/typescript6-compiler.ts\u0000relaxType": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/typescript6-compiler.ts\u0000simpleFromSpec": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/ast-util.ts\u0000getInterfaceKeys": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/component-cache.ts\u0000encode": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/js-doc-util.ts\u0000parseJsDocString": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/js-doc-util.ts\u0000parseJsDocTypeSpec": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/js-doc-util.ts\u0000tags": {
+			"complexity_moderate": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/analyze/util/resolve-node-value.ts\u0000resolveNodeValue": {
+			"complexity_critical": {
+				"count": 1
+			}
+		},
+		"packages/web-component-analyzer/src/test/helpers/util.ts\u0000assertHasMembers": {
+			"complexity_high": {
+				"count": 1
+			}
+		}
+	},
+	"runtime_coverage_findings": [],
+	"target_keys": [],
+	"file_lines_categories": true
+}

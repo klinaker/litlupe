@@ -240,7 +240,7 @@ export class HtmlDataSourceMerged {
 		this.subclassExtensions.set(name, extension);
 	}
 
-	getSubclassExtensions(tagName?: string): HtmlTag[] {
+	getSubclassExtensions(_tagName?: string): HtmlTag[] {
 		// Right now, always return "HTMLElement" subclass extension
 		const extension = this.subclassExtensions.get('HTMLElement');
 		return extension != null ? [extension] : [];

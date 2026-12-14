@@ -244,12 +244,11 @@ export function hasTypeForAttrName(attrName: string): boolean {
 }
 
 export function html5TagAttrType(attrName: string): CompilerTypeSpec & { list?: boolean } {
-	return stringToCompilerTypeSpec(HTML_5_ATTR_TYPES[attrName] || '', attrName);
+	return stringToCompilerTypeSpec(HTML_5_ATTR_TYPES[attrName] || '');
 }
 
 function stringToCompilerTypeSpec(
 	typeString: string | string[] | [string[]],
-	name?: string,
 ): CompilerTypeSpec & { list?: boolean } {
 	if (Array.isArray(typeString)) {
 		if (Array.isArray(typeString[0])) {

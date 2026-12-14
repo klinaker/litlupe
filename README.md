@@ -106,7 +106,7 @@ Run tests and checks from the repo root:
 
 ```sh
 pnpm test         # build all packages and run all Vitest suites (TS 6, TS 7.1, tsserver smoke tests)
-pnpm check        # pnpm test + pnpm lint + pnpm fallow:check
+pnpm check        # pnpm test + pnpm lint + pnpm fallow:check + pnpm check:complexity
 pnpm test:packed  # pack tarballs and test in temporary npm/pnpm consumers (requires network access)
 pnpm test:watch   # watch mode (does not rebuild emitted lib/ across packages)
 ```
@@ -123,10 +123,19 @@ COMPILER_BACKEND=typescript71 pnpm --filter @litlupe/analyzer test
 
 ### Tooling
 
-- **Lint & format**: `pnpm lint` (`oxlint` + `oxfmt --check`); fix formatting with `pnpm format`.
+- `pnpm lint` checks formatting and treats Oxlint warnings as errors. Fix formatting with `pnpm format`.
 - **Dead code**: `pnpm fallow:check` (run ad-hoc Fallow commands via `pnpm exec fallow <cmd>`).
+- `pnpm check:complexity` flags new findings above 10 cyclomatic or 15 cognitive complexity. Fallow matches [existing findings](./fallow-health-baseline.json) by file and function name.
 - **Import convention**: relative imports must end in `.js` (`import { foo } from './lib/foo.js'`).
 - **Version constants**: `VERSION` exports are read from each package's `package.json` at runtime — never hand-edit them.
+
+When you resolve a complexity finding, refresh the baseline and check that the diff removes only the expected findings. The save command can exit with status 1 while other findings remain.
+
+```sh
+pnpm exec fallow health --complexity --max-crap 0 --no-cache --baseline-mode identity --save-baseline fallow-health-baseline.json
+pnpm exec oxfmt fallow-health-baseline.json
+pnpm check:complexity
+```
 
 ### Releasing
 

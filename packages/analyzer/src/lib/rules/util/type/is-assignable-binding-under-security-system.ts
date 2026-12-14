@@ -12,7 +12,7 @@ import { rangeFromHtmlNodeAttr } from '../../../analyze/util/range-util.js';
  */
 export function isAssignableBindingUnderSecuritySystem(
 	htmlAttr: HtmlNodeAttr,
-	{ typeA, typeB }: { typeA: CompilerType; typeB: CompilerType },
+	{ typeB }: { typeA: CompilerType; typeB: CompilerType },
 	context: RuleModuleContext,
 ): boolean | undefined {
 	const securityPolicy = context.config.securitySystem;

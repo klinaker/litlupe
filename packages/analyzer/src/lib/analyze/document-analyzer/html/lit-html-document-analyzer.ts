@@ -109,7 +109,7 @@ export class LitHtmlDocumentAnalyzer {
 	getRenameInfoAtOffset(
 		document: HtmlDocument,
 		offset: DocumentOffset,
-		context: LitLupeContext,
+		_context: LitLupeContext,
 	): LitRenameInfo | undefined {
 		const hit = document.htmlNodeOrAttrAtOffset(offset);
 		if (hit == null) {

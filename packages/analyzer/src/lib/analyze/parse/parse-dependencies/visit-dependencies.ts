@@ -31,7 +31,7 @@ export function visitIndirectImportsFromSourceFile(
 ): void {
 	const { operation } = context;
 	const info = operation.fileInfo(file);
-	const visit = (info: ImportFile, depth: number): void => {
+	const visitImport = (info: ImportFile, depth: number): void => {
 		if (!context.emitIndirectImport(info.fileName)) {
 			return;
 		}
@@ -57,10 +57,10 @@ export function visitIndirectImportsFromSourceFile(
 			const nextDepth =
 				(!info.isExternalLibrary && imported.isExternalLibrary ? 1 : depth + 1) -
 				(imported.facade ? 1 : 0);
-			visit(imported, nextDepth);
+			visitImport(imported, nextDepth);
 		}
 	};
-	visit(
+	visitImport(
 		{ fileName: info.fileName, isExternalLibrary: info.isExternalLibrary, facade: false },
 		context.depth ?? 0,
 	);
@@ -153,7 +153,8 @@ function directImports(
 		isExternalLibrary: info.isExternalLibrary,
 		facade: isFacadeModule(file, operation),
 	};
-	return (entry.imports = Array.from(result.values()));
+	entry.imports = Array.from(result.values());
+	return entry.imports;
 }
 
 export function isFacadeModule(file: CompilerNode, operation: LitCompilerOperation): boolean {

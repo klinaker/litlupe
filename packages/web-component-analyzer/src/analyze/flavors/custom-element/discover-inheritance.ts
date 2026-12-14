@@ -31,7 +31,9 @@ export function discoverInheritance(
 		emitDeclaration: (decl) => declarationNodes.add(decl),
 		emitInheritance: (kind, identifier) =>
 			heritageClauses.push({ kind, identifier, declaration: undefined }),
-		emitDeclarationKind: (kind) => (declarationKind = declarationKind || kind),
+		emitDeclarationKind: (kind) => {
+			declarationKind ||= kind;
+		},
 		visitedNodes: new Set<CompilerNode>(),
 	};
 

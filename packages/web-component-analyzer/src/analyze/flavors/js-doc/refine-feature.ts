@@ -1,4 +1,3 @@
-import type { AnalyzerVisitContext } from '../../analyzer-visit-context.js';
 import type {
 	ComponentMember,
 	ComponentMemberReflectKind,
@@ -10,13 +9,13 @@ import type { AnalyzerFlavor } from '../analyzer-flavor.js';
 import { specTypeGetter } from '../../util/compiler-util.js';
 import { parseJsDocTypeSpec } from '../../util/js-doc-util.js';
 
-type ApplyFuncType<T> = (event: T, jsDoc: JsDoc | undefined, context: AnalyzerVisitContext) => T;
+type ApplyFuncType<T> = (event: T, jsDoc: JsDoc | undefined) => T;
 
 /**
  * Refines features by looking at the jsdoc tags on the feature
  */
 export const refineFeature: AnalyzerFlavor['refineFeature'] = {
-	event: (event, context) => {
+	event: (event) => {
 		if (event.jsDoc == null || event.jsDoc.tags == null) {
 			return event;
 		}
@@ -27,11 +26,11 @@ export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 		}
 
 		return [applyJsDocDeprecated, applyJsDocVisibility, applyJsDocType].reduce(
-			(event, applyFunc) => (applyFunc as ApplyFuncType<typeof event>)(event, event.jsDoc, context),
+			(event, applyFunc) => (applyFunc as ApplyFuncType<typeof event>)(event, event.jsDoc),
 			event,
 		);
 	},
-	method: (method, context) => {
+	method: (method) => {
 		if (method.jsDoc == null || method.jsDoc.tags == null) {
 			return method;
 		}
@@ -42,14 +41,13 @@ export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 		}
 
 		method = [applyJsDocDeprecated, applyJsDocVisibility].reduce(
-			(method, applyFunc) =>
-				(applyFunc as ApplyFuncType<typeof method>)(method, method.jsDoc, context),
+			(method, applyFunc) => (applyFunc as ApplyFuncType<typeof method>)(method, method.jsDoc),
 			method,
 		);
 
 		return method;
 	},
-	member: (member, context) => {
+	member: (member) => {
 		// Return right away if the member doesn't have jsdoc
 		if (member.jsDoc == null || member.jsDoc.tags == null) {
 			return member;
@@ -70,8 +68,7 @@ export const refineFeature: AnalyzerFlavor['refineFeature'] = {
 			applyJsDocAttribute,
 			applyJsDocModifiers,
 		].reduce(
-			(member, applyFunc) =>
-				(applyFunc as ApplyFuncType<typeof member>)(member, member.jsDoc, context),
+			(member, applyFunc) => (applyFunc as ApplyFuncType<typeof member>)(member, member.jsDoc),
 			member,
 		);
 	},
@@ -149,13 +146,12 @@ function applyJsDocVisibility<T extends Partial<Pick<ComponentMember, 'visibilit
  * Applies the "@attribute" jsdoc tag
  * @param feature
  * @param jsDoc
- * @param context
  */
 function applyJsDocAttribute<
 	T extends Partial<
 		Pick<ComponentMember, 'propName' | 'attrName' | 'default' | 'type' | 'typeHint'>
 	>,
->(feature: T, jsDoc: JsDoc, context: AnalyzerVisitContext): T {
+>(feature: T, jsDoc: JsDoc): T {
 	const attributeTag = jsDoc.tags?.find((tag) => ['attr', 'attribute'].includes(tag.tag));
 
 	if (attributeTag != null && feature.attrName == null) {
@@ -280,12 +276,10 @@ function applyJsDocReflect<T extends Partial<Pick<ComponentMember, 'reflect'>>>(
  * Applies the "@type" jsdoc tag
  * @param feature
  * @param jsDoc
- * @param context
  */
 function applyJsDocType<T extends Partial<Pick<ComponentMember, 'type' | 'typeHint'>>>(
 	feature: T,
 	jsDoc: JsDoc,
-	context: AnalyzerVisitContext,
 ): T {
 	const typeTag = jsDoc.tags?.find((tag) => tag.tag === 'type');
 

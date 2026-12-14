@@ -174,10 +174,7 @@ function descriptionList<T>(
 	return `${descriptionHeader(`${title}:`, 0, options)}\n${itemsDesc}`;
 }
 
-export function documentationForCssPart(
-	cssPart: HtmlCssPart,
-	options: DescriptionOptions = {},
-): string | undefined {
+export function documentationForCssPart(cssPart: HtmlCssPart): string | undefined {
 	const relatedText = (() => {
 		if ((cssPart.related?.length || 0) > 0) {
 			return `From multiple elements: ${cssPart.related!.map((p) => `<${p.fromTagName}>`).join(', ')}`;
@@ -191,10 +188,7 @@ export function documentationForCssPart(
 	return iterableDefined([cssPart.description, relatedText]).join('\n\n');
 }
 
-export function documentationForCssProperty(
-	cssProperty: HtmlCssProperty,
-	options: DescriptionOptions = {},
-): string | undefined {
+export function documentationForCssProperty(cssProperty: HtmlCssProperty): string | undefined {
 	const relatedText = (() => {
 		if ((cssProperty.related?.length || 0) > 0) {
 			return `From multiple elements: ${cssProperty.related!.map((p) => `<${p.fromTagName}>`).join(', ')}`;
