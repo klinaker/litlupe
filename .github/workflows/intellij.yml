@@ -38,7 +38,7 @@ jobs:
           LITLUPE_TEST_BRIDGE: '1'
       - run: ./gradlew test inspectZip
         working-directory: intellij
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: litlupe-unsigned
           path: intellij/build/distributions/litlupe-*.zip
@@ -90,7 +90,7 @@ jobs:
           if len(cases) != len(expected) or passed != expected:
               raise SystemExit(f"Expected all five IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
           PY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ide-e2e-results
