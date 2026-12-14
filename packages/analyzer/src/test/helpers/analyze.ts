@@ -1,6 +1,6 @@
 import type { CompilerOptions, Program, SourceFile } from 'typescript';
 
-import { ScriptKind, ScriptTarget } from 'typescript';
+import { ScriptTarget } from 'typescript';
 
 import type { LitIndexEntry } from '../../lib/analyze/document-analyzer/html/lit-html-document-analyzer.js';
 import type { LitLupeConfig } from '../../lib/analyze/litlupe-config.js';
@@ -50,21 +50,19 @@ export function prepareAnalyzer(
 		const entryName = entryFile.fileName.startsWith('/')
 			? entryFile.fileName
 			: `/${entryFile.fileName}`;
-		sourceFile = ts.createSourceFile(
-			entryName,
-			entryFile.text,
-			ScriptTarget.ESNext,
-			true,
-			ScriptKind.TS,
-		);
+		sourceFile = ts.createSourceFile(entryName, entryFile.text, ScriptTarget.ESNext, true);
 		const ts71Options: Record<string, unknown> = {
 			noLib: false,
 			lib: ['esnext', 'dom'],
 			allowJs: true,
 			module: 'esnext',
 			moduleResolution: 'bundler',
-			target: 'esnext',
-			experimentalDecorators: true,
+			target:
+				compilerOptions.target == null
+					? 'esnext'
+					: ts.ScriptTarget[compilerOptions.target].toLowerCase(),
+			experimentalDecorators: compilerOptions.experimentalDecorators ?? true,
+			useDefineForClassFields: compilerOptions.useDefineForClassFields,
 		};
 		if (compilerOptions.module != null) {
 			ts71Options.module = ts.ModuleKind[compilerOptions.module].toLowerCase();

@@ -78,7 +78,7 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
-          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest", "EventListenerTest"}
+          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest", "EventListenerTest", "BindingDeclarationTest"}
           cases = [case for report in Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
                    for case in ET.parse(report).iter("testcase")]
           passed = {case.attrib["classname"].split(".")[-1] for case in cases

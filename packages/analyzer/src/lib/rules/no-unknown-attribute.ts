@@ -10,6 +10,7 @@ import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-type
 import { HtmlNodeKind } from '../analyze/types/html-node/html-node-types.js';
 import { suggestTargetForHtmlAttr } from '../analyze/util/attribute-util.js';
 import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+import { declarationFixes } from './util/binding-declaration/fix.js';
 
 /**
  * This rule validates that only known attributes are used in attribute bindings.
@@ -103,6 +104,7 @@ const rule: RuleModule = {
 										],
 									} as RuleFix,
 								]),
+						...declarationFixes(htmlAttr, context),
 					] as RuleFix[],
 			});
 		}

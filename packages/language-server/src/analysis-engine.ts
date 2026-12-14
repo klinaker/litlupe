@@ -217,7 +217,11 @@ export class AnalysisEngine {
 
 	private documentForFile(fileName: string): TextDocument | undefined {
 		const uri = pathToFileURL(fileName).href;
-		const opened = this.documents.get(uri);
+		const opened =
+			this.documents.get(uri) ??
+			Array.from(this.documents.values()).find(
+				(doc) => pathToFileURL(fileURLToPath(doc.uri)).href === uri,
+			);
 		if (opened != null) {
 			return opened;
 		}
@@ -246,7 +250,7 @@ export class AnalysisEngine {
 				);
 	}
 
-	private codeAction(params: CodeActionParams) {
+	private codeAction(params: CodeActionParams & { documentChanges?: boolean }) {
 		const opened = this.openedFile(params.textDocument.uri);
 		if (opened == null) {
 			return [];
@@ -255,8 +259,11 @@ export class AnalysisEngine {
 			start: opened.document.offsetAt(params.range.start),
 			end: opened.document.offsetAt(params.range.end),
 		});
-		return translateCodeActions(fixes, opened.fileName, (fileName) =>
-			this.documentForFile(fileName),
+		return translateCodeActions(
+			fixes,
+			opened.fileName,
+			(fileName) => this.documentForFile(fileName),
+			params.documentChanges ? (uri) => this.documents.get(uri)?.version ?? null : undefined,
 		);
 	}
 

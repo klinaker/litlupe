@@ -43,6 +43,7 @@ export type CompilerNodeField =
 	| 'moduleSpecifier'
 	| 'importClause'
 	| 'namedBindings'
+	| 'propertyName'
 	| 'questionToken'
 	| 'dotDotDotToken'
 	| 'typeExpression'
