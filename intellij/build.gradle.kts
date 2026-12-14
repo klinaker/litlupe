@@ -1,5 +1,6 @@
 import java.util.UUID
 import java.util.zip.ZipFile
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.3.21"
@@ -26,6 +27,7 @@ dependencies {
         intellijIdea("2026.1.4")
         bundledPlugin("JavaScript")
         bundledPlugin("com.intellij.css")
+        testFramework(TestFrameworkType.Platform)
     }
 }
 

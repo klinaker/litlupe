@@ -28,7 +28,7 @@ The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/proj
 
 Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install --frozen-lockfile` first.
 
-From the repository root, run all five scenarios (separate from `pnpm check` and `./gradlew test`):
+From the repository root, run all six scenarios (separate from `pnpm check` and `./gradlew test`):
 
 ```sh
 pnpm test:ide
@@ -40,10 +40,10 @@ On headless Linux:
 xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
 ```
 
-To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, or `RenameTest`), run from this directory:
+To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `EventListenerTest`, or `RenameTest`), run from this directory:
 
 ```sh
-./gradlew testLitLupeUi --tests '*RenameTest'
+./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
 Both commands pack the workspace packages into a fresh npm consumer, build the unsigned plugin ZIP, and run each scenario sequentially in an isolated IDEA instance. Because completion tests bring the test window to the foreground, use separate checkouts for concurrent runs.

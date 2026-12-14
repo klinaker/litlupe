@@ -70,7 +70,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Run LitLupe in IDEA
         run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
-      - name: Require all five editor tests
+      - name: Require all editor tests
         if: always()
         run: |
           python3 - <<'PY'
@@ -78,7 +78,7 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
-          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest"}
+          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest", "EventListenerTest"}
           cases = [case for report in Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
                    for case in ET.parse(report).iter("testcase")]
           passed = {case.attrib["classname"].split(".")[-1] for case in cases
@@ -88,7 +88,7 @@ jobs:
               for name in sorted(expected):
                   print(f"- {name} — {'passed' if name in passed else 'failed, skipped or missing'}", file=summary)
           if len(cases) != len(expected) or passed != expected:
-              raise SystemExit(f"Expected all five IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
+              raise SystemExit(f"Expected all {len(expected)} IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
           PY
       - uses: actions/upload-artifact@v7
         if: failure()
