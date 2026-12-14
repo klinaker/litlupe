@@ -3,7 +3,7 @@ import type {
 	Diagnostic,
 	PublishDiagnosticsParams,
 	WorkspaceEdit,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,8 +15,8 @@ import {
 	createMessageConnection,
 	StreamMessageReader,
 	StreamMessageWriter,
-} from 'vscode-jsonrpc/node.js';
-import { createConnection } from 'vscode-languageserver/node.js';
+} from 'vscode-jsonrpc/node';
+import { createConnection } from 'vscode-languageserver/node';
 
 import { startLitLanguageServer } from '../lib/server.js';
 

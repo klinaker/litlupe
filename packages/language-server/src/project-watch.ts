@@ -1,4 +1,4 @@
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 import { existsSync, watch, watchFile, unwatchFile } from 'node:fs';
 import path from 'node:path';
