@@ -2,7 +2,7 @@ import java.util.UUID
 import java.util.zip.ZipFile
 
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.3.21"
+    id("org.jetbrains.kotlin.jvm") version "2.5.0"
     id("org.jetbrains.intellij.platform") version "2.20.1"
 }
 
@@ -153,7 +153,7 @@ configurations.configureEach {
     if (name == "testLitLupeUiImplementation") {
         project.dependencies.add(name, project.dependencies.kotlin("stdlib"))
         project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:5.14.2")
-        project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.26.1")
+        project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.33.0")
     }
     if (name == "testLitLupeUiRuntimeOnly") {
         project.dependencies.add(name, "org.junit.platform:junit-platform-launcher")
