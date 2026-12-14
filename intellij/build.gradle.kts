@@ -152,7 +152,7 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
 configurations.configureEach {
     if (name == "testLitLupeUiImplementation") {
         project.dependencies.add(name, project.dependencies.kotlin("stdlib"))
-        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:5.14.2")
+        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:6.1.3")
         project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.26.1")
     }
     if (name == "testLitLupeUiRuntimeOnly") {
