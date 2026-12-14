@@ -12,14 +12,15 @@ import com.intellij.driver.sdk.isCodeAnalysisFinished
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
 import com.intellij.driver.sdk.ui.components.common.editor
-import com.intellij.driver.sdk.ui.components.elements.list
 import com.intellij.driver.sdk.ui.remote.Component
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
 import com.intellij.driver.sdk.waitForCodeAnalysis
 import com.intellij.driver.sdk.waitForIndicators
 import org.junit.jupiter.api.io.TempDir
+import java.io.UncheckedIOException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.*
@@ -32,7 +33,8 @@ import kotlin.time.Duration.Companion.seconds
 interface Probe {
     fun backend(editor: Editor, config: String): String?
     fun diagnostics(editor: Editor): String
-    fun choose(component: Component, index: Int)
+    fun choose(label: String): String?
+    fun saveDocuments()
     fun confirm(field: Component)
     fun focus(component: Component): Boolean
     fun completions(editor: Editor): String
@@ -43,6 +45,16 @@ val operationTimeout = 30.seconds
 
 fun sources(dir: Path) = Files.walk(dir).use { paths ->
     paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
+}
+
+// IDEA can remove a safe-write backup during either Files.walk or readString.
+// Retry the whole snapshot. A backup that stays on disk must still fail equality.
+private fun savedSources(dir: Path) = try {
+    sources(dir)
+} catch (_: NoSuchFileException) {
+    null
+} catch (e: UncheckedIOException) {
+    if (e.cause is NoSuchFileException) null else throw e
 }
 
 enum class Fixture {
@@ -150,19 +162,21 @@ abstract class EditorTest {
         actions.appendText("Caret at $token + $inside\n")
     }
 
-    protected fun choose(label: String, intention: Boolean = false) {
-        val list = driver.ui.list()
+    protected fun withFocusedEditor(block: () -> Unit) = reserveDisplay().use {
+        val component = driver.ui.editor().component
+        waitFor("app.ts has focus", operationTimeout, 200.milliseconds) {
+            driver.withContext(EDT) { utility<Probe>().focus(component) }
+        }
+        block()
+    }
+
+    protected fun choose(actionId: String, label: String) = withFocusedEditor {
+        action(actionId)
         val items = waitFor("popup option $label", operationTimeout, 200.milliseconds,
-            getter = {
-                if (!list.present()) emptyList()
-                // Rendered intentions truncate to fit, while raw rename items omit their titles.
-                else if (intention) list.rawItems else list.items
-            },
-            checker = { options -> options.any { it.equals(label, ignoreCase = true) } })
+            getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
+            checker = { it != null })
         actions.appendText("Choosing $label from $items\n")
         println("Choosing $label")
-        val index = items.indexOfFirst { it.equals(label, ignoreCase = true) }
-        driver.withContext(EDT) { utility<Probe>().choose(list.component, index) }
     }
 
     protected fun awaitDiagnostics() {
@@ -193,9 +207,11 @@ abstract class EditorTest {
         this.expected = expected
         waitFor("app.ts editor contents", operationTimeout, 200.milliseconds,
             getter = { app.getDocument().getText() }, checker = { it == expected.getValue("app.ts") })
-        action("SaveAll")
+        // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
+        driver.withContext(EDT) { utility<Probe>().saveDocuments() }
+        actions.appendText("Save documents\n")
         waitFor("saved source tree", operationTimeout, 200.milliseconds,
-            getter = { sources(src) }, checker = { it == expected })
+            getter = { savedSources(src) }, checker = { it == expected })
         // Let highlighting and XML intentions see each document version before Undo or Redo.
         driver.waitForCodeAnalysis(file = app.getVirtualFile(), timeout = operationTimeout)
     }

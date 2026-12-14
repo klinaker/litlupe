@@ -4,16 +4,21 @@ import com.intellij.codeInsight.daemon.impl.DaemonCodeAnalyzerImpl;
 import com.intellij.codeInsight.lookup.LookupManager;
 import com.intellij.codeInsight.lookup.impl.LookupImpl;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.WriteIntentReadAction;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.popup.ListPopup;
 import com.intellij.openapi.ui.popup.util.PopupUtil;
 import com.intellij.platform.lsp.impl.features.completion.LspCompletionObject;
+import com.intellij.refactoring.rename.Renamer;
 
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Desktop;
+import java.awt.KeyboardFocusManager;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -33,15 +38,48 @@ public final class EditorProbe {
             .collect(Collectors.joining("\n"));
     }
 
-    public static void choose(Component component, int index) {
-        var list = (JList<?>) component;
-        var popup = Objects.requireNonNull(PopupUtil.getPopupContainerFor(list));
+    public static void saveDocuments() {
+        WriteIntentReadAction.run(() -> FileDocumentManager.getInstance().saveAllDocuments());
+    }
+
+    private static JList<?> focusedList() {
+        var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        return focus instanceof JList<?> list && list.isShowing() ? list : null;
+    }
+
+    // Rendered intentions truncate to fit, while raw rename items omit their titles.
+    private static String optionText(Object item) {
+        return item instanceof Renamer renamer ? renamer.getPresentableText() : item.toString();
+    }
+
+    public static String choose(String label) {
+        // Resolve the focused popup, its current model and the exact row in one EDT turn.
+        var list = focusedList();
+        if (list == null) return null;
+        var popup = PopupUtil.getPopupContainerFor(list);
+        if (popup == null || !popup.isVisible()) return null;
+        var items = new ArrayList<String>();
+        var model = list.getModel();
+        int index = -1;
+        for (int i = 0; i < model.getSize(); i++) {
+            String text = optionText(model.getElementAt(i));
+            items.add(text);
+            if (label.equalsIgnoreCase(text)) {
+                if (index >= 0) throw new IllegalStateException("Ambiguous popup option " + label);
+                index = i;
+            }
+        }
+        if (index < 0) return null;
+        var item = model.getElementAt(index);
         list.setSelectedIndex(index);
-        // Selecting a rename handler opens a modal dialog. Let Driver return first.
+        // A rename opens a modal dialog. Let Driver return, then revalidate before accepting.
         ApplicationManager.getApplication().invokeLater(() -> {
+            if (focusedList() != list || PopupUtil.getPopupContainerFor(list) != popup || !popup.isVisible()
+                || list.getSelectedValue() != item || !label.equalsIgnoreCase(optionText(item))) return;
             if (popup instanceof ListPopup actions) actions.handleSelect(true);
             else popup.closeOk(null);
         });
+        return items.toString();
     }
 
     public static void confirm(Component field) {

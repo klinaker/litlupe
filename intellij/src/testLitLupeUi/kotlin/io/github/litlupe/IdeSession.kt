@@ -49,8 +49,8 @@ private fun driverOptions(): DriverOptions {
     }
 }
 
-// On a shared Mac desktop, launching another IDEA dismisses a completion popup.
-// Coordinate only window activation and completion. Projects and ports remain independent.
+// On a shared Mac desktop, launching another IDEA can dismiss an editor popup.
+// Coordinate only window activation and popup interactions. Projects and ports remain independent.
 internal fun reserveDisplay(): FileChannel? {
     if (!System.getProperty("os.name").startsWith("Mac")) return null
     val lock = Path.of(System.getProperty("java.io.tmpdir"), "litlupe-ui-display.lock")
@@ -112,7 +112,7 @@ internal fun runIde(project: Path, report: Path, test: Driver.(ServerProcesses) 
 }
 
 private fun IDETestContext.configureIde(): DriverOptions {
-    // Avoid Toolbox reconnects at shutdown and inline ML settings writes during SaveAll.
+    // Avoid Toolbox reconnects at shutdown and inline ML settings writes.
     PluginConfigurator(this).disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line")
         .installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()

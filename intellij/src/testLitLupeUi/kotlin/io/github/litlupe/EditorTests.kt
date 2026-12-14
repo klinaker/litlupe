@@ -6,7 +6,6 @@ import com.intellij.driver.model.OnDispatcher.EDT
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
-import com.intellij.driver.sdk.ui.components.common.editor
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.ui
@@ -24,8 +23,7 @@ class RenameTest : EditorTest() {
         for (tag in listOf("</save-button", "<save-button")) {
             println("Project rename from $tag")
             at(tag, 5)
-            action("RenameElement")
-            choose("Rename Lit element across project")
+            choose("RenameElement", "Rename Lit element across project")
             driver.ui.dialog(title = "Rename Lit element across project") {
                 val input = textField()
                 check(input.text == "save-button")
@@ -80,16 +78,11 @@ class CompletionTest : EditorTest() {
         val partial = original.getValue("app.ts")
         at(".bu></save-button>", 3)
         check(app.getDocument().getText() == partial)
-        reserveDisplay().use { chooseBusy() }
+        withFocusedEditor { chooseBusy() }
         checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
     }
 
     private fun chooseBusy() {
-        // IDEA dismisses completion in a background editor, including when another test IDE opens.
-        val component = driver.ui.editor().component
-        waitFor("app.ts has focus", operationTimeout, 200.milliseconds) {
-            driver.withContext(EDT) { utility<Probe>().focus(component) }
-        }
         action("CodeCompletion")
         try {
             waitFor("busy completion", operationTimeout, 200.milliseconds) {
@@ -107,8 +100,7 @@ class QuickFixTest : EditorTest() {
     @Test
     fun correctProperty() = scenario(Fixture.TYPO) {
         at(".busi", 3)
-        action("ShowIntentionActions")
-        choose("Change property to '.busy'", intention = true)
+        choose("ShowIntentionActions", "Change property to '.busy'")
         checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
         awaitDiagnostics()
         action("\$Undo")
@@ -124,8 +116,7 @@ class EventListenerTest : EditorTest() {
         val corrected = source.replace("@clik=", "@click=")
         awaitListeners(source)
         at("@clik", 3)
-        action("ShowIntentionActions")
-        choose("Change event to '@click'", intention = true)
+        choose("ShowIntentionActions", "Change event to '@click'")
         checkFiles(original + ("app.ts" to corrected))
         awaitListeners(corrected)
         action("\$Undo")
