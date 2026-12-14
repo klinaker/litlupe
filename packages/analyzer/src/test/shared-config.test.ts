@@ -83,3 +83,55 @@ it('applies shared CLI rules, explicit switches, disable and malformed file erro
 	expect(failed.status).toBe(1);
 	expect(failed.stderr).toMatch(/\.litluperc\.json.*badSetting/);
 });
+
+it('prefers TypeScript 7.1 for standalone globs and preserves inherited plugin settings', () => {
+	const { root, nested, write } = fixture();
+	writeFileSync(join(nested, 'app.js'), 'const view = html`<other-widget></other-widget>`;');
+	const run = () =>
+		spawnSync(process.execPath, [resolve('cli.js'), 'app.js', '*.js', '--debug'], {
+			cwd: nested,
+			encoding: 'utf8',
+		});
+
+	const standalone = run();
+	expect(standalone.stdout).toContain('Using TypeScript 7.1');
+	expect(standalone.stdout).toContain('Found 0 problems in 1 file');
+	expect(standalone.status).toBe(0);
+
+	writeFileSync(
+		join(root, 'ancestor.json'),
+		'{"compilerOptions":{"plugins":[{"name":"unrelated"}]}}',
+	);
+	writeFileSync(
+		join(root, 'base.json'),
+		JSON.stringify({
+			extends: './ancestor.json',
+			compilerOptions: {
+				plugins: [{ name: '@litlupe/ts-plugin', rules: { 'no-unknown-tag-name': 'error' } }],
+			},
+		}),
+	);
+	writeFileSync(join(root, 'tsconfig.json'), '{"extends":"./base.json","include":["other.ts"]}');
+	const inherited = run();
+	expect(inherited.stdout).toContain('Using TypeScript 7.1');
+	expect(inherited.stdout).toContain('Unknown tag <other-widget>');
+	expect(inherited.status).toBe(1);
+
+	write({ rules: { 'no-unknown-tag-name': 'off' } });
+	expect(run().status).toBe(0);
+});
+
+it('uses TypeScript 6 when TypeScript 7.1 rejects the project options', () => {
+	const { root, write } = fixture();
+	writeFileSync(join(root, 'tsconfig.json'), '{"compilerOptions":{"target":"es5"}}');
+	writeFileSync(join(root, 'app.ts'), 'const view = html`<other-widget></other-widget>`;');
+	write({ rules: { 'no-unknown-tag-name': 'error' } });
+	const result = spawnSync(process.execPath, [resolve('cli.js'), 'app.ts', '--debug'], {
+		cwd: root,
+		encoding: 'utf8',
+	});
+	expect(result.stdout).toMatch(/TypeScript 7\.1 unavailable: .*target/);
+	expect(result.stdout).toContain('Using TypeScript 6');
+	expect(result.stdout).toContain('Unknown tag <other-widget>');
+	expect(result.status).toBe(1);
+});

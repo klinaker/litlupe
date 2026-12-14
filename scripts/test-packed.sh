@@ -40,7 +40,8 @@ node --test packed-language-services.mjs
 echo "Checking the installed CLI"
 cli=node_modules/.bin/litlupe
 echo 'const view = html`<div></div>`' > sample.ts
-"$cli" sample.ts
+"$cli" sample.ts --debug > cli-ts6.log
+grep -q 'Using TypeScript 6' cli-ts6.log
 if "$cli" sample.ts --outFile missing/report.txt 2> error.log; then
   echo "Expected a failed report write to exit nonzero" >&2
   exit 1
@@ -49,6 +50,8 @@ grep -q ENOENT error.log
 
 echo "Checking the optional TypeScript $ts71 adapter"
 npm install --ignore-scripts --no-audit --no-fund "typescript-7.1@npm:typescript@$ts71"
+"$cli" sample.ts --debug > cli-ts71.log
+grep -q 'Using TypeScript 7.1' cli-ts71.log
 cat > adapter.mts <<'TS'
 import { DefaultLitLupeContext, LitLupe } from '@litlupe/analyzer';
 import { TypeScript71Compiler } from '@litlupe/analyzer/typescript71';

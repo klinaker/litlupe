@@ -1,5 +1,5 @@
 import type { SimpleType, SimpleTypeKind, SimpleTypeComparisonOptions } from 'ts-simple-type';
-import type { CompilerOptions, SourceFile } from 'typescript';
+import type { CompilerOptions } from 'typescript';
 import type tsModule from 'typescript';
 import type { Node, Type, TypeReference, Program, TypeChecker } from 'typescript';
 import type * as TsServerTypes from 'typescript/lib/tsserverlibrary.js';
@@ -8,8 +8,8 @@ import {
 	TypeScript6Compiler as WcaTypeScript6Compiler,
 	TypeScript6CompilerOperation as WcaTypeScript6CompilerOperation,
 } from '@litlupe/web-component-analyzer';
-import { existsSync, readFileSync } from 'fs';
 import { createRequire } from 'module';
+import { dirname } from 'node:path';
 import {
 	toSimpleType,
 	isAssignableToSimpleTypeKind,
@@ -28,7 +28,6 @@ import type {
 	CompilerSignature,
 	CompilerType,
 	CompilerPrimitive,
-	CompilerFileInfo,
 	CompilerTypeInfo,
 	BindingComparisonOptions,
 } from './compiler-interface.js';
@@ -880,11 +879,10 @@ export function throwCancellation(handler: NativeHostHandler): never {
 	throw new (handler.ts ?? bundledTypeScript()).OperationCanceledException();
 }
 
-const requiredCompilerOptions: CompilerOptions = {
+export const requiredCliCompilerOptions = {
 	noEmitOnError: false,
 	noEmit: true,
 	allowJs: true,
-	//maxNodeModuleJsDepth: 3,
 	strictNullChecks: true, // Type checking will remove all "null" and "undefined" from types if "strictNullChecks" is false
 	skipLibCheck: true,
 };
@@ -895,7 +893,7 @@ const requiredCompilerOptions: CompilerOptions = {
 function defaultCompilerOptions(): CompilerOptions {
 	const { ScriptTarget, ModuleKind } = bundledTypeScript();
 	return {
-		...requiredCompilerOptions,
+		...requiredCliCompilerOptions,
 		experimentalDecorators: true,
 		target: ScriptTarget.Latest,
 		downlevelIteration: true,
@@ -909,40 +907,19 @@ function defaultCompilerOptions(): CompilerOptions {
 	};
 }
 
-interface NativeCompileResult {
-	program: Program;
-	files: SourceFile[];
-}
-
-/**
- * Compiles an array of file paths using typescript.
- * @param filePaths
- */
-function compileTypescript(filePaths: string | string[]): NativeCompileResult {
-	const options = getCompilerOptions();
-	filePaths = Array.isArray(filePaths) ? filePaths : [filePaths];
-	const program = bundledTypeScript().createProgram(filePaths, options);
-	const files = program
-		.getSourceFiles()
-		.filter((sf) => filePaths.includes(sf.fileName))
-		.sort((sfA, sfB) => (sfA.fileName > sfB.fileName ? 1 : -1));
-
-	return { program, files };
-}
-
 /**
  * Returns compiler options to be used
  */
-function getCompilerOptions(): CompilerOptions {
+function getCompilerOptions(configFile: string | undefined): CompilerOptions {
 	const { ModuleResolutionKind } = bundledTypeScript();
 	// Get compiler options from files
-	const compilerOptions = resolveTsConfigCompilerOptions();
+	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
 
 	// If we found existing compiler options, merged "required compiler options" into it.
 	if (compilerOptions != null) {
 		const options = {
 			...compilerOptions,
-			...requiredCompilerOptions,
+			...requiredCliCompilerOptions,
 		};
 		// set module resolution to nodejs if it is classic
 		// but if the user has set it to something else, don't override it
@@ -959,46 +936,36 @@ function getCompilerOptions(): CompilerOptions {
 /**
  * Resolves "tsconfig.json" file and returns its CompilerOptions
  */
-function resolveTsConfigCompilerOptions(): CompilerOptions | undefined {
-	const { parseJsonConfigFileContent, sys, findConfigFile, readConfigFile } = bundledTypeScript();
-	// Find the nearest tsconfig.json file if possible
-	const tsConfigFilePath = findConfigFile(process.cwd(), existsSync, 'tsconfig.json');
-
-	if (tsConfigFilePath != null) {
-		// Read the tsconfig.json file
-		const parsedConfig = readConfigFile(tsConfigFilePath, (path) => readFileSync(path, 'utf8'));
-		if (parsedConfig != null && parsedConfig.config != null) {
-			// Parse the tsconfig.json file
-			const parsedJson = parseJsonConfigFileContent(parsedConfig.config, sys, process.cwd());
-			return parsedJson?.options;
-		}
+function resolveTsConfigCompilerOptions(
+	configFile: string | undefined,
+): CompilerOptions | undefined {
+	if (!configFile) {
+		return undefined;
 	}
-
+	const { parseJsonConfigFileContent, sys, readConfigFile } = bundledTypeScript();
+	const { config } = readConfigFile(configFile, sys.readFile);
+	if (config) {
+		return parseJsonConfigFileContent(config, sys, dirname(configFile)).options;
+	}
 	return undefined;
 }
 
-/**
- * Resolves the nearest tsconfig.json and returns the configuration seed within the plugins section for "@litlupe/ts-plugin"
- */
-export function readLitLupeConfigFromTsConfig(): Partial<LitLupeConfig> | undefined {
-	const compilerOptions = resolveTsConfigCompilerOptions();
+export function readLitLupeConfigFromTsConfig(
+	configFile: string | undefined,
+): Partial<LitLupeConfig> | undefined {
+	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
 	return compilerOptions == null
 		? undefined
 		: readLitLupeConfigFromCompilerOptions(compilerOptions);
 }
 
-export interface CliCompileResult {
-	compiler: LitCompiler;
-	files: CompilerFileInfo[];
-}
-
-export function compileCliFiles(filePaths: string | string[]): CliCompileResult {
-	const { program, files } = compileTypescript(filePaths);
-	const compiler = new TypeScript6Compiler(bundledTypeScript(), () => program);
+export function compileCliFiles(filePaths: string[], configFile: string | undefined) {
+	const ts = bundledTypeScript();
+	const options = getCompilerOptions(configFile);
+	const program = ts.createProgram(filePaths, options);
 	return {
-		compiler,
-		files: compiler.withOperation((operation) =>
-			files.map((file) => operation.fileInfo(operation.sourceFile(file.fileName)!)),
-		),
+		compiler: new TypeScript6Compiler(ts, () => program),
+		config: readLitLupeConfigFromCompilerOptions(options),
+		files: filePaths.filter((file) => program.getSourceFile(file) != null),
 	};
 }

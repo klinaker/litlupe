@@ -64,7 +64,7 @@ The nearest `.litluperc.json` overrides `tsconfig.json` plugin settings; explici
 
 ## Migrating from lit-analyzer
 
-Use TypeScript 6.x for `@litlupe/analyzer` and `@litlupe/ts-plugin`; `@litlupe/language-server` supports both TypeScript 6 and TypeScript 7 projects. Replace the packages you use and update imports and lockfiles:
+Use TypeScript 6.x for `@litlupe/analyzer` (with optional TypeScript 7.1 for the CLI) and `@litlupe/ts-plugin`; `@litlupe/language-server` supports both TypeScript 6 and TypeScript 7 projects. Replace the packages you use and update imports and lockfiles:
 
 | Previous package                              | LitLupe package                   |
 | --------------------------------------------- | --------------------------------- |
@@ -72,7 +72,7 @@ Use TypeScript 6.x for `@litlupe/analyzer` and `@litlupe/ts-plugin`; `@litlupe/l
 | `@jackolope/ts-lit-plugin` or `ts-lit-plugin` | `@litlupe/ts-plugin`              |
 | `web-component-analyzer` (analysis API only)  | `@litlupe/web-component-analyzer` |
 
-- **CLI** — Replace `lit-analyzer` with `litlupe` in your scripts.
+- **CLI** — Replace `lit-analyzer` with `litlupe` in your scripts. It prefers the [optional TypeScript 7.1 backend](./packages/analyzer/README.md#optional-typescript-71-backend) when available; run with `--debug` to check the selected compiler.
 - **TypeScript 6 plugin** — Change `compilerOptions.plugins[].name` in `tsconfig.json` to `@litlupe/ts-plugin`, preserve your rule settings, and restart the TypeScript server. See [plugin configuration](./packages/ts-plugin/README.md#configuration).
 - **Programmatic API** — Switch to ESM imports from the public entry points (`LitLupe` and `DefaultLitLupeContext` from `@litlupe/analyzer`, and optionally `TypeScript71Compiler` from `@litlupe/analyzer/typescript71`). See [`@litlupe/analyzer`](./packages/analyzer/README.md#programmatic-api) for usage details.
 

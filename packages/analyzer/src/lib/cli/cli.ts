@@ -70,5 +70,5 @@ export async function cli(): Promise<void> {
 	}
 
 	const success = await analyzeCommand(globs, config);
-	process.exit(success ? 0 : 1);
+	process.exitCode = success ? 0 : 1;
 }

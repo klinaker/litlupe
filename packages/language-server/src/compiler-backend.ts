@@ -29,9 +29,7 @@ export function analyzerConfig(config: ProjectOptions): Partial<LitLupeConfig> {
 	return analyzer;
 }
 
-export class CompilerBackendFailure extends Error {}
-
-export class CompilerConfigRejected extends Error {}
+export { CompilerBackendFailure, CompilerConfigRejected } from '@litlupe/analyzer/typescript71';
 
 export function errorMessage(error: unknown): string {
 	return String(error instanceof Error ? error.message : error)

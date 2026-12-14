@@ -1,16 +1,16 @@
 import chalk from 'chalk';
 import { appendFileSync, writeFileSync } from 'fs';
 
-import type { CompilerFileInfo as SourceFile, LitCompiler } from '../analyze/compiler-interface.js';
 import type { LitLupeConfig } from '../analyze/litlupe-config.js';
+import type { CliProject } from './cli-project.js';
 import type { AnalysisStats, DiagnosticFormatter } from './format/diagnostic-formatter.js';
 import type { FormatterFormat, LitLupeCliConfig } from './litlupe-cli-config.js';
 
 import { makeConfig, mergeConfig, readConfig } from '../../config.js';
 import { DefaultLitLupeContext } from '../analyze/default-litlupe-context.js';
 import { LitLupe } from '../analyze/litlupe.js';
-import { readLitLupeConfigFromTsConfig } from '../analyze/typescript6-compiler.js';
-import { analyzeGlobs } from './analyze-globs.js';
+import { expandGlobs } from './analyze-globs.js';
+import { withCliProject } from './cli-project.js';
 import { CodeDiagnosticFormatter } from './format/code-diagnostic-formatter.js';
 import { ListDiagnosticFormatter } from './format/list-diagnostic-formatter.js';
 import { MarkdownDiagnosticFormatter } from './format/markdown-formatter.js';
@@ -32,24 +32,33 @@ export async function analyzeCommand(
 	globs: string[],
 	cliConfig: LitLupeCliConfig,
 ): Promise<boolean> {
-	let compiler: LitCompiler | undefined = undefined;
-	const context = new DefaultLitLupeContext({
-		compiler: { withOperation: (callback) => compiler!.withOperation(callback) },
-	});
-
-	// Read config from tsconfig.json
-	const configFromTS = readLitLupeConfigFromTsConfig() || {};
-
-	// Read config from the CLI options
-	const configFromCLI = readLitLupeConfigFromCliConfig(cliConfig);
-
-	const tsPluginConfig = makeConfig(
-		mergeConfig(configFromTS, readConfig(process.cwd()), configFromCLI),
-	);
-	if (tsPluginConfig.disable) {
+	const shared = readConfig(process.cwd());
+	if (shared.disable) {
 		return true;
 	}
+	const files = [...new Set(await expandGlobs(globs))].sort();
+	if (cliConfig.debug) {
+		console.log(files);
+	}
+	return withCliProject(files, cliConfig.debug, (project) => {
+		const config = makeConfig(
+			mergeConfig(project.config, shared, readLitLupeConfigFromCliConfig(cliConfig)),
+		);
+		if (config.disable) {
+			return true;
+		}
+		return analyzeFiles(project, config, cliConfig);
+	});
+}
 
+function analyzeFiles(
+	project: CliProject,
+	tsPluginConfig: LitLupeConfig,
+	cliConfig: LitLupeCliConfig,
+): boolean {
+	const context = new DefaultLitLupeContext({ compiler: project.compiler });
+	// All input files share one immutable program for the duration of this run.
+	context.invalidateFiles([]);
 	// Set the config on the context
 	context.updateConfig(tsPluginConfig);
 
@@ -70,66 +79,59 @@ export async function analyzeCommand(
 
 	const timeMap = new Map<string, number>();
 
-	await analyzeGlobs(globs, cliConfig, {
-		didExpandGlobs(filePaths: string[]): void {
-			if (filePaths.length === 0) {
-				console.log(`\n${chalk.red("  ✖ Couldn't find any files to analyze")}`);
-			} else {
-				console.log(`Analyzing ${filePaths.length} file${filePaths.length === 1 ? '' : 's'}...`);
+	const { files } = project;
+	if (files.length === 0) {
+		console.log(`\n${chalk.red("  ✖ Couldn't find any files to analyze")}`);
+	} else {
+		console.log(`Analyzing ${files.length} file${files.length === 1 ? '' : 's'}...`);
+	}
+	if (cliConfig.outFile != null) {
+		writeFileSync(cliConfig.outFile, '');
+	}
+
+	for (const fileName of files) {
+		if (cliConfig.debug) {
+			console.log(`Analyzing ${fileName}...`);
+		}
+
+		const timeStart = Date.now();
+
+		// Get all diagnostics in the source file (errors and warnings)
+		let diagnostics = analyzer.getDiagnosticsInFile(fileName);
+
+		const time = Date.now() - timeStart;
+		timeMap.set(fileName, time);
+
+		// Filter all diagnostics by "error" if "quiet" option is active
+		diagnostics = cliConfig.quiet ? diagnostics.filter((d) => d.severity === 'error') : diagnostics;
+
+		// Calculate stats
+		stats.diagnostics += diagnostics.length;
+		stats.totalFiles += 1;
+
+		// Add stats if there are more than 0 diagnostics
+		if (diagnostics.length > 0) {
+			const file = project.compiler.withOperation((operation) =>
+				operation.fileInfo(operation.sourceFile(fileName)!),
+			);
+			const text = formatter.diagnosticTextForFile(file, diagnostics, cliConfig);
+			if (text != null) {
+				printText(text, cliConfig);
 			}
-		},
-		willAnalyzeFiles(filePaths: string[]): void {
-			// Prepare output file
-			if (cliConfig.outFile != null) {
-				writeFileSync(cliConfig.outFile, '');
+
+			stats.errors += diagnostics.reduce((sum, d) => (d.severity === 'error' ? sum + 1 : sum), 0);
+			stats.warnings += diagnostics.reduce(
+				(sum, d) => (d.severity === 'warning' ? sum + 1 : sum),
+				0,
+			);
+			stats.filesWithProblems += 1;
+
+			// Fail fast if "failFast" is true and the command is not successful
+			if (cliConfig.failFast && !isSuccessful(stats, cliConfig)) {
+				break;
 			}
-		},
-		analyzeSourceFile(file: SourceFile, options: { compiler: LitCompiler }): void | boolean {
-			compiler = options.compiler;
-
-			if (cliConfig.debug) {
-				console.log(`Analyzing ${file.fileName}...`);
-			}
-
-			const timeStart = Date.now();
-
-			// Get all diagnostics in the source file (errors and warnings)
-			let diagnostics = analyzer.getDiagnosticsInFile(file.fileName);
-
-			const time = Date.now() - timeStart;
-			timeMap.set(file.fileName, time);
-
-			// Filter all diagnostics by "error" if "quiet" option is active
-			diagnostics = cliConfig.quiet
-				? diagnostics.filter((d) => d.severity === 'error')
-				: diagnostics;
-
-			// Print the diagnostic text based on the formatter
-			const fileDiagnosticsText = formatter.diagnosticTextForFile(file, diagnostics, cliConfig);
-			if (fileDiagnosticsText != null) {
-				printText(fileDiagnosticsText, cliConfig);
-			}
-
-			// Calculate stats
-			stats.diagnostics += diagnostics.length;
-			stats.totalFiles += 1;
-
-			// Add stats if there are more than 0 diagnostics
-			if (diagnostics.length > 0) {
-				stats.errors += diagnostics.reduce((sum, d) => (d.severity === 'error' ? sum + 1 : sum), 0);
-				stats.warnings += diagnostics.reduce(
-					(sum, d) => (d.severity === 'warning' ? sum + 1 : sum),
-					0,
-				);
-				stats.filesWithProblems += 1;
-
-				// Fail fast if "failFast" is true and the command is not successful
-				if (cliConfig.failFast && !isSuccessful(stats, cliConfig)) {
-					return false;
-				}
-			}
-		},
-	});
+		}
+	}
 
 	// Print summary text
 	const statsText = formatter.report(stats, cliConfig);
