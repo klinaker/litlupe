@@ -153,7 +153,7 @@ pnpm check:complexity
 
 Record changes with `pnpm change`, preview with `pnpm version -r --dry-run`, apply with `pnpm version -r`, and commit the updated versions and changelogs to `main`.
 
-Publish from GitHub Actions by running the **Release NPM** workflow ([`.github/workflows/release_npm.yml`](./.github/workflows/release_npm.yml)), which runs `pnpm check`, `pnpm test:packed`, `node scripts/check-release.mjs`, and `pnpm publish -r --provenance --tag latest` via npm trusted publishing.
+Publish from GitHub Actions with the [**Release NPM** workflow](./.github/workflows/release_npm.yml). It runs `pnpm check`, `pnpm test:packed` and `node scripts/check-release.mjs`, then publishes via npm trusted publishing with `pnpm publish -r --provenance --tag latest --report-summary`.
 
 For a manual local publish (such as publishing a brand-new package for the first time before configuring trusted publishing), check `pnpm config get @litlupe:registry` for conflicting scope settings and run from a clean checkout:
 
