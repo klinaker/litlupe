@@ -1,0 +1,4 @@
+"@litlupe/analyzer@1.0.1":
+  dir: packages/analyzer
+  intents:
+    - shaggy-ducks-flow

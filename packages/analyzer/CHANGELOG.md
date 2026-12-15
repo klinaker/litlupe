@@ -1,6 +1,6 @@
 # @litlupe/analyzer
 
-## Unreleased
+## 1.0.1
 
 - Place missing imports on their own lines after shebangs and directive prologues such as `"use client"`.
 
