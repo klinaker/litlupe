@@ -7,6 +7,8 @@ description: Prepare, dry-run, stage, resume or verify stable LitLupe npm and Gi
 
 Follow only the requested phases. Publisher changes, stage rejections, merges, workflow dispatches, uploads, tag pushes and GitHub releases require user authorization. Honor approval already given for this plan. Keep IntelliJ packaging and signing separate.
 
+Release all four public npm packages together at one stable version, with exact internal pins, one reviewed manifest, one Git tag and one GitHub release. The root changelog is the unified release history. For historical releases through 1.0.1, use the tagged plan and tooling for their original package sets.
+
 Work from the repo root. Use a temporary directory (`$out`) for intermediate files. Never store tokens, 2FA codes or approval links.
 
 On resume, recover the approved manifest from the conversation or verified release asset into a fresh `out=$(mktemp -d)` if needed. Reconcile with Actions, npm and GitHub. Stop if the original plan is missing. Never derive it from published hashes. For [interrupted uploads](references/publish.md#interrupted-uploads), retry only verification until the outcome is known.

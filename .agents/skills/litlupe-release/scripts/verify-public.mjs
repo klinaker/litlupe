@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { checkoutCommit, read, verifyPublication } from '../../../../scripts/release-plan.mjs';
+import {
+	checkoutCommit,
+	checkRelease,
+	read,
+	verifyPublication,
+} from '../../../../scripts/release-plan.mjs';
 import { smoke } from './smoke.mjs';
 
 const registry = 'https://registry.npmjs.org';
@@ -17,6 +22,7 @@ assert(
 	'Usage: node verify-public.mjs PLAN.json [--partial] SUMMARY.json ... | PLAN.json --actions',
 );
 const plan = read(planFile);
+checkRelease(plan.packages);
 if (actions) {
 	process.stdout.write(
 		'No pnpm summary supplied. Verify Actions logs, run SHA and provenance separately.\n',

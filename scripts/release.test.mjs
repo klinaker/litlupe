@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 
-import { verifyPublication, verifyStages, versions } from './release-plan.mjs';
+import { checkRelease, verifyPublication, verifyStages, versions } from './release-plan.mjs';
 
 const commit = 'a'.repeat(40);
 
@@ -179,3 +179,31 @@ for (const [reason, summaries, partial, message] of [
 		);
 	});
 }
+
+const suite = Array.from(versions.keys(), (name) => ({ name, version: '1.2.3' }));
+
+test('a release includes every npm package at the same version', () => {
+	checkRelease(suite.toReversed());
+	assert.throws(() => checkRelease(suite.slice(1)), /all LitLupe packages/);
+	assert.throws(() => checkRelease(suite.with(0, suite[1])), /all LitLupe packages/);
+	assert.throws(
+		() => checkRelease(suite.with(0, { ...suite[0], version: '1.2.2' })),
+		/shared version/,
+	);
+});
+
+test('pending stages are checked against the original plan after partial approval', () => {
+	verifyStages(plan, retry, commit, staged, true);
+	assert.throws(() => verifyStages(plan, summary, commit, staged, true), /full verification/);
+	assert.throws(
+		() =>
+			verifyStages(
+				plan,
+				{ publishedPackages: [{ ...second, integrity: first.integrity }] },
+				commit,
+				staged,
+				true,
+			),
+		/differ from plan/,
+	);
+});

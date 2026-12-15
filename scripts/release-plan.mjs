@@ -16,6 +16,19 @@ export const versions = new Map(
 	}),
 );
 
+export function checkRelease(packages) {
+	assert.deepEqual(
+		packages.map(({ name }) => name).sort(),
+		[...versions.keys()].sort(),
+		'Release must include all LitLupe packages exactly once',
+	);
+	assert.equal(
+		new Set(packages.map(({ version }) => version)).size,
+		1,
+		'Expected one shared version',
+	);
+}
+
 function fingerprints(entries) {
 	assert(Array.isArray(entries) && entries.length, 'Empty package plan or summary');
 	assert.equal(new Set(entries.map((p) => p.name)).size, entries.length, 'Duplicate package');
@@ -29,15 +42,24 @@ function fingerprints(entries) {
 		.sort();
 }
 
-export function checkPlan(plan, entries, commit) {
+export function checkPlan(plan, entries, commit, partial = false) {
 	assert.equal(plan.commit, commit, 'Run from the approved release commit');
-	const approved = fingerprints(plan.packages);
+	let packages = plan.packages;
+	if (partial) {
+		// Select only from the original manifest. Never use summary hashes as the baseline.
+		fingerprints(plan.packages);
+		const names = new Set(entries.map(({ name }) => name));
+		packages = plan.packages.filter(({ name }) => names.has(name));
+		assert(packages.length < plan.packages.length, 'Use full verification for a complete release');
+	}
+	const approved = fingerprints(packages);
 	assert.deepEqual(fingerprints(entries), approved, 'Packages differ from plan');
+	return packages;
 }
 
-export function verifyStages(plan, { publishedPackages }, commit, inspectStage) {
+export function verifyStages(plan, { publishedPackages }, commit, inspectStage, partial = false) {
 	// pnpm uses publishedPackages for both staged and public uploads.
-	checkPlan(plan, publishedPackages, commit);
+	checkPlan(plan, publishedPackages, commit, partial);
 	const ids = new Set();
 	for (const { stageId } of publishedPackages) {
 		assert.match(stageId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
@@ -62,15 +84,7 @@ export async function verifyPublication({ plan, commit, summaries, partial, veri
 		assert(Array.isArray(publishedPackages) && publishedPackages.length, 'Empty package summary');
 		return publishedPackages;
 	});
-	let packages = plan.packages;
-	if (partial) {
-		// Select only from the original manifest. Never use summary hashes as the baseline.
-		fingerprints(plan.packages);
-		const names = new Set(entries.map(({ name }) => name));
-		packages = plan.packages.filter(({ name }) => names.has(name));
-		assert(packages.length < plan.packages.length, 'Use full verification for a complete release');
-	}
-	checkPlan({ ...plan, packages }, entries, commit);
+	const packages = checkPlan(plan, entries, commit, partial);
 	await Promise.all(packages.map(verify));
 	if (!partial) {
 		smoke(versions);

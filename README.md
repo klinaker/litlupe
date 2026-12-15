@@ -151,14 +151,16 @@ pnpm check:complexity
 
 ### Releasing
 
-Record changes with `pnpm change`, preview with `pnpm version -r --dry-run`, apply with `pnpm version -r`, and commit the updated versions and changelogs to `main`.
+All four public npm packages ship together at one version. The largest requested SemVer bump applies to the highest current version in the group. Internal dependencies use `workspace:*` so each tarball requires the exact matching release. The [IntelliJ plugin](./intellij/README.md) has its own release cycle.
+
+Record changes with `pnpm change` for the affected packages. Preview with `pnpm version -r --dry-run` and check that all four packages move to the same version. Apply with `pnpm version -r`. Summarize user-facing changes by component in the [LitLupe changelog](./CHANGELOG.md). Review and commit the manifests, generated package changelogs, ledger and any lockfile updates with that summary.
 
 Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for each package using `klinaker/litlupe`, workflow `release_npm.yml` and the GitHub environment `npm` restricted to `main`. Leave both **Allow npm publish** and **Allow npm dist-tag** unchecked. Require 2FA and disallow tokens in publishing access.
 
-1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, package versions and SHA-512 hashes against the locally packed archives.
+1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, all four packages at the shared version and their SHA-512 hashes against the locally packed archives.
 2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
-3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires every stage to be awaiting approval and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
-4. Review the publisher and approve only the verified IDs with 2FA using [npm staged publishing](https://docs.npmjs.com/staged-publishing/). Verify public downloads, tags, provenance and fresh installs before tagging the commit.
+3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires npm status `staged` for every package and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
+4. Review the publisher and approve only the verified IDs with 2FA using [npm staged publishing](https://docs.npmjs.com/staged-publishing/). Verify public downloads, tags, provenance and fresh installs for the whole suite before creating one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
 
 If a run fails or the summary is incomplete, check npm for pending and public versions before retrying. Never approve a partial or mismatched set.
 

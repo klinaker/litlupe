@@ -44,7 +44,7 @@
 		"benchmark:profile": "node scripts/profile-analysis.mjs"
 	},
 	"dependencies": {
-		"@litlupe/analyzer": "workspace:^1.0.0",
+		"@litlupe/analyzer": "workspace:*",
 		"jsonc-parser": "catalog:",
 		"typescript": "catalog:",
 		"typescript-7.1": "catalog:",

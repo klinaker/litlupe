@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
-import { checkoutCommit, checkPlan } from './release-plan.mjs';
+import { checkoutCommit, checkPlan, checkRelease } from './release-plan.mjs';
 
 const dryRun = execFileSync('pnpm', [
 	'stage',
@@ -19,6 +19,7 @@ const packages = Object.values(JSON.parse(dryRun)).map(({ name, version, integri
 	version,
 	integrity,
 }));
+checkRelease(packages);
 const commit = checkoutCommit();
 const candidate = { commit, packages };
 checkPlan(process.argv.length > 2 ? JSON.parse(process.argv[2]) : candidate, packages, commit);
