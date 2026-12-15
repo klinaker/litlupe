@@ -49,17 +49,11 @@ For optional team onboarding, merge the following into a versioned `.idea/extern
 
 ### Navigate and rename custom elements
 
-Place the caret on `my-card` in either tag of `<my-card></my-card>` in a Lit template. Use **Go to Declaration** or **Go to Definition** to open the component declaration. To change the tag name, invoke **Rename** and enter an unused custom element name such as `profile-card`. In IntelliJ IDEA and WebStorm, choose **Rename Lit element across project** if prompted.
-
-LitLupe looks for opening and closing tags, component registrations and `HTMLElementTagNameMap` keys in the active TypeScript or JavaScript project. It skips dependencies. Review the edits if your project builds tag names dynamically or uses the same component in several projects.
+On an opening or closing tag, use **Go to Definition** to find the component or **Rename** to update the tag across the project.
 
 ### Fix template diagnostics
 
-Open your editor's quick fixes (**Context Actions** in IntelliJ IDEA and WebStorm) on the highlighted name. Enable `strict` in [shared configuration](#shared-configuration) to check missing imports and unknown attributes and properties.
-
-- **Missing import** — [Import the module](./docs/rules.md#no-missing-import) that registers the element.
-- **Unknown binding** — Correct a typo or [declare the binding on the component](./docs/jsdoc.md#quick-fixes-for-unknown-bindings). A JSDoc fix documents an existing API. A Lit decorator fix adds a reactive property.
-- **Unknown event** — Enable [`no-unknown-event`](./docs/rules.md#no-unknown-event) separately, even in strict mode. Check the suggested event name or document the event on the component that emits it.
+Enable `strict` in [shared configuration](#shared-configuration) to get quick fixes for [missing imports](./docs/rules.md#no-missing-import) and [unknown bindings](./docs/jsdoc.md#quick-fixes-for-unknown-bindings). Enable [`no-unknown-event`](./docs/rules.md#no-unknown-event) separately to catch listener typos.
 
 ## Shared configuration
 

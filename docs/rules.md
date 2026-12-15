@@ -78,18 +78,7 @@ declare global {
 
 #### no-missing-import
 
-This rule checks whether the current file imports the module that defines a known custom element, directly or through another import. List elements registered by your application at startup in `globalTags` to exempt them.
-
-The **Import** quick fix adds a side-effect import. With Node16 or NodeNext module resolution, it includes the emitted extension for relative imports. For example, a sibling `my-element.ts` becomes `import './my-element.js'`.
-
-The following example is considered a warning:
-
-```js
-// No import of "my-element"
-html`<my-element></my-element>`;
-```
-
-The following example is not considered a warning:
+This rule warns when a custom element's registration is missing from the file's direct or indirect imports. Use the **Import** quick fix to add the missing module.
 
 ```js
 import './my-element.js';
@@ -177,7 +166,7 @@ html`<input .value="${value}" type="button" />`;
 
 Set `"no-unknown-event": "warn"` under `rules` in `.litluperc.json` to check listener names on known elements. LitLupe recognizes DOM events, component events declared with JSDoc such as `@fires item-saved`, events discovered in component code such as `this.dispatchEvent(new CustomEvent("item-saved"))`, and names listed in `globalEvents`.
 
-For a typo such as `@iinput`, the **Change event to '@input'** quick fix replaces just the event name. LitLupe omits the suggestion if the element already has an `@input` listener.
+The quick fix can correct a typo such as `@iinput` to `@input`.
 
 The analyzer matches the exact template tag text. It checks `html` and `raw` by default. If you also use `html as view` or `import * as Lit from 'lit'`, set `"htmlTemplateTags": ["html", "raw", "view", "Lit.html"]` in `.litluperc.json`. IntelliJ's warning suppression follows the Lit import independently, so it can also recognize aliases and `svg` where the default analyzer settings skip the template.
 
