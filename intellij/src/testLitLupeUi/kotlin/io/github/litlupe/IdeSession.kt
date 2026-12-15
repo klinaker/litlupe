@@ -44,7 +44,11 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.io.path.*
+import kotlin.io.path.copyTo
+import kotlin.io.path.createDirectories
+import kotlin.io.path.div
+import kotlin.io.path.name
+import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
 // Starter's runIdeWithDriver always proposes 7777 and 11111, even for concurrent checkouts.
@@ -80,7 +84,7 @@ internal class IdeExtension : BeforeEachCallback {
 }
 
 internal class IdeSession : AutoCloseable {
-    val root = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
+    val root: Path = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
     val fixtures = FixtureSources(root)
     private val processes = ServerProcesses(Fixture.entries.map { root / it.path })
     private val failures = ConcurrentLinkedQueue<String>()
@@ -88,45 +92,52 @@ internal class IdeSession : AutoCloseable {
     private var failed = false
     private var context: IDETestContext? = null
     private var background: BackgroundRun? = null
+
     // A failed activation must fail every case, never reuse a half-started IDE.
     private val ready by lazy { runCatching { start() } }
 
-    private fun start(): BackgroundRun = reserveDisplay().use {
-        // Starter otherwise cancels the IDE process at the end of the first JUnit class.
-        CommonScope.perSuiteScopeForIdeActivities()
-        val ide = createContext(root, report, failures)
-        context = ide
-        val options = ide.configureIde()
-        val launched = CompletableDeferred<IDEHandle>()
-        EventsBus.subscribeOnce(launched) { event: IdeLaunchEvent -> launched.complete(event.ideProcess) }
-        val driver = Driver.create(JmxHost(address = options.address))
-        val run = CommonScope.testSuiteSupervisorScope.async { ide.runIdeSuspending(runTimeout = 30.minutes) }
-        run.invokeOnCompletion { error ->
-            launched.completeExceptionally(error ?: IllegalStateException("IDE exited before launch"))
-        }
-        val handle = runBlocking {
-            try {
-                withTimeout(5.minutes) { launched.await() }
-            } catch (failure: Throwable) {
-                run.cancelAndJoin()
-                throw failure
+    private fun start(): BackgroundRun =
+        reserveDisplay().use {
+            // Starter otherwise cancels the IDE process at the end of the first JUnit class.
+            CommonScope.perSuiteScopeForIdeActivities()
+            val ide = createContext(root, report, failures)
+            context = ide
+            val options = ide.configureIde()
+            val launched = CompletableDeferred<IDEHandle>()
+            EventsBus.subscribeOnce(launched) { event: IdeLaunchEvent -> launched.complete(event.ideProcess) }
+            val driver = Driver.create(JmxHost(address = options.address))
+            val run = CommonScope.testSuiteSupervisorScope.async { ide.runIdeSuspending(runTimeout = 30.minutes) }
+            run.invokeOnCompletion { error ->
+                launched.completeExceptionally(error ?: IllegalStateException("IDE exited before launch"))
             }
-        }
-        val session = BackgroundRun(run, driver, handle)
-        background = session
-        session.driver.withContext {
-            // Activation reloads plugins and can invalidate an already open TypeScript file.
-            waitFor("IDEA Ultimate plugin loaded", 2.minutes, pollInterval) {
-                isPluginLoaded("com.intellij.modules.ultimate")
+            val handle =
+                runBlocking {
+                    try {
+                        withTimeout(5.minutes) { launched.await() }
+                    } catch (failure: Throwable) {
+                        run.cancelAndJoin()
+                        throw failure
+                    }
+                }
+            val session = BackgroundRun(run, driver, handle)
+            background = session
+            session.driver.withContext {
+                // Activation reloads plugins and can invalidate an already open TypeScript file.
+                waitFor("IDEA Ultimate plugin loaded", 2.minutes, pollInterval) {
+                    isPluginLoaded("com.intellij.modules.ultimate")
+                }
+                // The default adds ten idle seconds. Also check indexing and analysis with
+                // the actual file selected, both before and after the backend comes up.
+                waitForIndicators(5.minutes, false)
             }
-            // The default adds ten idle seconds. Also check indexing and analysis with
-            // the actual file selected, both before and after the backend comes up.
-            waitForIndicators(5.minutes, false)
+            session
         }
-        session
-    }
 
-    fun runScenario(project: Path, evidence: Path, test: Driver.(ServerProcesses) -> Unit) {
+    fun runScenario(
+        project: Path,
+        evidence: Path,
+        test: Driver.(ServerProcesses) -> Unit,
+    ) {
         try {
             val session = ready.getOrThrow()
             session.driver.withContext {
@@ -164,16 +175,9 @@ internal class IdeSession : AutoCloseable {
     override fun close() {
         val home = context?.paths?.testHome ?: return
         val logs = home / "log"
-        AutoCloseable { check(home.toFile().deleteRecursively()) { "Could not remove $home" } }.use {
+        AutoCloseable { check(home.toFile().deleteRecursively()) { "Could not remove $home" } }.use { _ ->
             try {
-                val result = processes.use {
-                    val session = background ?: return
-                    try {
-                        session.useDriverAndCloseIde { closeFixture() }
-                    } finally {
-                        if (session.process.isAlive) session.process.kill()
-                    }
-                }
+                val result = closeSession() ?: return
                 result.failureError?.let { throw it }
                 (logs / "idea.log").toFile().forEachLine {
                     if (" SEVERE - " in it || " ERROR - " in it || "UI was frozen" in it) failures.add(it)
@@ -184,52 +188,89 @@ internal class IdeSession : AutoCloseable {
                 failed = true
                 throw failure
             } finally {
-                if (failed) runCatching {
-                    logs.toFile().walkTopDown().filter { it.isFile && it.extension in setOf("log", "png", "txt") }
-                        .forEach { file -> file.copyTo((report / "log").toFile().resolve(file.relativeTo(logs.toFile()))) }
-                }.onFailure { println("Failed to collect IDEA logs: $it") }
+                if (failed) collectLogs(logs)
             }
         }
+    }
+
+    private fun closeSession() =
+        processes.use {
+            val session = background ?: return@use null
+            try {
+                session.useDriverAndCloseIde { closeFixture() }
+            } finally {
+                if (session.process.isAlive) session.process.kill()
+            }
+        }
+
+    private fun collectLogs(logs: Path) {
+        runCatching {
+            logs
+                .toFile()
+                .walkTopDown()
+                .filter { it.isFile && it.extension in setOf("log", "png", "txt") }
+                .forEach { file -> file.copyTo((report / "log").toFile().resolve(file.relativeTo(logs.toFile()))) }
+        }.onFailure { println("Failed to collect IDEA logs: $it") }
     }
 }
 
-private fun createContext(project: Path, report: Path, failures: ConcurrentLinkedQueue<String>): IDETestContext {
+private fun createContext(
+    project: Path,
+    report: Path,
+    failures: ConcurrentLinkedQueue<String>,
+): IDETestContext {
     val build = Path.of("build/ui").toAbsolutePath()
-    di = DI {
-        extend(di)
-        bindSingleton<CIServer>(overrides = true) {
-            object : CIServer by NoCIServer {
-                override fun publishArtifact(source: Path, artifactPath: String, artifactName: String) = Unit
+    di =
+        DI {
+            extend(di)
+            bindSingleton<CIServer>(overrides = true) {
+                object : CIServer by NoCIServer {
+                    override fun publishArtifact(
+                        source: Path,
+                        artifactPath: String,
+                        artifactName: String,
+                    ) = Unit
 
-                override fun reportTestFailure(testName: String, message: String, details: String, linkToLogs: String?) {
-                    failures.add("$testName $message\n$details")
+                    override fun reportTestFailure(
+                        testName: String,
+                        message: String,
+                        details: String,
+                        linkToLogs: String?,
+                    ) {
+                        failures.add("$testName $message\n$details")
+                    }
                 }
             }
+            bindSingleton<GlobalPaths>(overrides = true) { object : GlobalPaths(build) {} }
         }
-        bindSingleton<GlobalPaths>(overrides = true) { object : GlobalPaths(build) {} }
-    }
     return Starter.newContext(
         report.name,
-        TestCase(IdeProductProvider.IU, LocalProjectInfo(project)).withVersion(System.getProperty("litlupe.ide.version"))
+        TestCase(
+            IdeProductProvider.IU,
+            LocalProjectInfo(project),
+        ).withVersion(System.getProperty("litlupe.ide.version")),
     )
 }
 
 private fun IDETestContext.configureIde(): DriverOptions {
     // Avoid Toolbox reconnects at shutdown and inline ML settings writes.
-    PluginConfigurator(this).disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line")
+    PluginConfigurator(this)
+        .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line")
         .installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
     // On first shutdown, IU-263 can try to persist the Windows-only profiler on macOS.
     val settings = (paths.configDir / "options").createDirectories()
-    (settings / "profilerRunConfigurations.xml").writeText("""
+    (settings / "profilerRunConfigurations.xml").writeText(
+        """
         <application>
           <component name="ProfilerRunConfigurations">
             <profilerRunConfigurations />
             <knownConfigurationTypes><id>WinAsyncProfilerConfigurationType</id></knownConfigurationTypes>
           </component>
         </application>
-    """.trimIndent())
+        """.trimIndent(),
+    )
     val options = driverOptions()
     applyVMOptionsPatch {
         options.systemProperties.forEach { (key, value) -> addSystemProperty(key, value) }
@@ -239,10 +280,13 @@ private fun IDETestContext.configureIde(): DriverOptions {
     return options
 }
 
-private fun Driver.snapshot(report: Path) = withContext(EDT) {
-    val editor = service<FileEditorManager>(singleProject()).getSelectedTextEditor() ?: return@withContext
-    val caret = editor.getCaretModel().getOffset()
-    val text = editor.getDocument().getText()
-    (report / "editor.txt").writeText("${editor.getVirtualFile().getPath()} at $caret\n" +
-        text.take(caret) + "<caret>" + text.drop(caret))
-}
+private fun Driver.snapshot(report: Path) =
+    withContext(EDT) {
+        val editor = service<FileEditorManager>(singleProject()).getSelectedTextEditor() ?: return@withContext
+        val caret = editor.getCaretModel().getOffset()
+        val text = editor.getDocument().getText()
+        (report / "editor.txt").writeText(
+            "${editor.getVirtualFile().getPath()} at $caret\n" +
+                text.take(caret) + "<caret>" + text.drop(caret),
+        )
+    }

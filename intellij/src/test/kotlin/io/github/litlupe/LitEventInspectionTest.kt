@@ -7,22 +7,24 @@ class LitEventInspectionTest : BasePlatformTestCase() {
     fun testEventBindingsInInjectedHtml() {
         myFixture.addFileToProject("package.json", """{"dependencies":{"lit":"3.3.3"}}""")
         myFixture.addFileToProject("node_modules/lit/index.d.ts", "export declare const html: any;")
-        val source = $$"""
+        val source =
+            $$"""
             import { html } from 'lit';
             const handler = () => {};
             const view = html`<input @change=${(e: Event) => {}} badattr />
                 <button @click="${handler}" @item-saved=${handler} @static="handler" @bare></button>`;
             function shadow(html: any) { return html`<input @shadow=${handler}>`; }
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(setOf("badattr", "@static", "@bare", "@shadow"), unknownAttributes("view.ts", source))
     }
 
     fun testAdjacentExpressionsRemainInvalid() {
-        val source = $$"""
+        val source =
+            $$"""
             import { html } from 'lit';
             const a = () => {}, b = () => {};
             html`<button @click=${a}${b} @change="${a}${b}" @input="${a}${''}" @blur=${a}></button>`;
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(setOf("@click", "@change", "@input"), unknownAttributes("view.ts", source))
     }
 
@@ -33,30 +35,37 @@ class LitEventInspectionTest : BasePlatformTestCase() {
     }
 
     fun testJavaScriptListenerValues() {
-        val source = $$"""
+        val source =
+            $$"""
             import { html } from 'lit-html';
             const handler = () => {};
             html`<input @input=${handler}/><button @click = '${handler}'
                 @prefix="x${handler}" @suffix="${handler}x" ?disabled=${true}></button>`;
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(setOf("@prefix", "@suffix", "?disabled"), unknownAttributes("view.js", source))
     }
 
     fun testAliasedAndNamespacedImports() {
-        val source = $$"""
+        val source =
+            $$"""
             import { html as view } from 'lit';
             import * as Lit from 'lit';
             view`<input @change=${handler} badalias>`;
             Lit.html`<button @click=${handler} badnamespace></button>`;
-        """.trimIndent()
+            """.trimIndent()
         assertEquals(setOf("badalias", "badnamespace"), unknownAttributes("view.ts", source))
     }
 
-    private fun unknownAttributes(file: String, source: String): Set<String> {
+    private fun unknownAttributes(
+        file: String,
+        source: String,
+    ): Set<String> {
         myFixture.enableInspections(HtmlUnknownAttributeInspection())
         myFixture.configureByText(file, source)
-        return myFixture.doHighlighting()
+        return myFixture
+            .doHighlighting()
             .filter { it.inspectionToolId == "HtmlUnknownAttribute" }
-            .map { source.substring(it.startOffset, it.endOffset) }.toSet()
+            .map { source.substring(it.startOffset, it.endOffset) }
+            .toSet()
     }
 }

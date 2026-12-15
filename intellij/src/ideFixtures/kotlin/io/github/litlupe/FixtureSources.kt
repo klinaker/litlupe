@@ -4,24 +4,40 @@ import java.io.UncheckedIOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import kotlin.io.path.*
+import kotlin.io.path.appendText
+import kotlin.io.path.createDirectories
+import kotlin.io.path.div
+import kotlin.io.path.isDirectory
+import kotlin.io.path.pathString
+import kotlin.io.path.readText
+import kotlin.io.path.relativeTo
+import kotlin.io.path.writeText
 
-fun sources(dir: Path) = Files.walk(dir).use { paths ->
-    paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
-}
+fun sources(dir: Path) =
+    Files.walk(dir).use { paths ->
+        paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
+    }
 
 // IDEA can remove a safe-write backup during either Files.walk or readString.
 // Retry the whole snapshot. A backup that stays on disk must still fail equality.
-internal fun savedSources(dir: Path) = try {
-    sources(dir)
-} catch (_: NoSuchFileException) {
-    null
-} catch (e: UncheckedIOException) {
-    if (e.cause is NoSuchFileException) null else throw e
-}
+internal fun savedSources(dir: Path) =
+    try {
+        sources(dir)
+    } catch (_: NoSuchFileException) {
+        null
+    } catch (e: UncheckedIOException) {
+        if (e.cause is NoSuchFileException) null else throw e
+    }
 
 enum class Fixture {
-    STARTUP, RENAME, NAVIGATION, QUICK_FIX, COMPLETION, EVENTS, DECLARATION;
+    STARTUP,
+    RENAME,
+    NAVIGATION,
+    QUICK_FIX,
+    COMPLETION,
+    EVENTS,
+    DECLARATION,
+    ;
 
     // Keep automatic startup at the project root. Other cases get independent server
     // installations, tsconfigs and documents.
@@ -32,36 +48,57 @@ enum class Fixture {
         val binding = ".busy=\${true} unknown-attr"
         check(binding in text) { "Missing $binding in $file" }
         when (this) {
-            RENAME, NAVIGATION -> return
-            STARTUP, QUICK_FIX -> file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
+            RENAME, NAVIGATION -> {
+                return
+            }
+
+            STARTUP, QUICK_FIX -> {
+                file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
+            }
+
             // Start with the prefix in the document so auto-popup cannot race explicit completion.
-            COMPLETION -> file.writeText(text.replaceFirst(binding, ".bu"))
-            EVENTS -> file.appendText($$"""
+            COMPLETION -> {
+                file.writeText(text.replaceFirst(binding, ".bu"))
+            }
+
+            EVENTS -> {
+                file.appendText(
+                    $$"""
                 const handler = () => {};
                 const events = html`<input @change=${(e: Event) => {}} badattr />
                     <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
-            """.trimIndent() + "\n")
+                    """.trimIndent() + "\n",
+                )
+            }
+
             DECLARATION -> {
-                file.resolveSibling("panel.ts").writeText("""
+                file.resolveSibling("panel.ts").writeText(
+                    """
                     import { LitElement } from 'lit';
                     import { customElement } from 'lit/decorators.js';
 
                     @customElement('info-panel')
                     export class InfoPanel extends LitElement {}
-                """.trimIndent() + "\n")
-                file.writeText("import './panel.js';\n" +
-                    text.replaceFirst(binding, "$binding .numItems=\${42}") +
-                    "const panel = html`<info-panel ?is-ready=\${true}></info-panel>`;\n")
+                    """.trimIndent() + "\n",
+                )
+                file.writeText(
+                    "import './panel.js';\n" +
+                        text.replaceFirst(binding, "$binding .numItems=\${42}") +
+                        "const panel = html`<info-panel ?is-ready=\${true}></info-panel>`;\n",
+                )
             }
         }
     }
 }
 
-internal class FixtureSources(private val root: Path) {
+internal class FixtureSources(
+    private val root: Path,
+) {
     init {
         // Copy the pristine consumer before preparing any case, including STARTUP at the root.
         // Each local server resolves its dependencies from the verified root installation.
-        val paths = listOf("src", "package.json", "tsconfig.json", ".litluperc.json", "node_modules/@litlupe/language-server")
+        val paths =
+            listOf("src", "package.json", "tsconfig.json", ".litluperc.json", "node_modules/@litlupe/language-server")
         for (input in Fixture.entries) {
             if (input == Fixture.STARTUP) continue
             for (path in paths) {
@@ -72,21 +109,29 @@ internal class FixtureSources(private val root: Path) {
 
     private fun src(input: Fixture) = root / input.path / "src"
 
-    val original = Fixture.entries.associateWith { input ->
-        input.prepare(src(input) / "app.ts")
-        sources(src(input))
-    }
+    val original =
+        Fixture.entries.associateWith { input ->
+            input.prepare(src(input) / "app.ts")
+            sources(src(input))
+        }
     private val expected = original.toMutableMap()
 
     operator fun get(input: Fixture) = expected.getValue(input)
 
-    fun expect(input: Fixture, files: Map<String, String>): Set<String> {
+    fun expect(
+        input: Fixture,
+        files: Map<String, String>,
+    ): Set<String> {
         val before = get(input)
         expected[input] = files
         return files.filter { (name, text) -> before[name] != text }.keys
     }
 
-    fun scenario(input: Fixture, report: Path, test: () -> Unit) {
+    fun scenario(
+        input: Fixture,
+        report: Path,
+        test: () -> Unit,
+    ) {
         // Even a previously reported write to a future case must fail its pristine entry check.
         expected[input] = original.getValue(input)
         verify(report)
@@ -99,11 +144,13 @@ internal class FixtureSources(private val root: Path) {
         verify(report)
     }
 
-    fun verify(report: Path, justSaved: Fixture? = null) {
+    fun verify(
+        report: Path,
+        justSaved: Fixture? = null,
+    ) {
         val changes = mutableListOf<String>()
-        for (input in Fixture.entries) {
-            // The save poll already compared this entire tree, including temporary files.
-            if (input == justSaved) continue
+        // The save poll already compared this entire tree, including temporary files.
+        for (input in Fixture.entries.filterNot { it == justSaved }) {
             val wanted = get(input)
             val actual = sources(src(input))
             if (actual == wanted) continue
@@ -117,7 +164,11 @@ internal class FixtureSources(private val root: Path) {
         check(changes.isEmpty()) { "Unexpected source changes in $changes (see $report)" }
     }
 
-    private fun writeDiff(dir: Path, wanted: Map<String, String>, actual: Map<String, String>) {
+    private fun writeDiff(
+        dir: Path,
+        wanted: Map<String, String>,
+        actual: Map<String, String>,
+    ) {
         for ((side, files) in listOf("expected" to wanted, "actual" to actual)) {
             val tree = (dir / side).createDirectories()
             files.forEach { (name, text) ->
@@ -126,8 +177,11 @@ internal class FixtureSources(private val root: Path) {
                 file.writeText(text)
             }
         }
-        val diff = ProcessBuilder("diff", "-ru", "expected", "actual").directory(dir.toFile())
-            .redirectErrorStream(true).redirectOutput((dir / "sources.diff").toFile())
+        val diff =
+            ProcessBuilder("diff", "-ru", "expected", "actual")
+                .directory(dir.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput((dir / "sources.diff").toFile())
         check(diff.start().waitFor() == 1) { "Could not compare source trees in $dir" }
     }
 }

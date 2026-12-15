@@ -18,7 +18,11 @@ import com.intellij.driver.sdk.waitFor
 import org.junit.jupiter.api.extension.ExtendWith
 import java.nio.file.Path
 import java.util.UUID
-import kotlin.io.path.*
+import kotlin.io.path.appendText
+import kotlin.io.path.copyTo
+import kotlin.io.path.createDirectories
+import kotlin.io.path.div
+import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -26,24 +30,42 @@ import kotlin.time.Duration.Companion.seconds
 
 @Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
 interface Probe {
-    fun backend(editor: Editor, config: String): String?
+    fun backend(
+        editor: Editor,
+        config: String,
+    ): String?
+
     fun content(editor: Editor): Component?
+
     fun documentText(path: String): String?
+
     fun diagnostics(editor: Editor): String
+
     fun choose(label: String): String?
+
     fun saveDocuments()
+
     fun closeProject(project: Project)
+
     fun confirm(field: Component)
+
     fun focus(component: Component): Boolean
+
     fun completions(editor: Editor): String
-    fun selectCompletion(editor: Editor, name: String): Boolean
+
+    fun selectCompletion(
+        editor: Editor,
+        name: String,
+    ): Boolean
 }
 
 val operationTimeout = 30.seconds
 val pollInterval = 50.milliseconds
 
 @ExtendWith(IdeExtension::class)
-abstract class EditorTest(private val input: Fixture) {
+sealed class EditorTest(
+    private val input: Fixture,
+) {
     internal lateinit var session: IdeSession
     protected lateinit var driver: Driver
     protected lateinit var app: Editor
@@ -51,7 +73,11 @@ abstract class EditorTest(private val input: Fixture) {
     private val project get() = session.root / input.path
     protected val src get() = project / "src"
     private val expected get() = session.fixtures[input]
-    private val report = Path.of("build/ide-e2e-results/${javaClass.simpleName}-${UUID.randomUUID()}").createDirectories()
+    private val report =
+        Path
+            .of(
+                "build/ide-e2e-results/${javaClass.simpleName}-${UUID.randomUUID()}",
+            ).createDirectories()
     protected val actions = report / "actions.txt"
 
     protected fun scenario(test: () -> Unit) {
@@ -62,9 +88,17 @@ abstract class EditorTest(private val input: Fixture) {
             session.fixtures.scenario(input, report) {
                 check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
                 app = awaitAppEditor(1.minutes)
-                waitFor("LitLupe TypeScript 7.1 project at $project", 1.minutes, pollInterval,
-                    getter = { withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) } },
-                    checker = { it == "typescript71" })
+                waitFor(
+                    "LitLupe TypeScript 7.1 project at $project",
+                    1.minutes,
+                    pollInterval,
+                    getter = {
+                        withReadAction(
+                            EDT,
+                        ) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) }
+                    },
+                    checker = { it == "typescript71" },
+                )
                 println("LitLupe reports TypeScript 7.1 at $project")
                 actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
                 // A TS file can schedule a second indexing pass for node_modules.
@@ -87,50 +121,72 @@ abstract class EditorTest(private val input: Fixture) {
         val path = src / "app.ts"
         // The Trial tab can take selection even after activation. Driver's default openFile
         // waits for analysis while the editor is hidden, so poll selection and analysis together.
-        val editor = waitFor("$path selected and analyzed", timeout, pollInterval,
-            getter = {
-                val selected = withContext(EDT) { manager.getSelectedTextEditor() }
-                if (selected == null || Path.of(selected.getVirtualFile().getPath()) != path) {
-                    openFile("${input.path}src/app.ts", waitForCodeAnalysis = false)
-                    null
-                } else selected.takeIf {
-                    !areIndicatorsVisible(ideaProject) && isCodeAnalysisFinished(ideaProject, it.getVirtualFile()) &&
-                        withContext(EDT) { utility<Probe>().content(it) != null }
-                }
-            },
-            checker = { it != null })
+        val editor =
+            waitFor(
+                "$path selected and analyzed",
+                timeout,
+                pollInterval,
+                getter = {
+                    val selected = withContext(EDT) { manager.getSelectedTextEditor() }
+                    if (selected == null || Path.of(selected.getVirtualFile().getPath()) != path) {
+                        openFile("${input.path}src/app.ts", waitForCodeAnalysis = false)
+                        null
+                    } else {
+                        selected.takeIf {
+                            !areIndicatorsVisible(ideaProject) &&
+                                isCodeAnalysisFinished(ideaProject, it.getVirtualFile()) &&
+                                withContext(EDT) { utility<Probe>().content(it) != null }
+                        }
+                    }
+                },
+                checker = { it != null },
+            )
         return checkNotNull(editor)
     }
 
-    protected fun editorComponent() = driver.withContext(EDT) {
-        checkNotNull(utility<Probe>().content(app)) { "Expected a visible, selected editor for $src/app.ts" }
-    }
+    protected fun editorComponent() =
+        driver.withContext(EDT) {
+            checkNotNull(utility<Probe>().content(app)) { "Expected a visible, selected editor for $src/app.ts" }
+        }
 
     protected fun action(id: String) {
         driver.invokeAction(id, component = editorComponent())
         actions.appendText("$id\n")
     }
 
-    protected fun at(token: String, inside: Int) {
+    protected fun at(
+        token: String,
+        inside: Int,
+    ) {
         val offset = app.getDocument().getText().indexOf(token)
         check(offset >= 0) { "Missing $token" }
         driver.withContext(EDT) { app.getCaretModel().moveToOffset(offset + inside) }
         actions.appendText("Caret at $token + $inside\n")
     }
 
-    protected fun withFocusedEditor(block: () -> Unit) = reserveDisplay().use {
-        val component = editorComponent()
-        waitFor("app.ts has focus", operationTimeout, pollInterval) {
-            driver.withContext(EDT) { utility<Probe>().focus(component) }
+    protected fun withFocusedEditor(block: () -> Unit) =
+        reserveDisplay().use {
+            val component = editorComponent()
+            waitFor("app.ts has focus", operationTimeout, pollInterval) {
+                driver.withContext(EDT) { utility<Probe>().focus(component) }
+            }
+            block()
         }
-        block()
-    }
 
-    protected fun choose(actionId: String, label: String, awaitResult: () -> Unit) = withFocusedEditor {
+    protected fun choose(
+        actionId: String,
+        label: String,
+        awaitResult: () -> Unit,
+    ) = withFocusedEditor {
         action(actionId)
-        val items = waitFor("popup option $label", operationTimeout, pollInterval,
-            getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
-            checker = { it != null })
+        val items =
+            waitFor(
+                "popup option $label",
+                operationTimeout,
+                pollInterval,
+                getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
+                checker = { it != null },
+            )
         actions.appendText("Choosing $label from $items\n")
         println("Choosing $label")
         // The probe defers acceptance so modal rename can open. Keep focus until the edit lands.
@@ -149,34 +205,59 @@ abstract class EditorTest(private val input: Fixture) {
             "Unknown attribute 'unknown-attr'" in snapshot &&
                 additional(snapshot) &&
                 (error < 0 || lines.any { it.startsWith("$error..${error + 9} TS2322") }) &&
-                if (typo) lines.any { it.startsWith("${property}'busi'") }
-                else lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }
+                if (typo) {
+                    lines.any { it.startsWith("$property'busi'") }
+                } else {
+                    lines.none { it.startsWith(property) || "Unknown property 'busi'" in it }
+                }
         }
     }
 
-    protected fun awaitHighlights(description: String, accepts: (String) -> Boolean) {
-        val messages = waitFor(description, operationTimeout, pollInterval,
-            getter = { driver.withReadAction(EDT) { utility<Probe>().diagnostics(app) } },
-            checker = accepts)
+    protected fun awaitHighlights(
+        description: String,
+        accepts: (String) -> Boolean,
+    ) {
+        val messages =
+            waitFor(
+                description,
+                operationTimeout,
+                pollInterval,
+                getter = { driver.withReadAction(EDT) { utility<Probe>().diagnostics(app) } },
+                checker = accepts,
+            )
         println("Verified diagnostics: $messages")
         actions.appendText("Verified diagnostics:\n$messages\n")
     }
 
     protected fun checkFiles(expected: Map<String, String>) {
         val changed = session.fixtures.expect(input, expected)
-        waitFor("app.ts editor contents", operationTimeout, pollInterval,
-            getter = { app.getDocument().getText() }, checker = { it == expected.getValue("app.ts") })
+        waitFor(
+            "app.ts editor contents",
+            operationTimeout,
+            pollInterval,
+            getter = { app.getDocument().getText() },
+            checker = { it == expected.getValue("app.ts") },
+        )
         // Cross-file fixes and their Undo/Redo leave app.ts untouched.
         for (name in changed - "app.ts") {
-            waitFor("$name document contents", operationTimeout, pollInterval,
+            waitFor(
+                "$name document contents",
+                operationTimeout,
+                pollInterval,
                 getter = { driver.withReadAction(EDT) { utility<Probe>().documentText((src / name).toString()) } },
-                checker = { it == expected.getValue(name) })
+                checker = { it == expected.getValue(name) },
+            )
         }
         // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
         driver.withContext(EDT) { utility<Probe>().saveDocuments() }
         actions.appendText("Save documents\n")
-        waitFor("saved source tree", operationTimeout, pollInterval,
-            getter = { savedSources(src) }, checker = { it == expected })
+        waitFor(
+            "saved source tree",
+            operationTimeout,
+            pollInterval,
+            getter = { savedSources(src) },
+            checker = { it == expected },
+        )
         session.fixtures.verify(report, justSaved = input)
         // Let highlighting and XML intentions see each document version before Undo or Redo.
         val file = app.getVirtualFile()

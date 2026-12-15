@@ -1,24 +1,52 @@
 package io.github.litlupe
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.io.path.*
+import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.writeText
 
 class DiscoveryTest {
     @get:Rule val folder = TemporaryFolder()
     private val root get() = folder.root.toPath()
 
-    private fun declare(dir: Path, version: String, section: String = "devDependencies") {
+    private fun declare(
+        dir: Path,
+        version: String,
+        section: String = "devDependencies",
+    ) {
         dir.createDirectories().resolve("package.json").writeText("""{"$section":{"$PACKAGE":"$version"}}""")
     }
-    private fun install(dir: Path, version: String): Path {
+
+    private fun install(
+        dir: Path,
+        version: String,
+    ): Path {
         val pkg = dir.resolve("node_modules/$PACKAGE").createDirectories()
-        pkg.resolve("package.json").writeText("""{"name":"$PACKAGE","version":"$version","engines":{"node":"^24 || ^26"},"bin":{"litlupe-lsp":"lib/cli.js"}}""")
-        return pkg.resolve("lib").createDirectories().resolve("cli.js").createFile()
+        pkg.resolve("package.json").writeText(
+            """
+            {
+                "name": "$PACKAGE",
+                "version": "$version",
+                "engines": {"node": "^24 || ^26"},
+                "bin": {"litlupe-lsp": "lib/cli.js"}
+            }
+            """.trimIndent(),
+        )
+        return pkg
+            .resolve("lib")
+            .createDirectories()
+            .resolve("cli.js")
+            .createFile()
     }
 
     @Test fun nestedDeclarationsAndHoisting() {
