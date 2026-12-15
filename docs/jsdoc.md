@@ -23,3 +23,62 @@ class MyElement extends HTMLElement {}
 
 customElements.define('my-element', MyElement);
 ```
+
+## Quick fixes for unknown bindings
+
+Enable LitLupe's `strict` option or turn on [`no-unknown-attribute` and `no-unknown-property`](rules.md#no-unknown-attribute-no-unknown-property). Open the quick fixes for an unknown name in a template. In IntelliJ IDEA and WebStorm, use **Context Actions**. Check any spelling suggestions first. If you intend to use a new name, the declaration action shows the inferred type and target class.
+
+For example, consider these three bindings.
+
+```ts
+const count = 3;
+html`<my-element label="Hello" ?is-busy=${true} .numItems=${count}></my-element>`;
+```
+
+### Plain HTMLElement
+
+Choose **Document property 'numItems: number' on MyElement** when the component already implements that property. Each action adds one tag to the class comment in JavaScript or TypeScript. Applying all three actions gives the following documentation.
+
+```js
+/**
+ * @attr {String} label
+ * @attr {Boolean} is-busy
+ * @prop {Number} numItems
+ */
+class MyElement extends HTMLElement {}
+
+customElements.define('my-element', MyElement);
+```
+
+The tags tell LitLupe how to check the bindings. They leave the class implementation, TypeScript members and `observedAttributes` unchanged.
+
+### Decorated LitElement
+
+For a TypeScript class using Lit decorators, **Add reactive property 'numItems: number' to MyElement** implements a reactive property. LitLupe reuses an existing `property` import or adds it with the first member. With standard decorators the three actions produce auto-accessors.
+
+```ts
+import { LitElement } from 'lit';
+import { property, customElement } from 'lit/decorators.js';
+
+@customElement('my-element')
+export class MyElement extends LitElement {
+	@property({ type: String })
+	accessor label: string | undefined;
+
+	@property({ type: Boolean, attribute: 'is-busy' })
+	accessor isBusy = false;
+
+	@property({ attribute: false })
+	accessor numItems: number | undefined;
+}
+```
+
+With experimental decorators and assignment-based class fields (`useDefineForClassFields: false`), LitLupe generates fields such as `label?: string;` and `numItems?: number;`. Boolean presence attributes start at `false`. A property-only binding keeps its original spelling and creates no observed attribute.
+
+### When the action appears
+
+LitLupe needs a unique registration pointing to a class in the project. It checks other uses, inherited members and existing declarations before offering an edit. It leaves the template untouched, even when the class is in another file.
+
+IntelliJ IDEA may ask for confirmation when you undo or redo a change in another file. One Undo restores the previous class and removes any import added by the same action.
+
+Ordinary attributes use strings, including values such as `count="42"`. A `?` binding expects a boolean expression. A direct `.` binding can infer a string, number or boolean, including unions of literals of the same kind. Bare attributes, directives, nullable or mixed types, complex values and conflicting uses do not establish a safe declaration. The action also stays hidden for dependencies, ambiguous imports, incompatible decorator settings and classes with static `properties` metadata.

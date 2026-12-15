@@ -1,6 +1,6 @@
 {
 	"name": "@litlupe/analyzer",
-	"version": "1.0.0",
+	"version": "1.0.2",
 	"description": "CLI and programmatic analyzer that type checks bindings in lit-html templates",
 	"keywords": [
 		"components",
@@ -61,7 +61,7 @@
 		"watch": "node ./node_modules/typescript/bin/tsc --watch --pretty"
 	},
 	"dependencies": {
-		"@litlupe/web-component-analyzer": "workspace:^1.0.0",
+		"@litlupe/web-component-analyzer": "workspace:*",
 		"@vscode/web-custom-data": "catalog:",
 		"ajv": "catalog:",
 		"chalk": "catalog:",

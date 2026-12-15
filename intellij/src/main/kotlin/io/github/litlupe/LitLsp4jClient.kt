@@ -18,6 +18,7 @@ internal class ProjectStatus {
     var backend: String? = null
     var settings = emptyMap<String, Any>()
     var defaults = emptyMap<String, String>()
+
     /** The installation whose server reported this status. Set locally; transient so Gson never serializes it. */
     @Transient var owner: Installation? = null
 }

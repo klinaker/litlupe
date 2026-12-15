@@ -8,7 +8,7 @@ if (process.argv.includes('--version')) {
 		'LitLupe — Language intelligence for Lit templates and Web Components.\nUsage: litlupe-lsp --stdio',
 	);
 } else {
-	const { createConnection, ProposedFeatures } = await import('vscode-languageserver/node.js');
+	const { createConnection, ProposedFeatures } = await import('vscode-languageserver/node');
 	const { startLitLanguageServer } = await import('./server.js');
 	const connection = createConnection(ProposedFeatures.all);
 	connection.onExit(() => process.exit(0));

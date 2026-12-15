@@ -1,28 +1,21 @@
-import type { LitCodeFix, LitCodeFixAction } from '@litlupe/analyzer';
-import type { CodeFixAction, FileTextChanges, SourceFile } from 'typescript';
+import type { LitCodeFix } from '@litlupe/analyzer';
+import type { CodeFixAction } from 'typescript';
 
 import { translateRange } from './translate-range.js';
 
-export function translateCodeFixes(codeFixes: LitCodeFix[], file: SourceFile): CodeFixAction[] {
-	return codeFixes.map((codeFix) => translateCodeFix(file, codeFix));
-}
-
-function translateCodeFix(file: SourceFile, codeFix: LitCodeFix): CodeFixAction {
-	return {
-		fixName: codeFix.name,
-		description: codeFix.message,
-		changes: codeFix.actions.map((action) => translateCodeFixAction(file, action)),
-	};
-}
-
-function translateCodeFixAction(file: SourceFile, action: LitCodeFixAction): FileTextChanges {
-	return {
-		fileName: action.fileName ?? file.fileName,
-		textChanges: [
-			{
-				span: translateRange(action.range),
-				newText: action.newText,
-			},
-		],
-	};
+export function translateCodeFixes(codeFixes: LitCodeFix[]): CodeFixAction[] {
+	return codeFixes.map((fix) => ({
+		fixName: fix.name,
+		description: fix.message,
+		changes: Array.from(
+			Map.groupBy(fix.actions, (action) => action.fileName),
+			([fileName, actions]) => ({
+				fileName,
+				textChanges: actions.map(({ range, newText }) => ({
+					span: translateRange(range),
+					newText,
+				})),
+			}),
+		),
+	}));
 }

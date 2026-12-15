@@ -1,5 +1,6 @@
+import type { LitRenameLocation } from '@litlupe/analyzer';
 import type { ProjectOptions } from '@litlupe/analyzer/config';
-import type { FileEvent } from 'vscode-languageserver/node.js';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 export type Operation =
 	| 'diagnostics'
@@ -15,6 +16,11 @@ export interface DocumentSnapshot {
 	version: number;
 	languageId: string;
 	text: string;
+}
+
+export interface RenamePlan {
+	locations: LitRenameLocation[];
+	sources: Map<string, { text: string; version: number | null }>;
 }
 
 export interface Work {

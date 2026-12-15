@@ -4,7 +4,7 @@ import type {
 	Hover,
 	Location,
 	WorkspaceEdit,
-} from 'vscode-languageserver/node.js';
+} from 'vscode-languageserver/node';
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

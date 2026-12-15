@@ -1,0 +1,118 @@
+package io.github.litlupe
+
+import io.github.litlupe.Fixture.COMPLETION
+import io.github.litlupe.Fixture.DECLARATION
+import io.github.litlupe.Fixture.EVENTS
+import io.github.litlupe.Fixture.NAVIGATION
+import io.github.litlupe.Fixture.QUICK_FIX
+import io.github.litlupe.Fixture.RENAME
+import io.github.litlupe.Fixture.STARTUP
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.nio.file.Path
+import kotlin.io.path.appendText
+import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.div
+import kotlin.io.path.name
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+class FixtureSourcesTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val root get() = folder.root.toPath() / "project"
+    private val report get() = folder.root.toPath() / "report"
+    private lateinit var fixtures: FixtureSources
+
+    private fun src(input: Fixture) = root / input.path / "src"
+
+    @Before fun prepare() {
+        check(Path.of("src/testLitLupeUi/fixture").toFile().copyRecursively(root.toFile()))
+        (root / "node_modules/@litlupe/language-server/lib").createDirectories().resolve("cli.js").writeText("server")
+        fixtures = FixtureSources(root)
+    }
+
+    @Test fun pristineCopiesIncludeIndependentServerPackages() {
+        assertTrue(".busi=" in (src(STARTUP) / "app.ts").readText())
+        assertEquals(sources(Path.of("src/testLitLupeUi/fixture/src")), sources(src(RENAME)))
+        val server = "node_modules/@litlupe/language-server/lib/cli.js"
+        (root / server).writeText("changed")
+        for (input in Fixture.entries - STARTUP) assertEquals("server", (root / input.path / server).readText())
+    }
+
+    @Test fun failedEditIsReportedOnceAndLaterChangesStillFail() {
+        val button = src(DECLARATION) / "button.ts"
+        val failure =
+            assertThrows(AssertionError::class.java) {
+                fixtures.scenario(DECLARATION, report) {
+                    val attempted = fixtures[DECLARATION] + ("button.ts" to "intended")
+                    fixtures.expect(DECLARATION, attempted)
+                    button.writeText("incorrect")
+                    fail("save timed out")
+                }
+            }
+        assertEquals("save timed out", failure.message)
+        assertTrue("DECLARATION: [button.ts]" in failure.suppressed.single().message!!)
+        val diff = (report / "DECLARATION/sources.diff").readText()
+        assertTrue("-intended" in diff && "+incorrect" in diff)
+        for (other in listOf(COMPLETION, EVENTS, NAVIGATION, QUICK_FIX, RENAME)) {
+            fixtures.scenario(other, report / other.name) {}
+        }
+        button.writeText("late write")
+        val late = assertThrows(IllegalStateException::class.java) { fixtures.verify(report / "late") }
+        assertTrue("DECLARATION: [button.ts]" in late.message!!)
+    }
+
+    @Test fun saveChecksPeersAndCorruptedFutureCaseStillFailsOnEntry() {
+        val failure =
+            assertThrows(IllegalStateException::class.java) {
+                fixtures.scenario(STARTUP, report) {
+                    (src(RENAME) / "app.ts").appendText("unexpected change")
+                    fixtures.verify(report, justSaved = STARTUP)
+                    fail("Missed peer edit at save")
+                }
+            }
+        assertTrue("RENAME: [app.ts]" in failure.message!!)
+        assertTrue("unexpected change" in (report / "RENAME/sources.diff").readText())
+        fixtures.scenario(EVENTS, report / "events") {}
+        assertThrows(IllegalStateException::class.java) {
+            fixtures.scenario(RENAME, report / "rename") { fail("Ran on a corrupt fixture") }
+        }
+    }
+
+    @Test fun saveUsesMatchingSnapshotButExitStillChecksTheWholeTree() {
+        val dir = src(QUICK_FIX)
+        val backup = dir / "app.ts___jb_tmp___"
+        val failure =
+            assertThrows(IllegalStateException::class.java) {
+                fixtures.scenario(QUICK_FIX, report) {
+                    assertEquals(fixtures[QUICK_FIX], savedSources(dir))
+                    backup.writeText("temporary")
+                    fixtures.verify(report, justSaved = QUICK_FIX)
+                    backup.deleteExisting()
+                    fixtures.verify(report)
+                    backup.writeText("persistent")
+                    assertNotEquals(fixtures[QUICK_FIX], savedSources(dir))
+                }
+            }
+        assertTrue(backup.name in failure.message!!)
+        assertEquals("persistent", (report / "QUICK_FIX/actual" / backup.name).readText())
+    }
+
+    @Test fun crossFileEditsAndHistoryIdentifyTheChangedDocument() {
+        val before = fixtures[DECLARATION]
+        val first = before + ("button.ts" to "first")
+        val second = first + ("panel.ts" to "second")
+        assertEquals(setOf("button.ts"), fixtures.expect(DECLARATION, first))
+        assertEquals(setOf("panel.ts"), fixtures.expect(DECLARATION, second))
+        assertEquals(setOf("panel.ts"), fixtures.expect(DECLARATION, first))
+        assertEquals(setOf("button.ts"), fixtures.expect(DECLARATION, before))
+    }
+}

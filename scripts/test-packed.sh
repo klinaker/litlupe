@@ -11,13 +11,28 @@ ts71=$(node -p "require('./packages/analyzer/package.json').peerDependencies['ty
 
 echo "Packing built workspace packages"
 pnpm -r pack --pack-destination "$consumer" > "$consumer/pack.log" || { cat "$consumer/pack.log"; exit 1; }
+echo "Checking exact internal dependencies in packed manifests"
+node --input-type=module - "$consumer" <<'JS'
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { versions, read } from './scripts/release-plan.mjs';
+
+for (const [name, version] of versions) {
+  const file = process.argv[2] + '/' + name.slice(1).replace('/', '-') + '-' + version + '.tgz';
+  const packed = JSON.parse(execFileSync('tar', ['-xOzf', file, 'package/package.json']));
+  const source = read('packages/' + name.split('/')[1] + '/package.json');
+  for (const dep of Object.keys(source.dependencies ?? {})) {
+    if (versions.has(dep)) assert.equal(packed.dependencies[dep], versions.get(dep), name + ' → ' + dep);
+  }
+}
+JS
 cd "$consumer"
 echo '{"name":"packed-consumer","private":true,"type":"module"}' > package.json
 echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc
 echo "Installing tarballs with TypeScript $ts6"
 npm install --ignore-scripts --no-audit --no-fund ./litlupe-{analyzer,web-component-analyzer,ts-plugin}-*.tgz "typescript@$ts6"
 
-echo "Checking ESM APIs and CJS bridge without the optional peer"
+echo "Checking ESM APIs and tsserver plugin loading without the optional peer"
 test ! -d node_modules/typescript-7.1
 echo '{"strict":true}' > .litluperc.json
 cat > consumer.mts <<'TS'
@@ -27,11 +42,20 @@ if (readConfig('.').strict !== true) throw Error('Packed config validation faile
 if (makeConfig(mergeConfig(readConfig('.'), {strict: true})).rules['no-unknown-tag-name'] !== 'warn') throw Error('Missing config API');
 import { analyzeText } from '@litlupe/web-component-analyzer';
 if (typeof LitLupe !== 'function' || typeof analyzeText !== 'function') throw Error('Missing API');
+import init from '@litlupe/ts-plugin';
+import plugin = require('@litlupe/ts-plugin');
+import typescript from 'typescript';
+if (init !== plugin || typeof plugin({ typescript }).create !== 'function') throw Error('Invalid plugin factory');
+TS
+cat > plugin.cts <<'TS'
+import init = require('@litlupe/ts-plugin');
+import typescript = require('typescript');
+if (typeof init !== 'function' || typeof init({ typescript }).create !== 'function') throw Error('Invalid CommonJS plugin factory');
 TS
 tsc=(node_modules/.bin/tsc --strict --module nodenext --skipLibCheck false)
-"${tsc[@]}" consumer.mts
+"${tsc[@]}" consumer.mts plugin.cts
 node consumer.mjs
-node -e "require('node:assert/strict').equal(typeof require('@litlupe/ts-plugin'), 'function')"
+node plugin.cjs
 
 echo "Checking packed HTML and CSS language services in native Node"
 cp "$scripts/packed-language-services.mjs" .
@@ -47,6 +71,23 @@ if "$cli" sample.ts --outFile missing/report.txt 2> error.log; then
   exit 1
 fi
 grep -q ENOENT error.log
+
+echo "Checking missing CLI inputs"
+echo 'previous report' > report.txt
+expect_input_error() {
+  local message=$1 status=0
+  shift
+  "$cli" "$@" --outFile report.txt > cli.log 2> error.log || status=$?
+  test "$status" -eq 1
+  grep -Fq "$message" error.log
+  test ! -s cli.log
+  test "$(cat report.txt)" = 'previous report'
+}
+expect_input_error 'missing.ts' missing.ts
+expect_input_error 'missing.ts' sample.ts missing.ts
+expect_input_error "Couldn't find any files to analyze" 'missing/*.ts'
+"$cli" sample.ts 'missing/*.ts' > cli.log
+grep -Fq 'Analyzing 1 file...' cli.log
 
 echo "Checking the optional TypeScript $ts71 adapter"
 npm install --ignore-scripts --no-audit --no-fund "typescript-7.1@npm:typescript@$ts71"

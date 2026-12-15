@@ -80,7 +80,7 @@ tsTest('Suggest adding correct import statement', () => {
 	);
 	const correctCodeFixCreated = codeFixes.some((litCodeFix) =>
 		litCodeFix.actions.some(
-			(litCodeFixAction) => litCodeFixAction.newText === '\nimport "./my-element";',
+			(litCodeFixAction) => litCodeFixAction.newText === 'import "./my-element";\n',
 		),
 	);
 
@@ -114,7 +114,7 @@ tsTest('Suggest adding correct import statement for element in nested folder', (
 
 	const correctCodeFixCreated = codeFixes.some((litCodeFix) =>
 		litCodeFix.actions.some(
-			(litCodeFixAction) => litCodeFixAction.newText === '\nimport "./1/2/3/4/5/my-element";',
+			(litCodeFixAction) => litCodeFixAction.newText === 'import "./1/2/3/4/5/my-element";\n',
 		),
 	);
 
@@ -135,7 +135,7 @@ tsTest('Suggest adding explicit .js extension under NodeNext moduleResolution', 
 
 	expect(
 		codeFixes.some((fix) =>
-			fix.actions.some((action) => action.newText === '\nimport "./my-element.js";'),
+			fix.actions.some((action) => action.newText === 'import "./my-element.js";\n'),
 		),
 	).toBe(true);
 });
@@ -157,7 +157,7 @@ tsTest('Suggest adding explicit /index.js and .mjs extensions under Node16/NodeN
 	);
 	expect(
 		indexFixes.some((fix) =>
-			fix.actions.some((action) => action.newText === '\nimport "./components/index.js";'),
+			fix.actions.some((action) => action.newText === 'import "./components/index.js";\n'),
 		),
 	).toBe(true);
 
@@ -173,7 +173,7 @@ tsTest('Suggest adding explicit /index.js and .mjs extensions under Node16/NodeN
 	);
 	expect(
 		mtsFixes.some((fix) =>
-			fix.actions.some((action) => action.newText === '\nimport "./my-element.mjs";'),
+			fix.actions.some((action) => action.newText === 'import "./my-element.mjs";\n'),
 		),
 	).toBe(true);
 
@@ -191,6 +191,33 @@ tsTest('Suggest adding explicit /index.js and .mjs extensions under Node16/NodeN
 		{ module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext },
 	);
 	expect(
-		pkgFixes.some((fix) => fix.actions.some((action) => action.newText === '\nimport "my-pkg";')),
+		pkgFixes.some((fix) => fix.actions.some((action) => action.newText === 'import "my-pkg";\n')),
 	).toBe(true);
 });
+
+for (const [name, header, newline] of [
+	['plain source', '', '\n'],
+	['shebang', '#!/usr/bin/env node\n', '\n'],
+	['directives', '"use client";\n\'use strict\'\n', '\n'],
+	['shebang and directives', '#!/usr/bin/env node\r\n"use strict"; // keep\r\n', '\r\n'],
+	['existing import', 'import "./other"; // keep\n', '\n'],
+	['triple-slash reference', '/// <reference path="./types.d.ts" />\n', '\n'],
+]) {
+	tsTest('inserts a separate import after the header in ' + name, () => {
+		const body = '// @ts-ignore' + newline + 'const demo = html`<my-element></my-element>`;';
+		const text = header + body;
+		const start = text.indexOf('my-element');
+		const { codeFixes } = getCodeFixesAtRange(
+			[makeElement({}), text],
+			{ start, end: start + 9 },
+			{ rules: { 'no-missing-import': true } },
+		);
+		const fixes = codeFixes.filter((fix) => fix.message.startsWith('Import <my-element>'));
+		expect(fixes).toHaveLength(1);
+		expect(fixes[0].actions).toHaveLength(1);
+		const { range, newText } = fixes[0].actions[0];
+		expect(text.slice(0, range.start) + newText + text.slice(range.end)).toBe(
+			header + 'import "./my-element";' + newline + body,
+		);
+	});
+}

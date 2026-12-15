@@ -1,210 +1,151 @@
-import type {
-	CodeFixAction,
-	CompletionEntryDetails,
-	CompletionInfo,
-	DefinitionInfoAndBoundSpan,
-	Diagnostic,
-	JsxClosingTagInfo,
-	LanguageService,
-	Program,
-	QuickInfo,
-	RenameInfo,
-	RenameLocation,
-	SignatureHelpItems,
-	UserPreferences,
-} from 'typescript';
+import type ts from 'typescript';
 
 import { LitLupe } from '@litlupe/analyzer';
 
 import type { LitLupePluginContext } from './litlupe-plugin-context.js';
 
 import { translateCodeFixes } from './translate/translate-code-fixes.js';
-import { translateCompletionDetails } from './translate/translate-completion-details.js';
 import { translateCompletions } from './translate/translate-completions.js';
 import { translateDefinition } from './translate/translate-definition.js';
 import { translateDiagnostics } from './translate/translate-diagnostics.js';
-import { translateQuickInfo } from './translate/translate-quick-info.js';
+import { translateQuickInfo, translateCompletionDetails } from './translate/translate-display.js';
 import { translateRenameInfo } from './translate/translate-rename-info.js';
 import { translateRenameLocations } from './translate/translate-rename-locations.js';
 
-export class LitLupeTsPlugin {
-	private litLupe: LitLupe;
+export function decorateLanguageService(
+	service: ts.LanguageService,
+	context: LitLupePluginContext,
+): ts.LanguageService {
+	const lit = new LitLupe(context);
+	const { ts, logger } = context;
 
-	private get program(): Program {
-		return this.prevLangService.getProgram()!;
-	}
-
-	constructor(
-		private prevLangService: LanguageService,
-		public readonly context: LitLupePluginContext,
-	) {
-		this.litLupe = new LitLupe(context);
-	}
-
-	// All methods in this file use ...args because these methods should override
-	// the methods on prevLangService, but that object may come from a future
-	// version of TypeScript with more parameters, and we want to pass them
-	// through in that case.
-
-	getCompletionEntryDetails(
-		...args: Parameters<LanguageService['getCompletionEntryDetails']>
-	): CompletionEntryDetails | undefined {
-		const [fileName, position, name] = args;
-		const result = this.litLupe.getCompletionDetailsAtPosition(fileName, position, name);
-		return (
-			(result && translateCompletionDetails(result, this.context)) ||
-			this.prevLangService.getCompletionEntryDetails(...args)
-		);
-	}
-
-	getCompletionsAtPosition(
-		...args: Parameters<LanguageService['getCompletionsAtPosition']>
-	): CompletionInfo | undefined {
-		const [fileName, position] = args;
-		const result = this.litLupe.getCompletionsAtPosition(fileName, position);
-		return (
-			(result && translateCompletions(result, this.context.ts)) ||
-			this.prevLangService.getCompletionsAtPosition(...args)
-		);
-	}
-
-	getSemanticDiagnostics(
-		...args: Parameters<LanguageService['getSemanticDiagnostics']>
-	): Diagnostic[] {
-		const [fileName] = args;
-		const file = this.program.getSourceFile(fileName)!;
-
-		const result = this.litLupe.getDiagnosticsInFile(fileName);
-		const prevResult = this.prevLangService.getSemanticDiagnostics(...args) || [];
-
-		return [...prevResult, ...translateDiagnostics(result, file, this.context)];
-	}
-
-	getDefinitionAndBoundSpan(
-		...args: Parameters<LanguageService['getDefinitionAndBoundSpan']>
-	): DefinitionInfoAndBoundSpan | undefined {
-		const [fileName, position] = args;
-		const definition = this.litLupe.getDefinitionAtPosition(fileName, position);
-		return (
-			(definition && translateDefinition(definition, this.context.ts)) ||
-			this.prevLangService.getDefinitionAndBoundSpan(...args)
-		);
-	}
-
-	getCodeFixesAtPosition(
-		...args: Parameters<LanguageService['getCodeFixesAtPosition']>
-	): readonly CodeFixAction[] {
-		const [fileName, start, end] = args;
-		const file = this.program.getSourceFile(fileName)!;
-
-		const prevResult = this.prevLangService.getCodeFixesAtPosition(...args) || [];
-		const codeFixes = translateCodeFixes(
-			this.litLupe.getCodeFixesAtPositionRange(fileName, { start, end }),
-			file,
-		);
-
-		return [...prevResult, ...codeFixes];
-	}
-
-	getQuickInfoAtPosition(
-		...args: Parameters<LanguageService['getQuickInfoAtPosition']>
-	): QuickInfo | undefined {
-		const [fileName, position] = args;
-		const quickInfo = this.litLupe.getQuickInfoAtPosition(fileName, position);
-		return (
-			(quickInfo && translateQuickInfo(quickInfo, this.context.ts)) ||
-			this.prevLangService.getQuickInfoAtPosition(...args)
-		);
-	}
-
-	getJsxClosingTagAtPosition(
-		...args: Parameters<LanguageService['getJsxClosingTagAtPosition']>
-	): JsxClosingTagInfo | undefined {
-		const [fileName, position] = args;
-		const result = this.litLupe.getClosingTagAtPosition(fileName, position);
-		return result || this.prevLangService.getJsxClosingTagAtPosition(...args);
-	}
-
-	getSignatureHelpItems(
-		...args: Parameters<LanguageService['getSignatureHelpItems']>
-	): SignatureHelpItems | undefined {
-		const result = this.prevLangService.getSignatureHelpItems(...args);
-
-		// Test if the signature is "html" or "css"
-		// Don't return a signature if trying to show signature for the html/css tagged template literal
-		if (result != null && result.items.length === 1) {
-			const displayPart = result.items[0].prefixDisplayParts[0];
-			if (
-				displayPart.kind === 'aliasName' &&
-				(displayPart.text === 'html' || displayPart.text === 'css')
-			) {
-				return undefined;
+	// Guard only Lit analysis. A native error or cancellation must reach tsserver without retries.
+	function query<T>(name: keyof ts.LanguageService, work: () => T) {
+		if (context.config.disable) {
+			return undefined;
+		}
+		const start = context.config.logging === 'verbose' ? Date.now() : undefined;
+		try {
+			return work();
+		} catch (error) {
+			if (error instanceof ts.OperationCanceledException) {
+				throw error;
+			}
+			logger.error(`Error [${name}]`, error);
+			return undefined;
+		} finally {
+			if (start !== undefined) {
+				const ms = Date.now() - start;
+				logger.verbose(`[${name}] Finished (${ms}ms)`);
+				if (ms > 100) {
+					logger.warn(`[${name}] took long time to complete! (${ms}ms)`);
+				}
 			}
 		}
-
-		return result;
 	}
 
-	// this overload is only included to make the typescript compiler happy.
-	/** @deprecated Pass `providePrefixAndSuffixTextForRename` as part of a `UserPreferences` parameter. */
-	findRenameLocations(
-		fileName: string,
-		position: number,
-		findInStrings: boolean,
-		findInComments: boolean,
-		providePrefixAndSuffixTextForRename?: boolean,
-	): readonly RenameLocation[] | undefined;
-	findRenameLocations(
-		fileName: string,
-		position: number,
-		findInStrings: boolean,
-		findInComments: boolean,
-		preferences: UserPreferences,
-	): readonly RenameLocation[] | undefined;
-	findRenameLocations(
-		fileName: string,
-		position: number,
-		findInStrings: boolean,
-		findInComments: boolean,
-		preferencesOrProvidePrefixAndSuffixTextForRename?: UserPreferences | boolean,
-	): readonly RenameLocation[] | undefined {
-		const args = [
-			fileName,
-			position,
-			findInStrings,
-			findInComments,
-			preferencesOrProvidePrefixAndSuffixTextForRename,
-		] as [string, number, boolean, boolean, UserPreferences];
-
-		const prev = this.prevLangService.findRenameLocations(...args);
-		const renameLocations = translateRenameLocations(
-			this.litLupe.getRenameLocationsAtPosition(fileName, position),
-		);
-
-		if (!prev?.length) {
-			return renameLocations;
-		}
-		if (!renameLocations.length) {
-			return prev;
-		}
-
-		// TypeScript may return the same map key, or the whole template containing both tag names.
-		const byFile = Map.groupBy(renameLocations, (edit) => edit.fileName);
-		const disjoint = prev.filter(
-			(edit) =>
-				!byFile
-					.get(edit.fileName)
-					?.some((lit) => this.context.ts.textSpanOverlapsWith(edit.textSpan, lit.textSpan)),
-		);
-		return [...disjoint, ...renameLocations];
-	}
-
-	getRenameInfo(...args: Parameters<LanguageService['getRenameInfo']>): RenameInfo {
-		const [fileName, position] = args;
-		const result = this.litLupe.getRenameInfoAtPosition(fileName, position);
-		return (
-			(result && translateRenameInfo(result, this.context.ts)) ||
-			this.prevLangService.getRenameInfo(...args)
-		);
-	}
+	return {
+		...service,
+		getCompletionEntryDetails(...args) {
+			return (
+				query('getCompletionEntryDetails', () => {
+					const item = lit.getCompletionDetailsAtPosition(args[0], args[1], args[2]);
+					return item && translateCompletionDetails(item, ts);
+				}) ?? service.getCompletionEntryDetails(...args)
+			);
+		},
+		getCompletionsAtPosition(...args) {
+			return (
+				query('getCompletionsAtPosition', () => {
+					const entries = lit.getCompletionsAtPosition(args[0], args[1]);
+					return entries && translateCompletions(entries, ts);
+				}) ?? service.getCompletionsAtPosition(...args)
+			);
+		},
+		getDefinitionAndBoundSpan(...args) {
+			return (
+				query('getDefinitionAndBoundSpan', () => {
+					const definition = lit.getDefinitionAtPosition(args[0], args[1]);
+					return definition && translateDefinition(definition, ts);
+				}) ?? service.getDefinitionAndBoundSpan(...args)
+			);
+		},
+		getQuickInfoAtPosition(...args) {
+			return (
+				query('getQuickInfoAtPosition', () => {
+					const info = lit.getQuickInfoAtPosition(args[0], args[1]);
+					return info && translateQuickInfo(info, ts);
+				}) ?? service.getQuickInfoAtPosition(...args)
+			);
+		},
+		getJsxClosingTagAtPosition(...args) {
+			return (
+				query('getJsxClosingTagAtPosition', () => lit.getClosingTagAtPosition(args[0], args[1])) ??
+				service.getJsxClosingTagAtPosition(...args)
+			);
+		},
+		getRenameInfo(...args) {
+			return (
+				query('getRenameInfo', () => {
+					const info = lit.getRenameInfoAtPosition(args[0], args[1]);
+					return info && translateRenameInfo(info, ts);
+				}) ?? service.getRenameInfo(...args)
+			);
+		},
+		getSemanticDiagnostics(...args) {
+			const native = service.getSemanticDiagnostics(...args);
+			const extra = query('getSemanticDiagnostics', () => {
+				const file = service.getProgram()?.getSourceFile(args[0]);
+				return file && translateDiagnostics(lit.getDiagnosticsInFile(args[0]), file, context);
+			});
+			return extra?.length ? [...native, ...extra] : native;
+		},
+		getCodeFixesAtPosition(...args) {
+			const native = service.getCodeFixesAtPosition(...args);
+			const extra = query('getCodeFixesAtPosition', () => {
+				const [name, start, end] = args;
+				return translateCodeFixes(lit.getCodeFixesAtPositionRange(name, { start, end }));
+			});
+			return extra?.length ? [...native, ...extra] : native;
+		},
+		getSignatureHelpItems(...args) {
+			const result = service.getSignatureHelpItems(...args);
+			if (!context.config.disable && result?.items.length === 1) {
+				const part = result.items[0].prefixDisplayParts[0];
+				if (part?.kind === 'aliasName' && (part.text === 'html' || part.text === 'css')) {
+					return undefined;
+				}
+			}
+			return result;
+		},
+		findRenameLocations(...args) {
+			const [file, position] = args;
+			// TypeScript overloads the fifth argument. Forward the original tuple unchanged.
+			const native: readonly ts.RenameLocation[] | undefined = Reflect.apply(
+				service.findRenameLocations,
+				service,
+				args,
+			);
+			return (
+				query('findRenameLocations', () => {
+					const edits = translateRenameLocations(lit.getRenameLocationsAtPosition(file, position));
+					if (!native?.length) {
+						return edits;
+					}
+					if (!edits.length) {
+						return native;
+					}
+					// A native reference can cover the entire template, including both tag names.
+					const byFile = Map.groupBy(edits, (edit) => edit.fileName);
+					const disjoint = native.filter(
+						(edit) =>
+							!byFile
+								.get(edit.fileName)
+								?.some((other) => ts.textSpanOverlapsWith(edit.textSpan, other.textSpan)),
+					);
+					return [...disjoint, ...edits];
+				}) ?? native
+			);
+		},
+	};
 }

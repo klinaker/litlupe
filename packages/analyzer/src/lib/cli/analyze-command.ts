@@ -36,7 +36,8 @@ export async function analyzeCommand(
 	if (shared.disable) {
 		return true;
 	}
-	const files = [...new Set(await expandGlobs(globs))].sort();
+	const { files: matches, missing } = await expandGlobs(globs);
+	const files = [...new Set(matches)].sort();
 	if (cliConfig.debug) {
 		console.log(files);
 	}
@@ -46,6 +47,14 @@ export async function analyzeCommand(
 		);
 		if (config.disable) {
 			return true;
+		}
+		if (missing.length > 0) {
+			console.error(chalk.red(`Input not found: ${missing.join(', ')}`));
+			return false;
+		}
+		if (project.files.length === 0) {
+			console.error(chalk.red("Couldn't find any files to analyze"));
+			return false;
 		}
 		return analyzeFiles(project, config, cliConfig);
 	});
@@ -80,11 +89,7 @@ function analyzeFiles(
 	const timeMap = new Map<string, number>();
 
 	const { files } = project;
-	if (files.length === 0) {
-		console.log(`\n${chalk.red("  ✖ Couldn't find any files to analyze")}`);
-	} else {
-		console.log(`Analyzing ${files.length} file${files.length === 1 ? '' : 's'}...`);
-	}
+	console.log(`Analyzing ${files.length} file${files.length === 1 ? '' : 's'}...`);
 	if (cliConfig.outFile != null) {
 		writeFileSync(cliConfig.outFile, '');
 	}

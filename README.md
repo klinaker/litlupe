@@ -28,6 +28,10 @@ Open a trusted project containing `tsconfig.json` or `jsconfig.json` and a JS or
 
 npm, pnpm, and Yarn with `node_modules` are supported. Use a configured local Node interpreter or a compatible Node on `PATH`. Configure automatic startup, template injection, restart, and workspace-local overrides under **Languages & Frameworks → LitLupe**.
 
+The plugin follows Lit imports, including aliases, and suppresses IntelliJ's **Unknown attribute** warning for single-expression listeners such as `@change=${handler}` in HTML injected into Lit `html` and `svg` templates. Ordinary HTML attribute checks stay enabled.
+
+The analyzer checks handlers in templates named `html` and `raw` by default. For aliases, configure [`htmlTemplateTags`](./docs/rules.md#no-unknown-event). To catch misspelled event names, set [`no-unknown-event`](./docs/rules.md#no-unknown-event) to **warn** under **Rule severities** or in `.litluperc.json`.
+
 For optional team onboarding, merge the following into a versioned `.idea/externalDependencies.xml` (LitLupe never edits this file):
 
 ```xml
@@ -42,6 +46,14 @@ For optional team onboarding, merge the following into a versioned `.idea/extern
 
 - **Generic LSP clients** (including manual registration in IDEA 2026.3+, after disabling automatic startup in LitLupe settings): install `@litlupe/language-server` and register `node_modules/.bin/litlupe-lsp --stdio`. See [`@litlupe/language-server`](./packages/language-server/README.md) for file extensions, configuration section, and backend options.
 - **TypeScript 6 `tsserver` editors** (such as VS Code): see [`@litlupe/ts-plugin`](./packages/ts-plugin/README.md). Use one Lit editor provider per session.
+
+### Navigate and rename custom elements
+
+On an opening or closing tag, use **Go to Definition** to find the component or **Rename** to update the tag across the project.
+
+### Fix template diagnostics
+
+Enable `strict` in [shared configuration](#shared-configuration) to get quick fixes for [missing imports](./docs/rules.md#no-missing-import) and [unknown bindings](./docs/jsdoc.md#quick-fixes-for-unknown-bindings). Enable [`no-unknown-event`](./docs/rules.md#no-unknown-event) separately to catch listener typos.
 
 ## Shared configuration
 
@@ -88,7 +100,7 @@ Use TypeScript 6.x for `@litlupe/analyzer` (with optional TypeScript 7.1 for the
 Use the Node.js and pnpm versions declared in [package.json](./package.json):
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install
 pnpm build
 ```
 
@@ -139,18 +151,19 @@ pnpm check:complexity
 
 ### Releasing
 
-Record changes with `pnpm change`, preview with `pnpm version -r --dry-run`, apply with `pnpm version -r`, and commit the updated versions and changelogs to `main`.
+All four public npm packages ship together at one version. The largest requested SemVer bump applies to the highest current version in the group. Internal dependencies use `workspace:*` so each tarball requires the exact matching release. The [IntelliJ plugin](./intellij/README.md) has its own release cycle.
 
-Publish from GitHub Actions by running the **Release NPM** workflow ([`.github/workflows/release_npm.yml`](./.github/workflows/release_npm.yml)), which runs `pnpm check`, `pnpm test:packed`, `node scripts/check-release.mjs`, and `pnpm publish -r --provenance --tag latest` via npm trusted publishing.
+Record changes with `pnpm change` for the affected packages. Preview with `pnpm version -r --dry-run` and check that all four packages move to the same version. Apply with `pnpm version -r`. Summarize user-facing changes by component in the [LitLupe changelog](./CHANGELOG.md). Review and commit the manifests, generated package changelogs, ledger and any lockfile updates with that summary.
 
-For a manual local publish (such as publishing a brand-new package for the first time before configuring trusted publishing), check `pnpm config get @litlupe:registry` for conflicting scope settings and run from a clean checkout:
+Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for each package using `klinaker/litlupe`, workflow `release_npm.yml` and the GitHub environment `npm` restricted to `main`. Leave both **Allow npm publish** and **Allow npm dist-tag** unchecked. Require 2FA and disallow tokens in publishing access.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm check
-pnpm test:packed
-node scripts/check-release.mjs && pnpm publish -r --tag latest
-```
+1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, all four packages at the shared version and their SHA-512 hashes against the locally packed archives.
+2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
+3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires npm status `staged` for every package and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
+4. Verify the publisher and all four IDs before the first approval. With [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and 2FA, approve `@litlupe/web-component-analyzer` first, then `@litlupe/analyzer`, then the language server and TypeScript plugin. Before approving dependents, confirm each exact dependency version is publicly downloadable and matches the reviewed hash.
+5. Verify public downloads, tags, provenance and fresh installs for the whole suite before creating one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
+
+If interrupted, reconcile pending and public versions against the complete manifest before resuming in the same dependency order. Stop if any package is missing or mismatched.
 
 ## License
 

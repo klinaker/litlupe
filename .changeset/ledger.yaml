@@ -1,0 +1,16 @@
+'@litlupe/analyzer@1.0.1':
+  dir: packages/analyzer
+  intents:
+    - afraid-grapes-retire
+'@litlupe/analyzer@1.0.2':
+  dir: packages/analyzer
+  intents:
+    - coupled-releases
+'@litlupe/language-server@1.0.2':
+  dir: packages/language-server
+  intents:
+    - coupled-releases
+'@litlupe/ts-plugin@1.0.2':
+  dir: packages/ts-plugin
+  intents:
+    - coupled-releases

@@ -49,7 +49,7 @@ export class DefaultLitLupeLogger implements LitLupeLogger {
 		this.log(LitLupeLoggerLevel.VERBOSE, ...args);
 	}
 
-	private log(level: LitLupeLoggerLevel, ...args: any[]): void {
+	protected log(level: LitLupeLoggerLevel, ...args: unknown[]): void {
 		// Only log for the set level
 		if (level > this.level) {
 			return;

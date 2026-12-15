@@ -1,7 +1,7 @@
 import type { ProjectOptions } from '@litlupe/analyzer/config';
-import type { InitializeParams } from 'vscode-languageserver/node.js';
+import type { InitializeParams } from 'vscode-languageserver/node';
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,6 +51,15 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
 		return undefined;
 	}
 	return value as Record<string, unknown>;
+}
+
+// A compiler path and an editor URI can refer to the same file through a workspace symlink.
+export function fileIdentity(fileName: string): string {
+	try {
+		return realpathSync.native(fileName);
+	} catch {
+		return path.normalize(fileName);
+	}
 }
 
 export function filePathFromUri(uri: string): string | undefined {

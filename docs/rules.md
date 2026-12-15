@@ -19,7 +19,7 @@ Each rule can have severity of `off`, `warning` or `error`. You can toggle rules
 | :---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
 | [no-unknown-attribute](#no-unknown-attribute-no-unknown-property) | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template.                 | off             | warning         |
 | [no-unknown-property](#no-unknown-attribute-no-unknown-property)  | You will get a warning whenever you use an unknown attribute or property within your `lit-html` template.                 | off             | warning         |
-| [no-unknown-event](#no-unknown-event)                             | When using event bindings it's checked that the event names are fired.                                                    | off             | off             |
+| [no-unknown-event](#no-unknown-event)                             | Report unknown event names in listener bindings on known elements.                                                        | off             | off             |
 | [no-unknown-slot](#no-unknown-slot)                               | Using the "@slot" jsdoc tag on your custom element class, you can tell which slots are accepted for a particular element. | off             | warning         |
 | [no-legacy-attribute](#no-legacy-attribute)                       | Disallows use of legacy Polymer binding syntax (e.g. `foo$=`).                                                            | off             | warning         |
 
@@ -62,6 +62,8 @@ All web components in your code are analyzed using [web-component-analyzer](http
 
 #### no-unknown-tag-name
 
+If LitLupe recognizes the component, you can [navigate to its declaration or rename its tag across the project](../README.md#navigate-and-rename-custom-elements) without enabling this rule.
+
 Web components defined in libraries need to either extend the global `HTMLElementTagNameMap` (typescript definition file) or include the "@customElement tag-name" jsdoc on the custom element class.
 
 Below you will see an example of what to add to your library typescript definition files if you want type checking support for a given html tag name.
@@ -76,19 +78,10 @@ declare global {
 
 #### no-missing-import
 
-When using custom elements in HTML it is checked if the element has been imported and is available in the current context. It's considered imported if any imported module (or their imports) defines the custom element.
-
-The following example is considered a warning:
+This rule warns when a custom element's registration is missing from the file's direct or indirect imports. Use the **Import** quick fix to add the missing module.
 
 ```js
-// No import of "my-element"
-html`<my-element></my-element>`;
-```
-
-The following example is not considered a warning:
-
-```js
-import 'my-element.js';
+import './my-element.js';
 html`<my-element></my-element>`;
 ```
 
@@ -155,6 +148,8 @@ Static `observedAttributes` getters and array properties declare known attribute
 
 You will get a warning whenever you use an unknown attribute or property. This check is made on both custom elements and built in elements.
 
+For a registered project component, the [quick fixes for unknown bindings](jsdoc.md#quick-fixes-for-unknown-bindings) can document an existing API on a plain `HTMLElement` or add a reactive property to a decorated `LitElement`. Choose a spelling correction if the binding was a typo.
+
 **The following example is considered a warning:**
 
 ```js
@@ -169,7 +164,13 @@ html`<input .value="${value}" type="button" />`;
 
 #### no-unknown-event
 
-You can opt in to check for unknown event names. Using the `@fires` jsdoc or the statement `this.dispatch(new CustomEvent("my-event))` will make the event name available. All event names are accepted globally because events bubble.
+Set `"no-unknown-event": "warn"` under `rules` in `.litluperc.json` to check listener names on known elements. LitLupe recognizes DOM events, component events declared with JSDoc such as `@fires item-saved`, events discovered in component code such as `this.dispatchEvent(new CustomEvent("item-saved"))`, and names listed in `globalEvents`.
+
+The quick fix can correct a typo such as `@iinput` to `@input`.
+
+The analyzer matches the exact template tag text. It checks `html` and `raw` by default. If you also use `html as view` or `import * as Lit from 'lit'`, set `"htmlTemplateTags": ["html", "raw", "view", "Lit.html"]` in `.litluperc.json`. IntelliJ's warning suppression follows the Lit import independently, so it can also recognize aliases and `svg` where the default analyzer settings skip the template.
+
+Because listeners can receive events that bubble from descendants, LitLupe accepts discovered names across elements. A recognized name does not guarantee that a particular element will dispatch the event at runtime. The separate [no-noncallable-event-binding](#no-noncallable-event-binding) rule checks the handler by default.
 
 The following example is considered a warning:
 
