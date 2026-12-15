@@ -197,11 +197,6 @@
 				"count": 1
 			}
 		},
-		"packages/ts-plugin/src/ts-plugin/translate/translate-target-kind.ts": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/web-component-analyzer/src/analyze/flavors/custom-element/discover-definitions.ts": {
 			"complexity_high": {
 				"count": 1
@@ -665,11 +660,6 @@
 		},
 		"packages/language-server/src/typescript71-backend.ts\u0000<arrow>": {
 			"complexity_high": {
-				"count": 1
-			}
-		},
-		"packages/ts-plugin/src/ts-plugin/translate/translate-target-kind.ts\u0000translateTargetKind": {
-			"complexity_moderate": {
 				"count": 1
 			}
 		},

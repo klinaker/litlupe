@@ -1,41 +1,38 @@
-import type * as tsServer from 'typescript/lib/tsserverlibrary.js';
-
+import pluginModuleFactory from '@litlupe/ts-plugin';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
-import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import ts from 'typescript';
 import { vi, describe, expect, it, onTestFinished } from 'vitest';
 
-const require = createRequire(import.meta.url);
-
-// The TS server loads plugins via `require()` and expects a function, so this loads the committed
-// CJS bridge (`index.cjs`) the way the server does — including its `require(esm)` hop to the
-// ESM `lib/index.js` build.
-const pluginModuleFactory = require('../../index.cjs') as (options: {
-	typescript: typeof ts;
-}) => tsServer.server.PluginModule;
-
 function makeFakeInfo(
 	program: ts.Program,
 	config: Record<string, unknown> = {},
-): tsServer.server.PluginCreateInfo {
+): ts.server.PluginCreateInfo {
 	return {
 		languageService: {
 			getProgram: () => program,
 			getSemanticDiagnostics: () => [],
-		} as unknown as ts.LanguageService,
+		},
 		project: {
 			getCurrentDirectory: () => process.cwd(),
 			getCompilerOptions: () => ({}),
 			getCancellationToken: () => undefined,
 			projectService: {
-				logger: {} as tsServer.server.Logger,
+				logger: {},
 			},
-		} as unknown as tsServer.server.Project,
-		config: config as tsServer.server.PluginCreateInfo['config'],
-		log: () => undefined,
-	} as unknown as tsServer.server.PluginCreateInfo;
+		},
+		config,
+	} as unknown as ts.server.PluginCreateInfo;
+}
+
+function openService(
+	info: ts.server.PluginCreateInfo,
+	plugin = pluginModuleFactory({ typescript: ts }),
+) {
+	const service = plugin.create(info);
+	onTestFinished(() => service.dispose());
+	return service;
 }
 
 function makeProgram(source: string): { program: ts.Program; filePath: string } {
@@ -69,12 +66,10 @@ function openLanguageService(text: string) {
 		},
 		getDefaultLibFileName: ts.getDefaultLibFilePath,
 	});
-	const service = pluginModuleFactory({ typescript: ts }).create(info);
-	onTestFinished(() => service.dispose());
-	return { service, filePath };
+	return { service: openService(info), filePath };
 }
 
-describe('ts-plugin CJS bridge', () => {
+describe('tsserver plugin entry point', () => {
 	it('rejects dynamic tag names and edits only literal references to their virtual spelling', () => {
 		const text = [
 			'const n = "widget";',
@@ -123,14 +118,14 @@ describe('ts-plugin CJS bridge', () => {
 		}
 	});
 
-	it('loads the plugin through the bridge and decorates a language service', () => {
+	it('decorates a language service', () => {
 		const { program, filePath } = makeProgram('const x: number = 1;');
 
-		const pluginModule = pluginModuleFactory({ typescript: ts });
 		const info = makeFakeInfo(program);
-		const decorated = pluginModule.create(info);
+		const decorated = openService(info);
 
 		expect(decorated).not.toBe(info.languageService);
+		expect(decorated.getProgram).toBe(info.languageService.getProgram);
 		expect(Reflect.has(decorated, Symbol.for('__tsHtmlPlugin__'))).toBe(true);
 		expect(typeof decorated.getSemanticDiagnostics).toBe('function');
 		expect(typeof decorated.getCompletionsAtPosition).toBe('function');
@@ -140,6 +135,41 @@ describe('ts-plugin CJS bridge', () => {
 		expect(typeof decorated.getCodeFixesAtPosition).toBe('function');
 
 		expect(decorated.getSemanticDiagnostics(filePath)).toEqual([]);
+	});
+
+	it('propagates a native error without retrying the request', () => {
+		const { program, filePath } = makeProgram('');
+		const info = makeFakeInfo(program);
+		const failure = new Error('native signature help failed');
+		const native = vi.fn(() => {
+			throw failure;
+		});
+		info.languageService.getSignatureHelpItems = native;
+		const service = openService(info);
+
+		expect(() => service.getSignatureHelpItems(filePath, 0, undefined)).toThrow(failure);
+		expect(native).toHaveBeenCalledTimes(1);
+	});
+
+	it('falls back to the original service on a Lit error but respects cancellation', () => {
+		const { program, filePath } = makeProgram('');
+		const info = makeFakeInfo(program);
+		const native = vi.fn(() => ({ newText: '</native>' }));
+		info.languageService.getJsxClosingTagAtPosition = native;
+		const cancellation = new ts.OperationCanceledException();
+		let failure: unknown = new Error('analysis failed');
+		info.languageService.getProgram = () => {
+			throw failure;
+		};
+		const service = openService(info);
+
+		const close = () => service.getJsxClosingTagAtPosition(filePath, 0);
+		expect(close()).toEqual({ newText: '</native>' });
+		expect(native).toHaveBeenCalledWith(filePath, 0);
+		expect(native.mock.contexts[0]).toBe(info.languageService);
+		failure = cancellation;
+		expect(close).toThrow(cancellation);
+		expect(native).toHaveBeenCalledTimes(1);
 	});
 
 	it('avoids duplicate diagnostics when the upstream Lit plugin loaded first', () => {
@@ -159,9 +189,8 @@ describe('ts-plugin CJS bridge', () => {
 			].join('\n'),
 		);
 
-		const pluginModule = pluginModuleFactory({ typescript: ts });
 		const info = makeFakeInfo(program, { rules: { 'no-unknown-tag-name': true } });
-		const decorated = pluginModule.create(info);
+		const decorated = openService(info);
 
 		const diagnostics = decorated.getSemanticDiagnostics(filePath) as ts.Diagnostic[];
 		const text = diagnostics
@@ -183,8 +212,8 @@ it('isolates shared config and explicit overrides across two services in one tss
 		writeFileSync(file, JSON.stringify({ strict }));
 		const info = makeFakeInfo(program, { strict: !strict });
 		info.project.getCurrentDirectory = () => cwd;
-		const service = plugin.create(info);
-		onTestFinished(() => service.dispose?.());
+		const service = openService(info, plugin);
+
 		return {
 			file,
 			unknown: () =>
@@ -223,8 +252,8 @@ it('keeps the language service active if the shared log directory is unavailable
 	info.project.getCurrentDirectory = () => cwd;
 	info.project.projectService.logger.msg = vi.fn();
 	info.project.projectService.logger.info = vi.fn();
-	const service = pluginModuleFactory({ typescript: ts }).create(info);
-	onTestFinished(() => service.dispose?.());
+	const service = openService(info);
+
 	expect(
 		service
 			.getSemanticDiagnostics(filePath)
@@ -236,7 +265,7 @@ it('keeps the language service active if the shared log directory is unavailable
 		expect.stringContaining('litlupe.log'),
 	);
 });
-it('returns one file change for both Lit declaration edits through the CJS bridge', () => {
+it('returns one file change for both Lit declaration edits through the plugin', () => {
 	const text = 'import "./widget.js"; html`<x-widget .numItems=${42}></x-widget>`;';
 	const { filePath, program } = makeProgram(text);
 	const dir = dirname(filePath);
@@ -259,7 +288,7 @@ it('returns one file change for both Lit declaration edits through the CJS bridg
 		strict: true,
 	});
 	info.languageService.getCodeFixesAtPosition = () => [];
-	const service = pluginModuleFactory({ typescript: ts }).create(info);
+	const service = openService(info);
 	const start = text.indexOf('numItems');
 	const fixes = service.getCodeFixesAtPosition(filePath, start, start + 8, [], {}, {});
 	const fix = fixes.find(

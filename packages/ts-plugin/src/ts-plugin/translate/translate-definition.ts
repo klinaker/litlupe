@@ -15,19 +15,11 @@ export function translateDefinition(
 }
 
 function translateDefinitionInfo(target: LitDefinitionTarget, tsModule: typeof ts): DefinitionInfo {
-	const targetStart = target.range.start;
-	const targetEnd = target.range.end;
-	const targetFileName = target.fileName;
-	const targetName = target.name ?? '';
-
 	return {
-		name: targetName,
-		textSpan: {
-			start: targetStart,
-			length: targetEnd - targetStart,
-		},
-		fileName: targetFileName,
-		containerName: targetFileName,
+		name: target.name ?? '',
+		textSpan: translateRange(target.range),
+		fileName: target.fileName,
+		containerName: target.fileName,
 		kind: tsModule.ScriptElementKind.memberVariableElement,
 		containerKind: tsModule.ScriptElementKind.functionElement,
 	};

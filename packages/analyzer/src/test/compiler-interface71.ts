@@ -315,7 +315,7 @@ export const {first: renamed} = {first: 1};
 
 	test('[ts7.1] TS 6 package and plugin consumers never load the optional backend', () => {
 		const litLupeEntry = pathToFileURL(resolve(here, '../../lib/index.js')).href;
-		const tsPluginEntry = resolve(here, '../../../ts-plugin/index.cjs');
+		const tsPluginEntry = resolve(here, '../../../ts-plugin');
 		const script = `
 import Module, { createRequire, registerHooks } from 'node:module';
 registerHooks({

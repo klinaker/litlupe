@@ -21,21 +21,19 @@
 		"url": "https://github.com/klinaker/litlupe.git"
 	},
 	"files": [
-		"lib/",
-		"index.cjs",
-		"index.d.cts"
+		"lib/"
 	],
 	"os": [
 		"linux",
 		"darwin"
 	],
 	"type": "module",
-	"main": "./index.cjs",
-	"types": "./index.d.cts",
+	"main": "./lib/index.js",
+	"types": "./lib/index.d.ts",
 	"exports": {
 		".": {
-			"types": "./index.d.cts",
-			"default": "./index.cjs"
+			"types": "./lib/index.d.ts",
+			"default": "./lib/index.js"
 		}
 	},
 	"publishConfig": {
@@ -50,8 +48,7 @@
 		"watch": "tsc --watch --pretty"
 	},
 	"dependencies": {
-		"@litlupe/analyzer": "workspace:*",
-		"@litlupe/web-component-analyzer": "workspace:*"
+		"@litlupe/analyzer": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

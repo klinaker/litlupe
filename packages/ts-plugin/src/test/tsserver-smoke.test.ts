@@ -1,6 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
-import { createRequire } from 'module';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
@@ -26,9 +25,8 @@ type PendingResponse = {
 	timeout: ReturnType<typeof setTimeout>;
 };
 
-const require = createRequire(import.meta.url);
-const tsserverPath = require.resolve('typescript/lib/tsserver.js');
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const tsserverPath = fileURLToPath(import.meta.resolve('typescript/lib/tsserver.js'));
+const packageRoot = resolve(import.meta.dirname, '..', '..');
 
 function makeFixture(): { directory: string; filePath: string } {
 	const directory = mkdtempSync(join(tmpdir(), 'ts-plugin-tsserver-'));
