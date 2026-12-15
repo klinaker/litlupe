@@ -32,7 +32,7 @@ echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc
 echo "Installing tarballs with TypeScript $ts6"
 npm install --ignore-scripts --no-audit --no-fund ./litlupe-{analyzer,web-component-analyzer,ts-plugin}-*.tgz "typescript@$ts6"
 
-echo "Checking ESM APIs and CJS bridge without the optional peer"
+echo "Checking ESM APIs and tsserver plugin loading without the optional peer"
 test ! -d node_modules/typescript-7.1
 echo '{"strict":true}' > .litluperc.json
 cat > consumer.mts <<'TS'
@@ -42,11 +42,20 @@ if (readConfig('.').strict !== true) throw Error('Packed config validation faile
 if (makeConfig(mergeConfig(readConfig('.'), {strict: true})).rules['no-unknown-tag-name'] !== 'warn') throw Error('Missing config API');
 import { analyzeText } from '@litlupe/web-component-analyzer';
 if (typeof LitLupe !== 'function' || typeof analyzeText !== 'function') throw Error('Missing API');
+import init from '@litlupe/ts-plugin';
+import plugin = require('@litlupe/ts-plugin');
+import typescript from 'typescript';
+if (init !== plugin || typeof plugin({ typescript }).create !== 'function') throw Error('Invalid plugin factory');
+TS
+cat > plugin.cts <<'TS'
+import init = require('@litlupe/ts-plugin');
+import typescript = require('typescript');
+if (typeof init !== 'function' || typeof init({ typescript }).create !== 'function') throw Error('Invalid CommonJS plugin factory');
 TS
 tsc=(node_modules/.bin/tsc --strict --module nodenext --skipLibCheck false)
-"${tsc[@]}" consumer.mts
+"${tsc[@]}" consumer.mts plugin.cts
 node consumer.mjs
-node -e "require('node:assert/strict').equal(typeof require('@litlupe/ts-plugin'), 'function')"
+node plugin.cjs
 
 echo "Checking packed HTML and CSS language services in native Node"
 cp "$scripts/packed-language-services.mjs" .

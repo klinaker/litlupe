@@ -348,9 +348,6 @@ importers:
       '@litlupe/analyzer':
         specifier: workspace:*
         version: link:../analyzer
-      '@litlupe/web-component-analyzer':
-        specifier: workspace:*
-        version: link:../web-component-analyzer
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
