@@ -48,6 +48,23 @@ if "$cli" sample.ts --outFile missing/report.txt 2> error.log; then
 fi
 grep -q ENOENT error.log
 
+echo "Checking missing CLI inputs"
+echo 'previous report' > report.txt
+expect_input_error() {
+  local message=$1 status=0
+  shift
+  "$cli" "$@" --outFile report.txt > cli.log 2> error.log || status=$?
+  test "$status" -eq 1
+  grep -Fq "$message" error.log
+  test ! -s cli.log
+  test "$(cat report.txt)" = 'previous report'
+}
+expect_input_error 'missing.ts' missing.ts
+expect_input_error 'missing.ts' sample.ts missing.ts
+expect_input_error "Couldn't find any files to analyze" 'missing/*.ts'
+"$cli" sample.ts 'missing/*.ts' > cli.log
+grep -Fq 'Analyzing 1 file...' cli.log
+
 echo "Checking the optional TypeScript $ts71 adapter"
 npm install --ignore-scripts --no-audit --no-fund "typescript-7.1@npm:typescript@$ts71"
 "$cli" sample.ts --debug > cli-ts71.log
