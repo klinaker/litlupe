@@ -110,6 +110,7 @@ jobs:
               ("io.github.litlupe.BindingDeclarationTest", "declareAcrossFiles()"),
               ("io.github.litlupe.CompletionTest", "completeProperty()"),
               ("io.github.litlupe.EventListenerTest", "correctListener()"),
+              ("io.github.litlupe.MissingImportTest", "importElement()"),
               ("io.github.litlupe.NavigationTest", "declarations()"),
               ("io.github.litlupe.QuickFixTest", "correctProperty()"),
               ("io.github.litlupe.RenameTest", "projectRename()"),

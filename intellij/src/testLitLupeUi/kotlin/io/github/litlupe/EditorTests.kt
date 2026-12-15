@@ -123,6 +123,26 @@ class QuickFixTest : EditorTest(Fixture.QUICK_FIX) {
         }
 }
 
+class MissingImportTest : EditorTest(Fixture.MISSING_IMPORT) {
+    @Test
+    fun importElement() =
+        scenario {
+            val text = original.getValue("app.ts")
+            val statement = """import "./button.js";"""
+            val fixed = text.replace("from 'lit';", "from 'lit';\n$statement")
+            val warning = "Missing import for <save-button>"
+            awaitDiagnostics { warning in it }
+            at("<save-button", 3)
+            choose("ShowIntentionActions", "Import <save-button> from module \"./button.js\"") {
+                checkFiles(original + ("app.ts" to fixed))
+            }
+            awaitDiagnostics { warning !in it }
+            action("\$Undo")
+            checkFiles(original)
+            awaitDiagnostics { warning in it }
+        }
+}
+
 class EventListenerTest : EditorTest(Fixture.EVENTS) {
     @Test
     fun correctListener() =

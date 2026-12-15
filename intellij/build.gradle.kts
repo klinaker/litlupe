@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.litlupe"
-version = "1.0.0"
+version = "1.0.1"
 
 kotlin {
     jvmToolchain(21)
@@ -60,6 +60,11 @@ intellijPlatform {
         }
         changeNotes =
             """
+            <h3>1.0.1</h3>
+            <ul>
+                <li>Prevent false "Unknown HTML attribute" warnings for Lit event bindings such as <code>@click=${'$'}{handler}</code> in HTML and SVG templates.</li>
+                <li>Clarify the template injection setting and how to set up the project-local language server.</li>
+            </ul>
             <h3>1.0.0</h3>
             <ul>
                 <li>First release of the LitLupe bridge. Starts the project-local <code>@litlupe/language-server</code> over LSP for Lit template diagnostics, completion, hover, definitions, rename and quick fixes.</li>
@@ -70,21 +75,6 @@ intellijPlatform {
                 <li>Replaces the <code>com.jackolope.lit</code> plugin. Disable it before enabling LitLupe.</li>
             </ul>
             """.trimIndent()
-    }
-
-    // Release credentials come from the environment and are never committed. The *_FILE variants suit local
-    // signing; the inline variants suit CI secrets. Set one of each pair.
-    signing {
-        certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
-        certificateChainFile =
-            providers.environmentVariable("CERTIFICATE_CHAIN_FILE").map(layout.projectDirectory::file)
-        privateKey = providers.environmentVariable("PRIVATE_KEY")
-        privateKeyFile = providers.environmentVariable("PRIVATE_KEY_FILE").map(layout.projectDirectory::file)
-        password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
-    }
-
-    publishing {
-        token = providers.environmentVariable("PUBLISH_TOKEN")
     }
 
     pluginVerification {
@@ -105,9 +95,9 @@ tasks.named<JavaExec>("verifyPlugin") {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
 }
 
-// verifyPluginSignature reads the signed ZIP without declaring the dependency, which Gradle 9 rejects.
-tasks.named("verifyPluginSignature") {
-    dependsOn("signPlugin")
+// The platform plugin otherwise falls back to the unsigned ZIP when signing is skipped.
+tasks.named("publishPlugin") {
+    doFirst { error("Upload the independently verified signed ZIP manually. See intellij/README.md.") }
 }
 
 tasks.register("inspectZip") {
@@ -168,16 +158,26 @@ val cleanIdeFixture =
         delete(fixtureDir)
         mustRunAfter("testLitLupeUi")
     }
+val releaseZip = providers.gradleProperty("releaseZip").orNull?.let { file(it).absoluteFile }
+val serverVersion = providers.gradleProperty("serverVersion").orNull
+require((releaseZip == null) == (serverVersion == null)) { "Supply both -PreleaseZip and -PserverVersion" }
+
 val prepareIdeFixture =
     tasks.register<Exec>("prepareIdeFixture") {
         workingDir = rootDir.parentFile
         commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir)
+        if (releaseZip != null) {
+            args(releaseZip, requireNotNull(serverVersion))
+        }
         finalizedBy(cleanIdeFixture)
     }
 intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
     version = uiIdeVersion
     task {
         dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
+        if (releaseZip != null) {
+            systemProperty("litlupe.release.zip", fixtureDir.resolve("release.zip"))
+        }
         systemProperty("litlupe.ide.version", uiIdeVersion)
         systemProperty("litlupe.fixture", fixtureDir.resolve("project"))
         systemProperty(

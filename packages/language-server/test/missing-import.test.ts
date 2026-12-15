@@ -16,6 +16,7 @@ import {
 	StreamMessageReader,
 	StreamMessageWriter,
 } from 'vscode-jsonrpc/node';
+import { TextDocument } from 'vscode-languageserver-textdocument';
 import { createConnection } from 'vscode-languageserver/node';
 
 import { startLitLanguageServer } from '../lib/server.js';
@@ -140,14 +141,14 @@ test(
 					context: { diagnostics: [missingImport] },
 				},
 			);
-			const newText = actions
-				.flatMap((action) => Object.values(action.edit?.changes ?? {}))
-				.flat()
-				.map((edit) => edit.newText)
-				.join('');
-			assert.match(newText, /import "\.\/my-element"/);
-
-			const fixed = `import "./my-element";\n${original}`;
+			const edits = actions.flatMap((action) => action.edit?.changes?.[uri] ?? []);
+			assert.equal(edits.length, 1);
+			assert.match(edits[0].newText, /import "\.\/my-element"/);
+			const fixed = TextDocument.applyEdits(
+				TextDocument.create(uri, 'typescript', 1, original),
+				edits,
+			);
+			assert.equal(fixed, `import "./my-element";\n${original}`);
 			const afterEdit = published.next(uri);
 			await client.sendNotification('textDocument/didChange', {
 				textDocument: { uri, version: 2 },
