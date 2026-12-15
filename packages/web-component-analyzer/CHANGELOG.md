@@ -3,3 +3,5 @@
 ## 1.0.0
 
 - Discover custom elements and extract their attributes, properties, events, slots, CSS parts, and CSS properties from source code.
+- Read inherited writable properties and accessors, `observedAttributes` and JSDoc annotations on native custom elements.
+- Analyze source text or files through the ESM API with TypeScript 6.

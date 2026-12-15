@@ -2,4 +2,6 @@
 
 ## 1.0.0
 
-- Check Lit template bindings with the `litlupe` CLI or the JavaScript API using TypeScript 6 or the optional TypeScript 7.1 backend.
+- Check Lit template bindings with the `litlupe` CLI or the JavaScript API. The CLI prefers the optional TypeScript 7.1 backend when installed and falls back to TypeScript 6.
+- Share rules with the language server and TypeScript plugin through `.litluperc.json`. Use the exported JSON schema to validate settings.
+- Check bindings against indexed access types and inherited setters, and distinguish serialized attributes from JavaScript property values.
