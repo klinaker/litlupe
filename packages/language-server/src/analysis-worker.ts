@@ -69,6 +69,7 @@ port.on('message', (work: Work | { type: 'dispose' }) => {
 			work.config,
 			cancelled,
 			work.fileChanges,
+			work.incremental,
 		);
 		publishInputs();
 		send({ type: 'result', id: work.id, revision: work.revision, result, cancelled: cancelled() });

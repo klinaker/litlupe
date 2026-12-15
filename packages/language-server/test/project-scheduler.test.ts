@@ -671,3 +671,63 @@ test('startup retries only live queued requests when the replacement is immediat
 	);
 	assert.equal(vi.getTimerCount(), 0);
 });
+
+test('diagnostic sweeps send each overlay once, then only changed text until membership changes', (t) => {
+	const f = fixture(t);
+	const docs = Array.from({ length: 50 }, (_, i) => ({
+		...document('file:///peer-' + i + '.ts'),
+		text: 'x'.repeat(20 * 1024),
+	}));
+	for (const doc of docs) {
+		f.scheduler.update(doc);
+	}
+	f.ready();
+
+	function sweep() {
+		const jobs = f.workers.at(-1)!.jobs;
+		const start = jobs.length;
+		f.tick(500);
+		for (let i = 0; i < docs.length; i++) {
+			f.finish(jobs[start + i]);
+		}
+		const work = jobs.slice(start);
+		assert.equal(work.length, docs.length);
+		const sent = work.flatMap((job) => job.documents);
+		assert.ok(sent.length <= docs.length);
+		return sent;
+	}
+
+	assert.deepEqual(sweep(), docs);
+	f.scheduler.changedFiles([{ uri: 'file:///disk.ts', type: 2 }]);
+	assert.deepEqual(sweep(), []);
+	for (const version of [2, 3, 4]) {
+		docs[7] = document(docs[7].uri, version);
+		f.scheduler.update(docs[7]);
+	}
+	assert.deepEqual(sweep(), [docs[7]]);
+	f.scheduler.close(docs.pop()!.uri);
+	assert.deepEqual(sweep(), docs);
+	f.workers[0].fail(new Error('worker exited'));
+	f.ready();
+	assert.deepEqual(sweep(), docs);
+});
+
+test('same-version reopen with different text and preempted analysis synchronize once', async (t) => {
+	const f = fixture(t);
+	const doc = document();
+	f.scheduler.update(doc);
+	f.ready();
+	f.tick(150);
+	const jobs = f.workers[0].jobs;
+	f.scheduler.close(doc.uri);
+	const current = { ...doc, text: 'replacement' };
+	f.scheduler.update(current);
+	f.finish(jobs[0], [], true);
+	f.tick(150);
+	assert.deepEqual(jobs[1].documents, [current]);
+	const task = f.scheduler.request('hover', doc.uri, {});
+	f.finish(jobs[1], [], true);
+	f.finish(jobs[2], 'current');
+	assert.deepEqual(jobs[2].documents, []);
+	assert.equal(await task.promise, 'current');
+});

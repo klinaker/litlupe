@@ -73,6 +73,7 @@ export class ProjectScheduler {
 	private forcedTypeScript6 = false;
 	private fallbackNotified = false;
 	private transportGeneration = 0;
+	private sent: DocumentSnapshot[] = [];
 	private readonly disposals = new Set<Promise<void>>();
 	private revision = 0;
 	private nextId = 1;
@@ -281,6 +282,27 @@ export class ProjectScheduler {
 		}
 	}
 
+	// One job at a time. Even cancelled jobs apply their overlays before running
+	// analysis. A failed transport always restarts with a full replacement.
+	private documentBatch() {
+		const current = [...this.documents.values(), ...(this.callbacks.imports?.() ?? [])];
+		const previous = this.sent;
+		this.sent = current;
+		const incremental =
+			current.length === previous.length && current.every((doc, i) => doc.uri === previous[i].uri);
+		const documents = incremental
+			? current.filter((doc, i) => {
+					const old = previous[i];
+					return (
+						doc.version !== old.version ||
+						doc.languageId !== old.languageId ||
+						doc.text !== old.text
+					);
+				})
+			: current;
+		return { documents, incremental };
+	}
+
 	private pump(): void {
 		clearTimeout(this.timer);
 		if (this.disposed || this.running || this.pending.length === 0) {
@@ -333,7 +355,7 @@ export class ProjectScheduler {
 				revision: this.revision,
 				operation: job.operation,
 				params: job.params,
-				documents: [...this.documents.values(), ...(this.callbacks.imports?.() ?? [])],
+				...this.documentBatch(),
 				config: this.config,
 				fileChanges,
 				cancellation: cancellation.buffer as SharedArrayBuffer,
@@ -491,6 +513,7 @@ export class ProjectScheduler {
 		this.running = undefined;
 		clearTimeout(this.timer);
 		this.transportGeneration++;
+		this.sent = [];
 		this.ready = false;
 		if (this.transport) {
 			const transport = this.transport;

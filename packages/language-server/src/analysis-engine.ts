@@ -95,6 +95,36 @@ export class AnalysisEngine {
 		return context;
 	}
 
+	private synchronize(documents: DocumentSnapshot[], incremental: boolean) {
+		const overlays = new Map<string, string | null>();
+		const changedFiles: string[] = [];
+		if (!incremental) {
+			const current = new Set(documents.map((document) => document.uri));
+			for (const uri of this.documents.keys()) {
+				if (!current.has(uri)) {
+					overlays.set(fileURLToPath(uri), null);
+					changedFiles.push(fileURLToPath(uri));
+					this.documents.delete(uri);
+				}
+			}
+		}
+		for (const document of documents) {
+			if (this.documents.get(document.uri)?.getText() !== document.text) {
+				changedFiles.push(fileURLToPath(document.uri));
+			}
+			this.documents.set(
+				document.uri,
+				TextDocument.create(document.uri, document.languageId, document.version, document.text),
+			);
+		}
+		// A config rejection can switch to a fresh backend during this operation.
+		// It needs the complete current set, including unchanged unsaved peers.
+		for (const document of this.documents.values()) {
+			overlays.set(fileURLToPath(document.uri), document.getText());
+		}
+		return { overlays, changedFiles };
+	}
+
 	run(
 		operation: Operation,
 		params: unknown,
@@ -102,6 +132,7 @@ export class AnalysisEngine {
 		config: ProjectOptions,
 		cancelled: () => boolean,
 		changes?: readonly FileEvent[],
+		incremental = false,
 	): unknown {
 		this.cancelled = cancelled;
 		this.timings = {};
@@ -111,35 +142,7 @@ export class AnalysisEngine {
 			this.context.updateConfig(this.config);
 			this.configKey = configKey;
 		}
-		const overlays = new Map<string, string | null>();
-		const changedFiles: string[] = [];
-		const current = new Set(documents.map((document) => document.uri));
-		for (const uri of this.documents.keys()) {
-			if (!current.has(uri)) {
-				overlays.set(fileURLToPath(uri), null);
-				changedFiles.push(fileURLToPath(uri));
-				this.documents.delete(uri);
-			}
-		}
-		for (const document of documents) {
-			const existing = this.documents.get(document.uri);
-			const textChanged = existing?.getText() !== document.text;
-			if (textChanged) {
-				changedFiles.push(fileURLToPath(document.uri));
-			}
-			if (
-				existing == null ||
-				textChanged ||
-				existing.version !== document.version ||
-				existing.languageId !== document.languageId
-			) {
-				this.documents.set(
-					document.uri,
-					TextDocument.create(document.uri, document.languageId, document.version, document.text),
-				);
-			}
-			overlays.set(fileURLToPath(document.uri), document.text);
-		}
+		const { overlays, changedFiles } = this.synchronize(documents, incremental);
 		const start = performance.now();
 		return this.backend.withSnapshot(
 			overlays,
