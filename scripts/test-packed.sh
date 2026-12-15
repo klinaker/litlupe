@@ -11,6 +11,21 @@ ts71=$(node -p "require('./packages/analyzer/package.json').peerDependencies['ty
 
 echo "Packing built workspace packages"
 pnpm -r pack --pack-destination "$consumer" > "$consumer/pack.log" || { cat "$consumer/pack.log"; exit 1; }
+echo "Checking exact internal dependencies in packed manifests"
+node --input-type=module - "$consumer" <<'JS'
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { versions, read } from './scripts/release-plan.mjs';
+
+for (const [name, version] of versions) {
+  const file = process.argv[2] + '/' + name.slice(1).replace('/', '-') + '-' + version + '.tgz';
+  const packed = JSON.parse(execFileSync('tar', ['-xOzf', file, 'package/package.json']));
+  const source = read('packages/' + name.split('/')[1] + '/package.json');
+  for (const dep of Object.keys(source.dependencies ?? {})) {
+    if (versions.has(dep)) assert.equal(packed.dependencies[dep], versions.get(dep), name + ' → ' + dep);
+  }
+}
+JS
 cd "$consumer"
 echo '{"name":"packed-consumer","private":true,"type":"module"}' > package.json
 echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc

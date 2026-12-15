@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 
-import { verifyPublication, verifyStages, versions } from './release-plan.mjs';
+import { checkPlan, verifyPublication, verifyStages, versions } from './release-plan.mjs';
 
 const commit = 'a'.repeat(40);
 
@@ -13,10 +13,10 @@ function entry(name) {
 	return { name, version, integrity };
 }
 
-const packages = ['@litlupe/analyzer', '@litlupe/language-server'].map(entry);
+const packages = [...versions.keys()].sort().map(entry);
 const plan = { commit, packages };
-const [first, second] = packages.map((pkg) => ({ ...pkg, stageId: randomUUID() }));
-const summary = { publishedPackages: [second, first] };
+const [first, second, ...rest] = packages.map((pkg) => ({ ...pkg, stageId: randomUUID() }));
+const summary = { publishedPackages: [second, first, ...rest] };
 
 function staged({ name, version, stageId }) {
 	return {
@@ -25,7 +25,7 @@ function staged({ name, version, stageId }) {
 			packageName: name,
 			version,
 			tag: 'latest',
-			status: 'awaiting_approval',
+			status: 'staged',
 		},
 		archive: Buffer.from(name),
 	};
@@ -52,25 +52,24 @@ test('rejects a manifest from another commit', () => {
 
 for (const [reason, entries, message] of [
 	['partial upload', [first], /differ from plan/],
+	['unexpected package', [first, { ...second, name: '@litlupe/other' }, ...rest], /Unexpected/],
+	['wrong version', [first, { ...second, version: '0.0.0-test' }, ...rest], /Unexpected/],
 	[
-		'unexpected workspace package',
-		[first, { ...entry('@litlupe/ts-plugin'), stageId: second.stageId }],
+		'wrong summary hash',
+		[first, { ...second, integrity: first.integrity }, ...rest],
 		/differ from plan/,
 	],
-	['wrong version', [first, { ...second, version: '0.0.0-test' }], /Unexpected/],
-	['wrong summary hash', [first, { ...second, integrity: first.integrity }], /differ from plan/],
 	['duplicate package', [first, first], /Duplicate package/],
-	['missing ID', [first, packages[1]], /string/],
-	['duplicate ID', [first, { ...second, stageId: first.stageId }], /Duplicate stage ID/],
+	['missing ID', [first, packages[1], ...rest], /string/],
+	['duplicate ID', [first, { ...second, stageId: first.stageId }, ...rest], /Duplicate stage ID/],
 ]) {
-	test(`rejects ${reason} before downloading`, () => {
+	test(`rejects ${reason} before downloading`, (t) => {
+		const inspect = t.mock.fn(staged);
 		assert.throws(
-			() =>
-				verifyStages(plan, { publishedPackages: entries }, commit, () =>
-					assert.fail('Unexpected download'),
-				),
+			() => verifyStages(plan, { publishedPackages: entries }, commit, inspect),
 			message,
 		);
+		assert.equal(inspect.mock.callCount(), 0);
 	});
 }
 
@@ -108,7 +107,7 @@ test('staging CLI fails on invalid arguments without a Git checkout', () => {
 	assert.match(result.stderr, /Usage: node scripts\/verify-staged/);
 });
 
-for (const status of [undefined, 'pending', 'approved', 'rejected', 'expired']) {
+for (const status of [undefined, 'validating', 'pending', 'approved', 'rejected', 'expired']) {
 	test(`rejects npm status ${status}`, () => {
 		assert.throws(
 			() =>
@@ -123,7 +122,7 @@ for (const status of [undefined, 'pending', 'approved', 'rejected', 'expired']) 
 }
 
 const accepted = { publishedPackages: [first] };
-const retry = { publishedPackages: [second] };
+const retry = { publishedPackages: [second, ...rest] };
 
 test('partial recovery verifies only the public archive and defers consumer installs', async () => {
 	const checked = [];
@@ -150,7 +149,7 @@ test('full verification reconciles disjoint attempts before consumer installs', 
 		},
 		smoke: () => checked.push('installed'),
 	});
-	assert.deepEqual(checked, [first.name, second.name, 'installed']);
+	assert.deepEqual(checked, [...packages.map((pkg) => pkg.name), 'installed']);
 });
 
 for (const [reason, summaries, partial, message] of [
@@ -179,3 +178,30 @@ for (const [reason, summaries, partial, message] of [
 		);
 	});
 }
+
+test('the release manifest must cover all four npm packages at one version', () => {
+	const check = (entries) => checkPlan({ commit, packages: entries }, entries, commit);
+	check(packages.toReversed());
+	assert.throws(() => check(packages.slice(1)), /all LitLupe packages/);
+	assert.throws(() => check(packages.with(0, packages[1])), /all LitLupe packages/);
+	assert.throws(
+		() => check(packages.with(0, { ...packages[0], version: '0.0.0' })),
+		/shared version/,
+	);
+});
+
+test('pending stages are checked against the original plan after partial approval', () => {
+	verifyStages(plan, retry, commit, staged, true);
+	assert.throws(() => verifyStages(plan, summary, commit, staged, true), /full verification/);
+	assert.throws(
+		() =>
+			verifyStages(
+				plan,
+				{ publishedPackages: [{ ...second, integrity: first.integrity }] },
+				commit,
+				staged,
+				true,
+			),
+		/differ from plan/,
+	);
+});

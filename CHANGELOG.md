@@ -1,5 +1,14 @@
 # LitLupe changelog
 
+## 1.0.2 — Unreleased
+
+All four npm packages now ship at the same version. Upgrade the package you use directly to get its matching LitLupe dependencies.
+
+- **Language server and TypeScript plugin** — Both install the matching analyzer, including the missing-import fix from 1.0.1. You no longer need to update the transitive analyzer separately.
+- **Analyzer and Web Component Analyzer** — The analyzer pins the matching Web Component Analyzer. The component discovery API is unchanged.
+
+The IntelliJ plugin continues to use its own version.
+
 ## 1.0.1 — 2026-12-15
 
 The [analyzer](packages/analyzer/CHANGELOG.md) now puts missing imports on their own lines and preserves shebangs, directives such as `"use client"` and existing line endings.

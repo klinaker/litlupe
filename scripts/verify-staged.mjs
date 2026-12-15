@@ -24,13 +24,18 @@ function inspect({ stageId, name, version }) {
 	}
 }
 
-const [plan, summary, ...extra] = process.argv.slice(2);
+const [planFile, ...files] = process.argv.slice(2);
+const partial = files[0] === '--partial';
+if (partial) {
+	files.shift();
+}
 assert(
-	plan && summary && !extra.length,
-	'Usage: node scripts/verify-staged.mjs PLAN.json SUMMARY.json',
+	planFile && files.length === 1,
+	'Usage: node scripts/verify-staged.mjs PLAN.json [--partial] SUMMARY.json',
 );
-const evidence = read(summary);
-verifyStages(read(plan), evidence, checkoutCommit(), inspect);
+const plan = read(planFile);
+const evidence = read(files[0]);
+verifyStages(plan, evidence, checkoutCommit(), inspect, partial);
 for (const { name, version, stageId } of evidence.publishedPackages) {
 	process.stdout.write(`Verified ${name}@${version} latest ${stageId}\n`);
 }

@@ -9,6 +9,12 @@ packageExtensions:
       typescript: '>=6.0.0 <7'
 
 versioning:
+  includePrivatePackages: false
+  fixed:
+    - - '@litlupe/web-component-analyzer'
+      - '@litlupe/analyzer'
+      - '@litlupe/ts-plugin'
+      - '@litlupe/language-server'
   changelog:
     storage: repository
 

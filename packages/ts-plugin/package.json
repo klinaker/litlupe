@@ -1,6 +1,6 @@
 {
 	"name": "@litlupe/ts-plugin",
-	"version": "1.0.0",
+	"version": "1.0.2",
 	"description": "TypeScript plugin that adds type checking and code completion to lit-html",
 	"keywords": [
 		"components",
@@ -50,8 +50,8 @@
 		"watch": "tsc --watch --pretty"
 	},
 	"dependencies": {
-		"@litlupe/analyzer": "workspace:^1.0.0",
-		"@litlupe/web-component-analyzer": "workspace:^1.0.0"
+		"@litlupe/analyzer": "workspace:*",
+		"@litlupe/web-component-analyzer": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

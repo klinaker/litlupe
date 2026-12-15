@@ -269,7 +269,7 @@ importers:
   packages/analyzer:
     dependencies:
       '@litlupe/web-component-analyzer':
-        specifier: workspace:^1.0.0
+        specifier: workspace:*
         version: link:../web-component-analyzer
       '@vscode/web-custom-data':
         specifier: 'catalog:'
@@ -312,7 +312,7 @@ importers:
   packages/language-server:
     dependencies:
       '@litlupe/analyzer':
-        specifier: workspace:^1.0.0
+        specifier: workspace:*
         version: link:../analyzer
       jsonc-parser:
         specifier: 'catalog:'
@@ -346,10 +346,10 @@ importers:
   packages/ts-plugin:
     dependencies:
       '@litlupe/analyzer':
-        specifier: workspace:^1.0.0
+        specifier: workspace:*
         version: link:../analyzer
       '@litlupe/web-component-analyzer':
-        specifier: workspace:^1.0.0
+        specifier: workspace:*
         version: link:../web-component-analyzer
     devDependencies:
       '@types/node':
