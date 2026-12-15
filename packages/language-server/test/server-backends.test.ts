@@ -184,3 +184,69 @@ test(
 		assert.ok(f.fallbacks.every((value) => value.reason === reason));
 	},
 );
+
+test('moving an editor into an existing disabled parent clears its diagnostics once', async (t) => {
+	const f = await fixture(t, true);
+	const parentUri = await f.open(f.root);
+	const nested = path.join(f.root, 'nested');
+	const uri = await f.open(nested);
+	const cleared: number[] = [];
+	f.client.onNotification('textDocument/publishDiagnostics', (p) => {
+		if (p.uri === uri && p.diagnostics.length === 0) {
+			cleared.push(p.version);
+		}
+	});
+	const parent = path.join(f.root, 'tsconfig.json');
+	writeFileSync(
+		parent,
+		JSON.stringify({
+			compilerOptions: { plugins: [{ name: '@litlupe/ts-plugin', disable: true }] },
+		}),
+	);
+	const notify = (file: string, type: number) =>
+		f.client.sendNotification('workspace/didChangeWatchedFiles', {
+			changes: [{ uri: pathToFileURL(file).href, type }],
+		});
+	await notify(parent, 2);
+	assert.equal(
+		await f.client.sendRequest('textDocument/hover', {
+			textDocument: { uri: parentUri },
+			position: { line: 0, character: 0 },
+		}),
+		null,
+	);
+	assert.deepEqual(cleared, []);
+	const config = path.join(nested, 'tsconfig.json');
+	rmSync(config);
+	await notify(config, 3);
+	const hover = await f.client.sendRequest('textDocument/hover', {
+		textDocument: { uri },
+		position: { line: 0, character: 0 },
+	});
+	assert.equal(hover, null);
+	assert.deepEqual(cleared, [1]);
+	assert.equal(f.workers[1].disposed, true);
+});
+
+test('a late config deletion notification does not invalidate a newly assigned parent', async (t) => {
+	const f = await fixture(t, true);
+	await f.open(f.root);
+	const nested = path.join(f.root, 'nested');
+	const uri = await f.open(nested);
+	const config = path.join(nested, 'tsconfig.json');
+	rmSync(config);
+	const hover = () =>
+		f.client.sendRequest('textDocument/hover', {
+			textDocument: { uri },
+			position: { line: 0, character: 0 },
+		});
+	await hover();
+	await f.client.sendNotification('workspace/didChangeWatchedFiles', {
+		changes: [{ uri: pathToFileURL(config).href, type: 3 }],
+	});
+	await hover();
+	assert.deepEqual(
+		f.workers[0].jobs.flatMap((job) => job.fileChanges ?? []),
+		[],
+	);
+});

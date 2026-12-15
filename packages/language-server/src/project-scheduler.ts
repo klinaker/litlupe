@@ -47,10 +47,12 @@ interface Running {
 	revision: number;
 	cancellation: Int32Array;
 	version?: number;
+	repeat?: boolean;
 	fileChanges: FileEvent[];
 }
 
 export interface SchedulerCallbacks {
+	imports?(): DocumentSnapshot[];
 	diagnostics(document: DocumentSnapshot, result: unknown): void;
 	log(message: string): void;
 	error(error: Error): void;
@@ -97,6 +99,20 @@ export class ProjectScheduler {
 		clearTimeout(this.idleTimer);
 		this.documents.set(document.uri, document);
 		this.editedDocuments.add(document.uri);
+		this.invalidate();
+		this.scheduleDocuments();
+		this.pump();
+	}
+
+	// Membership can grow during analysis. Replay the job with newly discovered
+	// open inputs before accepting its result, keeping the caller's cancellation token.
+	discoveredImport(): void {
+		if (this.running) {
+			this.running.repeat = true;
+		}
+	}
+
+	importChanged(): void {
 		this.invalidate();
 		this.scheduleDocuments();
 		this.pump();
@@ -310,7 +326,7 @@ export class ProjectScheduler {
 			revision: this.revision,
 			operation: job.operation,
 			params: job.params,
-			documents: [...this.documents.values()],
+			documents: [...this.documents.values(), ...(this.callbacks.imports?.() ?? [])],
 			config: this.config,
 			fileChanges,
 			cancellation: cancellation.buffer as SharedArrayBuffer,
@@ -366,6 +382,8 @@ export class ProjectScheduler {
 		this.running = undefined;
 		if (stale) {
 			running.job.reject?.(new AnalysisCancelled(-32801, 'Analysis superseded'));
+		} else if (running.repeat) {
+			this.pending.unshift(running.job);
 		} else if (running.job.operation === 'diagnostics') {
 			if (document) {
 				this.editedDocuments.delete(document.uri);

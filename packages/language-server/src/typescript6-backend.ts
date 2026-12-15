@@ -23,6 +23,7 @@ import type { CompilerBackend, TypeScriptModule } from './compiler-backend.js';
  */
 export class TypeScript6Backend implements CompilerBackend {
 	readonly kind = 'typescript6';
+	inputs: string[] = [];
 	readonly compiler: TypeScript6Compiler;
 	readonly ts: TypeScriptModule;
 	private readonly configFile: string;
@@ -133,8 +134,14 @@ export class TypeScript6Backend implements CompilerBackend {
 				ts.sys.watchDirectory!(
 					directory,
 					(file) => {
+						// Polling can report the directory itself immediately after the config was
+						// created. Invalidate only if TypeScript rebuilt the program.
+						const before = this.inputs;
 						callback(file);
-						this.onDiskChange?.(this.normalize(file) === this.normalize(this.configFile));
+						this.flushProgramUpdates();
+						if (this.inputs !== before) {
+							this.onDiskChange?.(this.normalize(file) === this.normalize(this.configFile));
+						}
 					},
 					recursive,
 					options,
@@ -175,7 +182,13 @@ export class TypeScript6Backend implements CompilerBackend {
 		);
 		// The default callback checks the entire project and emits build output on each update.
 		// This host only maintains the Program; TypeScript diagnostics belong to the IDE.
-		host.afterProgramCreate = () => {};
+		host.afterProgramCreate = (builder) => {
+			const program = builder.getProgram();
+			this.inputs = program
+				.getSourceFiles()
+				.filter((file) => !program.isSourceFileDefaultLibrary(file))
+				.map((file) => file.fileName);
+		};
 		return host;
 	}
 

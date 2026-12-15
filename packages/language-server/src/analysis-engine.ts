@@ -336,7 +336,7 @@ export class AnalysisEngine {
 		return translateDefinition(definition, (fileName) => this.documentForFile(fileName));
 	}
 
-	private rename(params: RenameParams & { openUris?: Set<string> }): RenamePlan | null {
+	private rename(params: RenameParams): RenamePlan | null {
 		if (
 			typeof params.newName !== 'string' ||
 			!/^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/.test(params.newName) ||
@@ -346,19 +346,6 @@ export class AnalysisEngine {
 		}
 		const opened = this.openedFile(params.textDocument.uri);
 		if (opened == null) {
-			return null;
-		}
-		// An unsynchronized input may contain a reference absent from disk and hence from the plan.
-		const missing = [...(params.openUris ?? [])].filter((uri) => !this.documents.has(uri));
-		if (
-			missing.length &&
-			this.backend.compiler.withOperation((op) =>
-				missing.some((uri) => {
-					const file = filePathFromUri(uri);
-					return file && (op.sourceFile(file) || op.sourceFile(fileIdentity(file)));
-				}),
-			)
-		) {
 			return null;
 		}
 		const locations = this.analyzer.getRenameLocationsAtPosition(

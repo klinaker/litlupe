@@ -15,7 +15,7 @@ const document = (uri = 'file:///app.ts', version = 1): DocumentSnapshot => ({
 	text: `version ${version}`,
 });
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, imports?: () => DocumentSnapshot[]) {
 	vi.useFakeTimers();
 	t.onTestFinished(() => {
 		vi.useRealTimers();
@@ -44,6 +44,7 @@ function fixture(t: TestContext) {
 			};
 		},
 		{
+			imports,
 			diagnostics: (doc, result) => publications.push({ document: doc, result }),
 			log: () => {},
 			error: (error) => errors.push(error),
@@ -483,4 +484,40 @@ test('TypeScript 7.1 crash budget resets after the sliding window', (t) => {
 	f.workers.at(-1)!.receive({ type: 'backendFailure', reason: 'new crash 2' });
 	assert.equal(f.workers.at(-1)!.backend, 'typescript6');
 	assert.equal(f.fallbacks.length, 1);
+});
+
+test('new imported buffers replay the current request without becoming diagnostic owners', async (t) => {
+	let imports: DocumentSnapshot[] = [];
+	const f = fixture(t, () => imports);
+	const doc = document();
+	const widget = document('file:///nested/widget.ts', 8);
+	f.scheduler.update(doc);
+	f.ready();
+	const request = f.scheduler.request('definition', doc.uri, {});
+	const jobs = f.workers[0].jobs;
+	imports = [widget];
+	f.scheduler.discoveredImport();
+	f.finish(jobs[0], 'disk');
+	assert.deepEqual(jobs[1].documents, [doc, widget]);
+	f.finish(jobs[1], 'unsaved');
+	assert.equal(await request.promise, 'unsaved');
+	f.tick(500);
+	imports = [document(widget.uri, 9)];
+	f.scheduler.importChanged();
+	f.finish(jobs[2], 'stale');
+	assert.equal(f.publications.length, 0);
+	f.tick(500);
+	f.finish(jobs[3], 'current');
+	assert.deepEqual(f.publications, [{ document: doc, result: 'current' }]);
+	f.workers[0].receive({ type: 'backendFailure', reason: 'failed' });
+	f.ready();
+	f.tick(500);
+	assert.deepEqual(f.workers[1].jobs[0].documents, [doc, ...imports]);
+	f.workers[1].receive({ type: 'backendFailure', reason: 'failed again' });
+	f.ready();
+	f.tick(500);
+	assert.deepEqual(f.workers[2].jobs[0].documents, [doc, ...imports]);
+	f.finish(f.workers[2].jobs[0]);
+	f.tick(1000);
+	assert.equal(f.workers[2].jobs.length, 1);
 });
