@@ -44,13 +44,13 @@ On headless Linux:
 xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
 ```
 
-To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `EventListenerTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
+To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `MissingImportTest`, `EventListenerTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
 
 ```sh
 ./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
-Each invocation builds the unsigned plugin ZIP, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the fresh npm consumer at the project root. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
+By default the suite builds the unsigned plugin ZIP, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the fresh npm consumer at the project root. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
 
 The harness waits for edited documents before saving and checks every scenario's source tree at each save and at scenario boundaries. If an edit fails, the report records the differing files under the affected fixture's name. Later scenarios still catch new writes to that fixture. Each scenario must start with its own original files.
 
@@ -66,7 +66,35 @@ Use separate checkouts for concurrent runs. Tests that interact with popups brin
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).
 
-The manual bridge job uploads the unsigned ZIP as the `litlupe-unsigned` artifact. Signing and publishing read credentials strictly from environment variables:
+The manual bridge job uploads the unsigned ZIP as `litlupe-unsigned`. Gradle publishing is blocked because it can fall back to an unsigned build. Upload the exact tested ZIP manually.
 
-- **Sign & verify**: set `CERTIFICATE_CHAIN_FILE` (or `CERTIFICATE_CHAIN`), `PRIVATE_KEY_FILE` (or `PRIVATE_KEY`), and `PRIVATE_KEY_PASSWORD`, then run `./gradlew signPlugin verifyPluginSignature`. Output: `build/distributions/litlupe-<version>-signed.zip`.
-- **Publish**: update `changeNotes` in `build.gradle.kts`, set `PUBLISH_TOKEN`, and run `./gradlew publishPlugin`.
+### Sign a reviewed build on macOS
+
+Use a clean checkout of the intended release commit. Update the independent version and change notes in `build.gradle.kts` before committing. From this directory, set `JAVA_HOME` to JDK 25 and use OpenSSL 3 or later.
+
+```sh
+git rev-parse HEAD
+./gradlew check inspectZip
+unsigned=build/distributions/litlupe-1.0.1.zip
+shasum -a 256 "$unsigned"
+```
+
+Review the archive and record its SHA-256 with the commit. Pass that digest explicitly to the standalone signer, replacing the example placeholder.
+
+```sh
+./release.sh sign "$unsigned" "REVIEWED_SHA256"
+```
+
+The signer checks the SHA-256 of the certificate, the input archive and JetBrains Marketplace ZIP Signer 0.1.45. It reads `private.pem` (encrypted) and `chain.crt` from `~/Library/Application Support/LitLupe/signing/`. The macOS Keychain service `io.github.litlupe.intellij.signing`, account `release`, supplies the password to OpenSSL. The decrypted key travels through a pipe to the signer. Gradle receives no signing credentials. The script verifies the signature before writing the adjacent `-signed.zip` and refuses to overwrite an existing file.
+
+### Test a signed ZIP with a public npm release
+
+Use the [editor test prerequisites](#editor-end-to-end-tests) and the original build environment, including OS and JDK patch version. JAR manifests contain these values. Verification requires only the public certificate, which can also be supplied via `LITLUPE_CERTIFICATE`. The script downloads the signer from Maven Central unless `LITLUPE_ZIP_SIGNER` points to a local copy. The same pinned hashes apply in both cases.
+
+```sh
+signed=build/distributions/litlupe-1.0.1-signed.zip
+./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.0
+./release.sh verify "$signed"
+```
+
+Supply both properties together. The runner verifies a copy of the signed ZIP, installs it in an isolated IDEA profile, compares its installed files with the checkout build and runs the same editor scenarios against the exact published server version. Each scenario records the archive digest, npm sources and package integrity in `versions.txt`. Compare the final verified digest with that record before uploading. The harness uses JetBrains Starter and does not exercise the plugin manager trust dialog.

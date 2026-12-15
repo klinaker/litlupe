@@ -81,7 +81,7 @@ sealed class EditorTest(
     protected val actions = report / "actions.txt"
 
     protected fun scenario(test: () -> Unit) {
-        actions.writeText("${javaClass.simpleName} using ${System.getProperty("path.to.build.plugin")}\n")
+        actions.writeText("${javaClass.simpleName} using $pluginArchive\n")
         (session.root.parent / "versions.txt").copyTo(report / "versions.txt")
         session.runScenario(project, report) { processes ->
             driver = this

@@ -34,6 +34,7 @@ enum class Fixture {
     RENAME,
     NAVIGATION,
     QUICK_FIX,
+    MISSING_IMPORT,
     COMPLETION,
     EVENTS,
     DECLARATION,
@@ -54,6 +55,10 @@ enum class Fixture {
 
             STARTUP, QUICK_FIX -> {
                 file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
+            }
+
+            MISSING_IMPORT -> {
+                file.writeText(text.replace("import './button.js';\n\n", ""))
             }
 
             // Start with the prefix in the document so auto-popup cannot race explicit completion.

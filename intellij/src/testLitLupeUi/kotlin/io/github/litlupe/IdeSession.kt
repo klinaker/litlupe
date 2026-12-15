@@ -44,6 +44,7 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.zip.ZipFile
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.div
@@ -252,11 +253,45 @@ private fun createContext(
     )
 }
 
+internal val pluginArchive: Path =
+    Path.of(System.getProperty("litlupe.release.zip", System.getProperty("path.to.build.plugin")))
+
+private fun IDETestContext.verifyRelease() {
+    // Bind the installed JARs to the unsigned build from this checkout, including searchable options.
+    ZipFile(System.getProperty("path.to.build.plugin")).use { build ->
+        val jars =
+            build
+                .entries()
+                .asSequence()
+                .filterNot { it.isDirectory }
+                .toList()
+        check(jars.isNotEmpty())
+        val installed = sourcesInPlugin(paths.pluginsDir.resolve("litlupe"))
+        check(installed == jars.map { paths.pluginsDir.resolve(it.name) }.toSet()) { "Unexpected release files" }
+        for (jar in jars) {
+            val file = paths.pluginsDir.resolve(jar.name)
+            check(file.toFile().readBytes().contentEquals(build.getInputStream(jar).readBytes())) {
+                "Installed ${jar.name} differs from the current build"
+            }
+            println("Confirmed release payload: ${jar.name}")
+        }
+    }
+}
+
+private fun sourcesInPlugin(root: Path) =
+    root
+        .toFile()
+        .walkTopDown()
+        .filter { it.isFile }
+        .map { it.toPath() }
+        .toSet()
+
 private fun IDETestContext.configureIde(): DriverOptions {
     // Avoid Toolbox reconnects at shutdown and inline ML settings writes.
     PluginConfigurator(this)
         .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line")
-        .installPluginFromPath(Path.of(System.getProperty("path.to.build.plugin")))
+        .installPluginFromPath(pluginArchive)
+    if (System.getProperty("litlupe.release.zip") != null) verifyRelease()
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
     // On first shutdown, IU-263 can try to persist the Windows-only profiler on macOS.
