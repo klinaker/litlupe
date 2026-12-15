@@ -45,4 +45,13 @@ jobs:
         run: node scripts/check-release.mjs
 
       - name: Publish packages
-        run: pnpm publish -r --provenance --tag latest
+        id: publish
+        run: pnpm publish -r --provenance --tag latest --report-summary
+
+      - name: Save npm publication summary
+        if: always() && steps.publish.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-publication-${{ github.run_attempt }}
+          path: pnpm-publish-summary.json
+          if-no-files-found: error
