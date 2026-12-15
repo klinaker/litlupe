@@ -229,7 +229,9 @@ export function startLitLanguageServer(
 						const previous = state.inputs;
 						state.inputs = event.files;
 						for (const { key, owner } of buffers.values()) {
-							if (owner !== project && !previous.has(key) && state.inputs.has(key)) {
+							// Imports can switch between two paths to the same physical file.
+							const input = state.inputs.get(key);
+							if (owner !== project && input && previous.get(key) !== input) {
 								state.session.discoveredImport();
 								break;
 							}

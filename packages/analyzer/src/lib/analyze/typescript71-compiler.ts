@@ -21,7 +21,7 @@ import type {
 	BindingComparisonOptions,
 } from './compiler-interface.js';
 
-import { signaturesAssignable } from './compare-signatures.js';
+import { compareConstituents, compareObjects, compareArrays } from './compare-structure.js';
 import { GenericTypeViews } from './generic-type.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
@@ -689,20 +689,6 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 					: 'leaf';
 	}
 
-	arrayElementType(type: CompilerType): CompilerType | undefined {
-		const view = this._genericViews?.get(type);
-		const native = this.operand(view?.type ?? type);
-		if (!('flags' in native)) {
-			return native.kind === 'array' ? native.element : undefined;
-		}
-		const element = this.checker.getIndexTypeOfType(native, this.sync.IndexKind.Number);
-		if (!element) {
-			return undefined;
-		}
-		const result = this.wrapType(element);
-		return view ? this.genericViews.create(result, view.bindings) : result;
-	}
-
 	isReadonlyArray(type: CompilerType): boolean {
 		const value = this.operand(this._genericViews?.get(type)?.type ?? type);
 		return (
@@ -798,10 +784,10 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 			: [];
 	}
 
-	typeArguments(type: CompilerType): readonly CompilerType[] {
+	typeArguments(type: CompilerType, mode?: 'elements'): readonly CompilerType[] {
 		const view = this._genericViews?.get(type);
 		if (view) {
-			return this.typeArguments(view.type).map((child) =>
+			return this.typeArguments(view.type, mode).map((child) =>
 				this.genericViews.create(child, view.bindings),
 			);
 		}
@@ -809,7 +795,7 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		if (!('flags' in value)) {
 			return value.kind === 'array' ? [value.element] : [];
 		}
-		const alias = value.getAliasTypeArguments();
+		const alias = mode === 'elements' ? [] : value.getAliasTypeArguments();
 		return (
 			alias.length > 0 ? alias : value.isTypeReference() ? this.checker.getTypeArguments(value) : []
 		).map((type) => this.wrapType(type));
@@ -997,46 +983,32 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		if (custom != null) {
 			return custom;
 		}
-		const vi = this.typeInfo(value),
-			ti = this.typeInfo(target);
-		if (vi.kind === 'never') {
-			return true;
+		const compare = (v: CompilerType, t: CompilerType) => this.isAssignableTo(v, t, options);
+		const compound = compareConstituents(this, value, target, compare, options.javascript);
+		if (typeof compound === 'boolean') {
+			return compound;
 		}
-		if (ti.kind === 'never') {
-			return false;
-		}
-		if (vi.kind === 'any' || ti.kind === 'any' || ti.kind === 'unknown') {
-			return true;
-		}
-		if (options.javascript && (vi.kind === 'null' || vi.kind === 'undefined')) {
-			return true;
-		}
-		if (vi.kind === 'union') {
-			return this.constituents(value).every((child) => this.isAssignableTo(child, target, options));
-		}
-		if (ti.kind === 'union') {
-			return this.constituents(target).some((child) => this.isAssignableTo(value, child, options));
-		}
-		if (ti.kind === 'intersection') {
-			return this.constituents(target).every((child) => this.isAssignableTo(value, child, options));
-		}
+		const { vi, ti } = compound;
 		if (vi.kind === 'intersection') {
-			return this.constituents(value).some((child) => this.isAssignableTo(child, target, options));
+			return this.constituents(value).some((child) => compare(child, target));
 		}
 		if (!('flags' in t) && t.kind === 'object') {
 			return true;
 		}
-		if (
-			options.javascript &&
-			'flags' in v &&
-			'flags' in t &&
-			vi.kind === 'object' &&
-			ti.kind === 'object'
-		) {
-			return this.isAssignableJavaScript(value, target, options);
-		}
 		if ('flags' in v && 'flags' in t) {
-			return false;
+			if (!options.javascript || vi.kind !== 'object' || ti.kind !== 'object') {
+				return false;
+			}
+			const key = `${v.id}:${t.id}`;
+			if (this.javascriptComparisons.has(key)) {
+				return true;
+			}
+			this.javascriptComparisons.add(key);
+			try {
+				return compareObjects(this, value, target, compare, true);
+			} finally {
+				this.javascriptComparisons.delete(key);
+			}
 		}
 		if (ti.kind === 'literal') {
 			return vi.kind === 'literal' && vi.literal === ti.literal;
@@ -1044,79 +1016,10 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		if (vi.kind === 'literal') {
 			return typeof vi.literal === ti.kind;
 		}
-		if (!('flags' in t) && t.kind === 'array') {
-			if (!('flags' in v) && v.kind === 'array') {
-				return this.isAssignableTo(v.element, t.element, options);
-			}
-			if ('flags' in v && (this.checker.isArrayType(v) || v.isTupleType())) {
-				return this.typeArguments(value).every((child) =>
-					this.isAssignableTo(child, t.element, options),
-				);
-			}
-			return false;
-		}
-		if (!('flags' in v) && v.kind === 'array' && 'flags' in t && this.checker.isArrayType(t)) {
-			const [element] = this.typeArguments(target);
-			return element != null && this.isAssignableTo(v.element, element, options);
+		if (this.genericShape(target) === 'array') {
+			return compareArrays(this, value, target, compare);
 		}
 		return vi.kind === ti.kind && vi.kind !== 'object' && vi.kind !== 'typeParameter';
-	}
-
-	private isAssignableJavaScript(
-		value: CompilerType,
-		target: CompilerType,
-		options: BindingComparisonOptions,
-	): boolean {
-		const key = `${this.requiredNative(value).id}:${this.requiredNative(target).id}`;
-		if (this.javascriptComparisons.has(key)) {
-			return true;
-		}
-		this.javascriptComparisons.add(key);
-		try {
-			const compare = (value: CompilerType, target: CompilerType) =>
-				this.isAssignableTo(value, target, options);
-			const targetShape = this.genericShape(target),
-				valueShape = this.genericShape(value);
-			if (targetShape === 'unsupported' || valueShape === 'unsupported') {
-				return true;
-			}
-			if (['array', 'tuple'].includes(targetShape)) {
-				if (!['array', 'tuple'].includes(valueShape)) {
-					return false;
-				}
-				const ta = this.typeArguments(target),
-					va = this.typeArguments(value);
-				return targetShape === 'array'
-					? va.every((child) => compare(child, ta[0]))
-					: ta.length === va.length && ta.every((child, index) => compare(va[index], child));
-			}
-			for (const kind of ['call', 'construct'] as const) {
-				if (!signaturesAssignable(this, kind, value, target, compare, true)) {
-					return false;
-				}
-			}
-			for (const property of this.properties(target)) {
-				const info = this.symbolInfo(property),
-					member = this.property(value, info.name);
-				if (!member) {
-					if (info.isOptional) {
-						continue;
-					}
-					return false;
-				}
-				if (!info.isOptional && this.symbolInfo(member).isOptional) {
-					return false;
-				}
-				const an = this.declarations(property)[0],
-					bn = this.declarations(member)[0];
-				if (an && bn && !compare(this.typeOfSymbol(member, bn), this.typeOfSymbol(property, an))) {
-					return false;
-				}
-			}
-			return true;
-		} finally {
-			this.javascriptComparisons.delete(key);
-		}
 	}
 
 	contains(type: CompilerType, kind: CompilerPrimitive): boolean {

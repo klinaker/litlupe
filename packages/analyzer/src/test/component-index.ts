@@ -110,6 +110,12 @@ tsTest(
 		const contract =
 			'class Contract extends HTMLElement { shared = ""; extra = 1; } interface HTMLElementTagNameMap { "x-widget": Contract }';
 		check('registration only');
+		replace(map, 'interface Widget { extra: number }');
+		check('class augmentation', 'extra');
+		replace(map, 'interface Widget { revised: number }');
+		check('updated augmentation', 'revised');
+		replace(map, '');
+		check('removed augmentation');
 		replace(map, 'interface HTMLElementTagNameMap { "x-widget": Widget }');
 		check('add map for the same class');
 		replace(map, '');
@@ -245,19 +251,33 @@ tsTest('Removing selected user tags through the public store preserves other lay
 	expect(store.getHtmlTag('x-widget')?.declaration?.sourceFile.fileName).toBe(registration);
 });
 
-tsTest('Importing only the type map does not load a separate runtime registration', () => {
-	const { analyzer } = prepareAnalyzer(
-		[
-			{ fileName: app, text: 'import "./map"; html`<x-widget></x-widget>`;' },
-			{ fileName: map, text: 'interface HTMLElementTagNameMap { "x-widget": Widget }' },
-			{ fileName: registration, text: widget },
-		],
-		{ rules: { 'no-missing-import': true } },
-	);
-	expect(analyzer.getDiagnosticsInFile(app).map((d) => d.message)).toEqual([
-		'Missing import for <x-widget>',
-	]);
-});
+for (const [kind, source] of [
+	['separate runtime', widget],
+	[
+		'factory',
+		'class Widget extends HTMLElement {} declare function createWidget(): typeof Widget; customElements.define("x-widget", createWidget());',
+	],
+] as const) {
+	tsTest(`Importing only the type map does not load a ${kind} registration`, () => {
+		const text = 'import "./map"; html`<x-widget></x-widget>`;';
+		const { analyzer } = prepareAnalyzer(
+			[
+				{ fileName: app, text },
+				{ fileName: map, text: 'interface HTMLElementTagNameMap { "x-widget": Widget }' },
+				{ fileName: registration, text: source },
+			],
+			{ rules: { 'no-missing-import': true } },
+		);
+		expect(analyzer.getDiagnosticsInFile(app).map((d) => d.message)).toEqual([
+			'Missing import for <x-widget>',
+		]);
+		const start = text.indexOf('x-widget');
+		const fixes = analyzer.getCodeFixesAtPositionRange(app, { start, end: start + 7 });
+		expect(fixes.flatMap((fix) => fix.actions.map((action) => action.newText))).toContain(
+			'\nimport "./widget";\n',
+		);
+	});
+}
 
 tsTest('Removing the DOM library clears built-in declarations and inherited members', () => {
 	const text = 'html`<button></button><x-widget></x-widget>`;';
@@ -327,4 +347,56 @@ tsTest('Re-resolve restored heritage and undo across cancelled discovery', () =>
 	expect(polls).toBe(2);
 	expect(update(initial), 'undo').toEqual(expected);
 	expect(context.definitionStore.getDefinitionForTagName('x-widget')).toBeDefined();
+});
+
+for (const kind of ['named', 'default']) {
+	tsTest(`A ${kind} re-export can change the class used by a surviving registration`, () => {
+		const compile = (module: string) =>
+			prepareAnalyzer([
+				{ fileName: app, text: 'html`<x-widget .shared=${1}></x-widget>`;' },
+				{
+					fileName: registration,
+					text: `import ${kind === 'named' ? '{Widget}' : 'Widget'} from "./index"; customElements.define("x-widget",Widget);`,
+				},
+				{
+					fileName: '/index.ts',
+					text:
+						kind === 'named'
+							? `export {Widget} from "./${module}";`
+							: `import {Widget} from "./${module}"; export default Widget;`,
+				},
+				{ fileName: '/one.ts', text: 'export class Widget extends HTMLElement { shared=1; }' },
+				{ fileName: '/two.ts', text: 'export class Widget extends HTMLElement { shared=""; }' },
+			]).context.compiler;
+		const host = { ts: getCurrentTsModule(), compiler: compile('one') };
+		const warm = new DefaultLitLupeContext(host);
+		const observe = (context: DefaultLitLupeContext) =>
+			new LitLupe(context).getDiagnosticsInFile(app).map((d) => d.message);
+		expect(observe(warm)).toEqual([]);
+		host.compiler = compile('two');
+		warm.invalidateFiles(['/index.ts']);
+		const fresh = observe(new DefaultLitLupeContext(host));
+		expect(fresh).toEqual(["Type '1' is not assignable to 'string'"]);
+		expect(observe(warm)).toEqual(fresh);
+	});
+}
+tsTest('An edit next to a tag map keeps unrelated map contributions intact', () => {
+	const compile = (suffix: string) =>
+		prepareAnalyzer([
+			{
+				fileName: app,
+				text: 'interface HTMLElementTagNameMap {"x-button":HTMLButtonElement}' + suffix,
+			},
+			{ fileName: map, text: 'interface HTMLElementTagNameMap {"x-other":HTMLButtonElement}' },
+		]).context.compiler;
+	const host = { ts: getCurrentTsModule(), compiler: compile('') };
+	const warm = new DefaultLitLupeContext(host);
+	const analyzer = new LitLupe(warm);
+	analyzer.getDiagnosticsInFile(app);
+	const original = warm.definitionStore.getAnalysisResultForFile({ fileName: map });
+	expect(original).toBeDefined();
+	host.compiler = compile('\n// changed');
+	warm.invalidateFiles([app]);
+	analyzer.getDiagnosticsInFile(app);
+	expect(original === warm.definitionStore.getAnalysisResultForFile({ fileName: map })).toBe(true);
 });

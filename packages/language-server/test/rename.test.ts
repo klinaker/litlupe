@@ -21,7 +21,7 @@ async function fixture(
 	t: TestContext,
 	compilerBackend: string,
 	legacy = false,
-	initial: 'normal' | 'missing' | 'alias' = 'normal',
+	initial: 'normal' | 'missing' | 'alias' | 'switch' = 'normal',
 ) {
 	const root = mkdtempSync(path.join(tmpdir(), 'lit-rename-'));
 	const stdio = startStdioClient();
@@ -45,9 +45,11 @@ async function fixture(
 		initial === 'missing'
 			? pathToFileURL(path.join(root, 'nested/widget.ts')).href
 			: file('nested/widget.ts', widget);
-	if (initial === 'alias') {
+	if (initial === 'alias' || initial === 'switch') {
 		symlinkSync(path.join(root, 'nested/widget.ts'), path.join(root, 'linked.ts'));
-		file('tsconfig.json', '{"files":["app.ts","linked.ts"]}');
+		if (initial === 'alias') {
+			file('tsconfig.json', '{"files":["app.ts","linked.ts"]}');
+		}
 	}
 	const backends = new Set<string>();
 	client.onNotification('litlupe/project', ({ backend }) => backends.add(backend));
@@ -190,6 +192,34 @@ for (const backend of ['automatic', 'typescript6']) {
 				[f.uri, 7, linked, linked.replaceAll('x-__0_', 'x-new')],
 				[f.target, 7, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
 			]);
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} switches the import of an open buffer to its symlink`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend, false, 'switch');
+			await f.open(f.target, unsaved);
+			const linked = app.replace('"./nested/widget"', '"./linked"       ');
+			for (const [text, version] of [
+				[app, 7],
+				[linked, 8],
+				[app, 9],
+			] as const) {
+				if (version > 7) {
+					await f.client.sendNotification('textDocument/didChange', {
+						textDocument: { uri: f.uri, version },
+						contentChanges: [{ text }],
+					});
+				}
+				const edit = await f.rename('x-__0_');
+				assert.ok(edit);
+				apply(edit, [
+					[f.uri, version, text, text.replaceAll('x-__0_', 'x-new')],
+					[f.target, 7, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
+				]);
+			}
 			await f.shutdown();
 		},
 	);

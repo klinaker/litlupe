@@ -66,9 +66,17 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		return this.files.get(sourceFile.fileName)?.result;
 	}
 
-	*unresolvedFiles(): Iterable<string> {
+	*filesToRecheck(reexportsChanged: boolean): Iterable<string> {
 		for (const [fileName, { result }] of this.files) {
-			if (result.hasUnresolvedDefinitions && !fileName.endsWith('lib.dom.d.ts')) {
+			if (fileName.endsWith('lib.dom.d.ts')) {
+				continue;
+			}
+			// Re-export edits can redirect a constructor or base class while both files
+			// stay in the program. Revisit cross-file definitions without a second import graph.
+			if (
+				result.hasUnresolvedDefinitions ||
+				(reexportsChanged && result.componentDefinitions.some((d) => definitionFiles(d).size > 1))
+			) {
 				yield fileName;
 			}
 		}

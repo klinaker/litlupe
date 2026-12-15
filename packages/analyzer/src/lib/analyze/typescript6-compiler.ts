@@ -148,17 +148,6 @@ export class TypeScript6CompilerOperation
 					: 'leaf';
 	}
 
-	arrayElementType(type: CompilerType): CompilerType | undefined {
-		const view = this._genericViews?.get(type);
-		const native = this.nativeType(type);
-		const element = native && this.checker.getIndexTypeOfType(native, this.ts.IndexKind.Number);
-		if (!element) {
-			return undefined;
-		}
-		const result = this.importType(element);
-		return view ? this.genericViews.create(result, view.bindings) : result;
-	}
-
 	isReadonlyArray(type: CompilerType): boolean {
 		const native = this.nativeType(type);
 		return (
@@ -226,11 +215,22 @@ export class TypeScript6CompilerOperation
 			: (this.unions.get(type) ?? super.constituents(type));
 	}
 
-	override typeArguments(type: CompilerType): readonly CompilerType[] {
+	override typeArguments(type: CompilerType, mode?: 'elements'): readonly CompilerType[] {
 		const view = this._genericViews?.get(type);
-		return view
-			? this.typeArguments(view.type).map((child) => this.genericViews.create(child, view.bindings))
-			: super.typeArguments(type);
+		if (view) {
+			return this.typeArguments(view.type, mode).map((child) =>
+				this.genericViews.create(child, view.bindings),
+			);
+		}
+		if (mode === 'elements') {
+			const native = this.nativeType(type);
+			if (native) {
+				return this.checker
+					.getTypeArguments(native as TypeReference)
+					.map((child) => this.importType(child));
+			}
+		}
+		return super.typeArguments(type);
 	}
 
 	override properties(type: CompilerType): readonly CompilerSymbol[] {

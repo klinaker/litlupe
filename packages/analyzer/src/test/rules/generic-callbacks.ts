@@ -29,6 +29,17 @@ for (const strictFunctionTypes of [true, false]) {
 				['aliasRest', 'callback', '...rows: Rows<string>', false],
 				['aliasTarget', 'rows', 'row: {value:string}', true],
 				['wrongAliasTarget', 'rows', 'v: string', false],
+				['arrayAlias', 'batch', 'rows: { value: string }[]', true],
+				['wrongArrayAlias', 'batch', 'rows: string[]', false],
+				['optionalField', 'batch', 'rows: { value?: string }[]', true],
+				['missingField', 'batch', 'rows: { value: string, extra: number }[]', !strictFunctionTypes],
+				['readonlyInput', 'readonlyBatch', 'rows: readonly string[]', true],
+				['mutableInput', 'readonlyBatch', 'rows: string[]', !strictFunctionTypes],
+				['tupleInput', 'tuple', 'pair: [string, number]', true],
+				['requiresTuple', 'list', 'pair: [string]', !strictFunctionTypes],
+				['tupleAlias', 'pairAlias', 'pair: [string, number]', true],
+				['wrongTupleAlias', 'pairAlias', 'pair: string[]', false],
+				['wrongTuple', 'tuple', 'pair: [number, string]', false],
 				['bothRest', 'group', '...values: string[]', true],
 				['wrongBothRest', 'group', '...values: number[]', false],
 				['tupleRest', 'callback', '...args: [string, number?]', true],
@@ -48,10 +59,16 @@ for (const strictFunctionTypes of [true, false]) {
 			const text = `
 export {};
 declare function html(parts: TemplateStringsArray, ...values: unknown[]): unknown;
+type Pair<U> = [U, number];
 type Rows<U> = Array<{value:U}>;
 class Picker<T> extends HTMLElement {
 	items!: T[];
 	rows!: (...rows:Rows<T>)=>void;
+	batch!: (rows: Rows<T>) => void;
+	readonlyBatch!: (rows: readonly T[]) => void;
+	tuple!: (pair: [T,number]) => void;
+	list!: (list: T[]) => void;
+	pairAlias!: (pair: Pair<T>) => void;
 	transform!: (v: T) => T;
 	callback!: (v: T) => void;
 	indexed!: (v: T, index?: number) => void;
