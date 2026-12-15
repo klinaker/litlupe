@@ -4,8 +4,8 @@
     <vendor url="https://github.com/klinaker">klinaker</vendor>
     <description><![CDATA[
         <p>Language intelligence for Lit templates and Web Components. Independently maintained by klinaker.</p>
-        <p>The plugin starts the project-local @litlupe/language-server over LSP. It does not replace the JavaScript plugin's TypeScript highlighting, completion, or diagnostics.</p>
-        <p>HTML, SVG, and CSS highlighting for the <code>html</code>, <code>svg</code>, and <code>css</code> tags imported from <code>lit</code> is a language injection, so it does not depend on the language server.</p>
+        <p>Get diagnostics, completion, hover information, navigation, rename and quick fixes in Lit templates.</p>
+        <p>Install <code>@litlupe/language-server</code> in your project. LitLupe starts it over LSP in trusted projects. Keep the IDE's TypeScript service enabled for ordinary TypeScript editing.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.lang</depends>

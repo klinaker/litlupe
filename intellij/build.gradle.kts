@@ -45,7 +45,7 @@ intellijPlatform {
             <ul>
                 <li>First release of the LitLupe bridge. Starts the project-local <code>@litlupe/language-server</code> over LSP for Lit template diagnostics, completion, hover, definitions, rename and quick fixes.</li>
                 <li>Discovers the server from the nearest package that declares it, including nested packages in monorepos. Supports npm, pnpm and Yarn with <code>node_modules</code>.</li>
-                <li>HTML, SVG and CSS injection for <code>lit</code> <code>html</code>, <code>svg</code> and <code>css</code> tagged templates, independent of the server.</li>
+                <li>Navigate to a custom element's declaration or rename its tag across the project from an opening or closing tag.</li>
                 <li>Settings under <b>Languages &amp; Frameworks | LitLupe</b> for automatic startup, injection, restart and local overrides of the shared <code>.litluperc.json</code> configuration.</li>
                 <li>Notifies when the server falls back from the TypeScript 7.1 backend to TypeScript 6.</li>
                 <li>Replaces the <code>com.jackolope.lit</code> plugin. Disable it before enabling LitLupe.</li>

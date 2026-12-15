@@ -1,6 +1,6 @@
 # LitLupe for IntelliJ
 
-IntelliJ IDEA Ultimate and WebStorm plugin (2026.1.4–2026.3) that connects projects with `@litlupe/language-server` over LSP and provides HTML, SVG, and CSS language injection for `lit` templates. See the [setup and configuration guide](../README.md#editor-setup).
+LitLupe connects IntelliJ IDEA Ultimate and WebStorm (2026.1.4–2026.3) to the project-local `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. See the [setup and configuration guide](../README.md#editor-setup).
 
 The plugin is versioned independently from the npm packages. Its ZIP contains only the Kotlin bridge and IDE resources; each project supplies `@litlupe/language-server` and Node.js 24 or 26 on Linux or macOS.
 

@@ -17,8 +17,8 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.lang.Language
 
 /**
- * Highlights lit's html, svg, and css tagged templates without the language server.
- * The tag must be an import from a standard Lit package.
+ * Attempts injection only when the tag reference resolves within a Lit import.
+ * Resolution can instead lead directly to the exported declaration.
  */
 class LitTemplateInjector : MultiHostInjector {
     override fun elementsToInjectIn(): List<Class<out PsiElement>> = listOf(JSStringTemplateExpression::class.java)
