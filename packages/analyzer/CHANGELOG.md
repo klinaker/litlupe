@@ -1,5 +1,9 @@
 # @litlupe/analyzer
 
+## 1.0.2
+
+- Install `@litlupe/web-component-analyzer` at the exact same version as the analyzer.
+
 ## 1.0.1
 
 - Place missing imports on their own lines after shebangs and directive prologues such as `"use client"`.

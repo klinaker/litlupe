@@ -1,5 +1,9 @@
 # @litlupe/language-server
 
+## 1.0.2
+
+- Install the matching `@litlupe/analyzer` so the missing-import fix from 1.0.1 reaches editors when you upgrade the server.
+
 ## 1.0.0
 
 - Run `litlupe-lsp --stdio` in JavaScript and TypeScript projects for template diagnostics, completions, hover information and quick fixes.

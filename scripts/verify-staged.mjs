@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { checkoutCommit, checkRelease, read, verifyStages } from './release-plan.mjs';
+import { checkoutCommit, read, verifyStages } from './release-plan.mjs';
 
 function inspect({ stageId, name, version }) {
 	const cwd = mkdtempSync(join(tmpdir(), 'litlupe-stage-'));
@@ -34,7 +34,6 @@ assert(
 	'Usage: node scripts/verify-staged.mjs PLAN.json [--partial] SUMMARY.json',
 );
 const plan = read(planFile);
-checkRelease(plan.packages);
 const evidence = read(files[0]);
 verifyStages(plan, evidence, checkoutCommit(), inspect, partial);
 for (const { name, version, stageId } of evidence.publishedPackages) {

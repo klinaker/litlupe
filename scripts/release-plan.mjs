@@ -16,7 +16,7 @@ export const versions = new Map(
 	}),
 );
 
-export function checkRelease(packages) {
+function checkRelease(packages) {
 	assert.deepEqual(
 		packages.map(({ name }) => name).sort(),
 		[...versions.keys()].sort(),
@@ -44,6 +44,7 @@ function fingerprints(entries) {
 
 export function checkPlan(plan, entries, commit, partial = false) {
 	assert.equal(plan.commit, commit, 'Run from the approved release commit');
+	checkRelease(plan.packages);
 	let packages = plan.packages;
 	if (partial) {
 		// Select only from the original manifest. Never use summary hashes as the baseline.
