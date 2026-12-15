@@ -1,6 +1,7 @@
 import type {
 	Connection,
 	CancellationToken,
+	FileEvent,
 	CompletionItem,
 	CompletionList,
 	Hover,
@@ -10,16 +11,14 @@ import type {
 } from 'vscode-languageserver/node';
 
 import {
-	readLitLupeConfigFromCompilerOptions,
 	readConfig,
+	readTsConfig,
 	makeConfig,
 	mergeConfig,
 	configPaths,
-	watchConfig,
 	type ProjectOptions,
 } from '@litlupe/analyzer/config';
-import { parse } from 'jsonc-parser';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -45,7 +44,7 @@ import {
 	withWorkspaceCwd,
 } from './project-config.js';
 import { ProjectScheduler, AnalysisCancelled } from './project-scheduler.js';
-import { ProjectWatch } from './project-watch.js';
+import { pollFiles, ProjectWatch } from './project-watch.js';
 import { renameWorkspaceEdit } from './translate.js';
 
 export { findProjectConfig } from './project-config.js';
@@ -63,8 +62,8 @@ interface ProjectState {
 	session: ProjectScheduler;
 	active?: string;
 	shared?: ProjectOptions;
-	configText?: string;
-	stop?: () => void;
+	configFiles: Map<string, string | undefined>;
+	configWatch: ReturnType<typeof pollFiles>;
 	inputs: Map<string, string>;
 }
 
@@ -96,13 +95,7 @@ export function startLitLanguageServer(
 		(message) => connection.console.warn(message),
 	);
 	const watchers = new ProjectWatch(
-		(project, event) => {
-			const file = filePathFromUri(event.uri);
-			if (file === project && !configure(project)) {
-				return;
-			}
-			projects.get(project)?.session.changedFiles([event]);
-		},
+		(project, event) => projects.get(project)?.session.changedFiles([event]),
 		(message) => connection.console.warn(message),
 	);
 
@@ -146,20 +139,9 @@ export function startLitLanguageServer(
 		} catch (error) {
 			connection.console.error(logErrorMessage(error));
 		}
-		const previous = state.configText;
-		state.configText = undefined;
-		let plugin: ProjectOptions | undefined;
-		try {
-			state.configText = readFileSync(project, 'utf8');
-			const options = parse(state.configText, [], {
-				allowTrailingComma: true,
-			})?.compilerOptions;
-			if (options) {
-				plugin = readLitLupeConfigFromCompilerOptions(options);
-			}
-		} catch (error) {
-			connection.console.warn(logErrorMessage(error));
-		}
+		const previous = state.configFiles;
+		const { plugin, files } = readTsConfig(project);
+		state.configFiles = files;
 		const settings = withWorkspaceCwd(mergeConfig(plugin, state.shared, config), workspaceRoot);
 		const wasDisabled = state.session.settings.disable;
 		state.session.configure(settings);
@@ -175,14 +157,30 @@ export function startLitLanguageServer(
 			}
 		}
 		publish(project);
-		// Directory watchers may report a config's creation after its worker has already started.
-		return previous !== state.configText;
+		watchSettings(project, state);
+		// A client batch, the compiler and polling may observe the same change.
+		// Forward it on the first read, even when another settings file triggered it.
+		state.session.changedFiles(configChanges(previous, files));
 	}
 
 	function watchSettings(project: string, state: ProjectState) {
-		if (!dynamicWatchedFiles && !state.stop) {
-			state.stop = watchConfig(path.dirname(project), () => configure(project), workspaceRoot);
+		// Config files can be outside the client glob, or disable a project
+		// before it has a worker. Poll only the resolved paths and candidates.
+		const files = new Set(state.configFiles.keys());
+		if (!dynamicWatchedFiles) {
+			for (const file of configPaths(path.dirname(project), workspaceRoot)) {
+				files.add(file);
+			}
 		}
+		state.configWatch.update(files);
+	}
+
+	function watchInputs(project: string, state: ProjectState) {
+		const files =
+			state.active === 'typescript71'
+				? [...state.inputs.values()].filter((file) => !state.configFiles.has(file))
+				: [];
+		watchers.update(project, files, dynamicWatchedFiles ? workspaceRoot : undefined);
 	}
 
 	function forget(project: string) {
@@ -191,7 +189,7 @@ export function startLitLanguageServer(
 			return;
 		}
 		projects.delete(project);
-		state.stop?.();
+		state.configWatch.close();
 		watchers.update(project, []);
 	}
 
@@ -222,7 +220,8 @@ export function startLitLanguageServer(
 					return;
 				}
 				const state = projects.get(project);
-				if (event.type === 'changed' && event.configChanged && !configure(project)) {
+				if (event.type === 'changed' && event.file && state?.configFiles.has(event.file)) {
+					configure(project);
 					return;
 				}
 				if (event.type === 'inputs') {
@@ -236,16 +235,15 @@ export function startLitLanguageServer(
 							}
 						}
 					}
-					watchers.update(
-						project,
-						event.watch ? [...event.files.values()] : [],
-						dynamicWatchedFiles ? workspaceRoot : undefined,
-					);
+					if (state?.active === 'typescript71') {
+						watchInputs(project, state);
+					}
 					return;
 				}
 				if ((event.type === 'ready' || event.type === 'fallback') && state) {
 					state.active =
 						event.type === 'ready' ? (event.backend ?? compilerBackend) : 'typescript6';
+					watchInputs(project, state);
 					publish(project);
 				}
 				receive(event);
@@ -270,8 +268,10 @@ export function startLitLanguageServer(
 					if (state) {
 						state.inputs.clear();
 						state.active = undefined;
+						if (!shuttingDown) {
+							watchInputs(project, state);
+						}
 					}
-					watchers.update(project, []);
 					// Let the Project worker close its API process before terminating the worker thread.
 					worker.postMessage({ type: 'dispose' });
 					const timeout = setTimeout(() => void worker.terminate(), 5_000);
@@ -364,10 +364,10 @@ export function startLitLanguageServer(
 					},
 				},
 			);
-			state = { session, inputs: new Map() };
+			const configWatch = pollFiles(() => configure(project));
+			state = { session, inputs: new Map(), configFiles: new Map(), configWatch };
 			projects.set(project, state);
 			configure(project);
-			watchSettings(project, state);
 		}
 		return state.session;
 	}
@@ -455,10 +455,7 @@ export function startLitLanguageServer(
 					}
 					for (const [project, state] of projects) {
 						watchSettings(project, state);
-						watchers.update(
-							project,
-							state.active === 'typescript71' ? [...state.inputs.values()] : [],
-						);
+						watchInputs(project, state);
 					}
 				});
 		}
@@ -489,25 +486,26 @@ export function startLitLanguageServer(
 			return [];
 		}
 		const key = fileIdentity(file);
-		if (isProjectConfig(file)) {
+		const isConfig = isProjectConfig(file);
+		if (isConfig) {
 			for (const uri of buffers.keys()) {
 				sessionFor(uri);
 			}
-			// A deleted child config is not an input of its new parent just because it is nearby.
-			return [...projects]
-				.filter(([project, state]) =>
-					project === file ? configure(project) : state.inputs.has(key),
-				)
-				.map(([project]) => project);
 		}
-		const owner = findProjectConfig(file);
+		const owner = isConfig ? undefined : findProjectConfig(file);
 		return [...projects]
-			.filter(
-				([project, state]) =>
+			.filter(([project, state]) => {
+				if (state.configFiles.has(file)) {
+					configure(project);
+					return false;
+				}
+				// A deleted child config is not an input of its new parent just because it is nearby.
+				return (
 					owner === project ||
 					state.inputs.has(key) ||
-					(created && file.startsWith(path.dirname(project) + path.sep)),
-			)
+					(created && !isConfig && file.startsWith(path.dirname(project) + path.sep))
+				);
+			})
 			.map(([project]) => project);
 	}
 
@@ -622,7 +620,7 @@ export function startLitLanguageServer(
 		watchers.close();
 		routing.close();
 		for (const state of projects.values()) {
-			state.stop?.();
+			state.configWatch.close();
 		}
 		await Promise.all(
 			[...projects.values()].map((state) => state.session.dispose()).concat([...closingWorkers]),
@@ -639,4 +637,20 @@ function isProjectConfig(file: string): boolean {
 
 function logErrorMessage(error: unknown): string {
 	return (error instanceof Error ? error.message : String(error)).replace(/^(?:Error:\s*)+/, '');
+}
+
+function configChanges(
+	previous: Map<string, string | undefined>,
+	current: Map<string, string | undefined>,
+): FileEvent[] {
+	const changes: FileEvent[] = [];
+	for (const [file, text] of current) {
+		if (previous.has(file) && previous.get(file) !== text) {
+			changes.push({
+				uri: pathToFileURL(file).href,
+				type: text === undefined ? 3 : previous.get(file) === undefined ? 1 : 2,
+			});
+		}
+	}
+	return changes;
 }

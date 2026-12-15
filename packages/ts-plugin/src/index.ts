@@ -30,18 +30,28 @@ const dirname = fileURLToPath(new URL('.', import.meta.url));
  * @param typescript
  */
 export function init({ typescript }: { typescript: typeof ts }): tsServer.server.PluginModule {
-	const refreshers = new Set<() => void>();
-	let host: Partial<LitLupeConfig> = {};
+	const refreshers = new Set<LitLupeTsPlugin['refresh']>();
+	let host: ProjectOptions | undefined;
 
 	return {
 		create: (info: tsServer.server.PluginCreateInfo) => {
-			// Check if the language service is already decorated
-			if ((info.languageService as any)[litLupePluginSymbol] != null) {
+			// tsserver passes the plugin entry itself, unless configurePlugin supplied an override.
+			const current = () => readLitLupeConfigFromCompilerOptions(info.project.getCompilerOptions());
+			const initial = current();
+			// A globally loaded plugin stays active even if a project removes its local entry.
+			const global = info.project.projectService.globalPlugins?.includes(info.config.name);
+			const direct: ProjectOptions | undefined = initial || global ? undefined : info.config;
+			const override: ProjectOptions =
+				host ?? (!direct && initial !== info.config ? info.config : {});
+			// A config reload creates a fresh plugin module around the same language service.
+			const previous = Reflect.get(info.languageService, litLupePluginSymbol);
+			if (previous != null) {
+				if (previous instanceof LitLupeTsPlugin) {
+					refreshers.add(previous.refresh);
+					previous.refresh(override);
+				}
 				return info.languageService;
 			}
-
-			// Save the current working directory
-			info.config.cwd = info.config.cwd || info.project.getCurrentDirectory();
 
 			// Extend existing language service with the plugin functions
 			try {
@@ -69,28 +79,33 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 
 				const directory = info.project.getCurrentDirectory();
 				let shared: ProjectOptions = {};
-				const refresh = () => {
+				let explicit = override;
+				const refresh = (next = explicit) => {
+					explicit = next;
 					try {
 						shared = readConfig(directory);
 					} catch (error) {
 						info.project.projectService.logger.info?.(String(error));
 					}
-					const pluginSettings = readLitLupeConfigFromCompilerOptions(
-						info.project.getCompilerOptions(),
+					context.updateConfig(
+						makeConfig(mergeConfig({ cwd: directory }, direct, current(), shared, explicit)),
 					);
-					context.updateConfig(makeConfig(mergeConfig(info.config, pluginSettings, shared, host)));
 					printDebugOnce?.();
 				};
 				refresh();
 
 				logger.verbose('Starting @litlupe/ts-plugin...');
 
-				const plugin = new LitLupeTsPlugin(info.languageService, context);
+				const plugin = new LitLupeTsPlugin(info.languageService, context, refresh);
 
-				const decoratedService = decorateLanguageService(info.languageService, plugin);
+				const decoratedService = decorateLanguageService(
+					info.languageService,
+					plugin,
+					() => context.config.disable || (!global && initial != null && current() == null),
+				);
 
 				// Save that we've extended this service to prevent extending it again
-				(decoratedService as any)[litLupePluginSymbol] = plugin;
+				Reflect.set(decoratedService, litLupePluginSymbol, plugin);
 
 				refreshers.add(refresh);
 				const stop = watchConfig(directory, () => {
@@ -119,7 +134,7 @@ export function init({ typescript }: { typescript: typeof ts }): tsServer.server
 		onConfigurationChanged(externalConfig?: Partial<LitLupeConfig>) {
 			host = externalConfig ?? {};
 			for (const refresh of refreshers) {
-				refresh();
+				refresh(host);
 			}
 		},
 	};

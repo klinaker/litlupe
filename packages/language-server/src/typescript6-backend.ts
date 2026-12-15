@@ -7,6 +7,7 @@ import type {
 	WatchCompilerHostOfConfigFile,
 	WatchOfConfigFile,
 } from 'typescript';
+import type { FileEvent } from 'vscode-languageserver/node';
 
 import { TypeScript6Compiler } from '@litlupe/analyzer';
 import { createRequire } from 'node:module';
@@ -14,6 +15,8 @@ import path from 'node:path';
 import bundledTypeScript from 'typescript';
 
 import type { CompilerBackend, TypeScriptModule } from './compiler-backend.js';
+
+import { filePathFromUri } from './project-config.js';
 
 /**
  * TypeScript 6 backend.
@@ -32,12 +35,12 @@ export class TypeScript6Backend implements CompilerBackend {
 	private readonly immediateTimers = new Map<number, () => void>();
 	private nextTimer = 1;
 	private snapshot: Program | undefined;
-	private readonly onDiskChange?: (configChanged: boolean) => void;
+	private readonly onDiskChange?: (file: string) => void;
 	private readonly watch: WatchOfConfigFile<SemanticDiagnosticsBuilderProgram>;
 
 	constructor(
 		configFile: string,
-		onDiskChange?: (configChanged: boolean) => void,
+		onDiskChange?: (file: string) => void,
 		typescriptModule?: TypeScriptModule,
 	) {
 		this.configFile = path.resolve(configFile);
@@ -53,7 +56,21 @@ export class TypeScript6Backend implements CompilerBackend {
 	}
 
 	/** Apply the latest Overlay batch and use one program/checker for the entire operation. */
-	withSnapshot<T>(overlays: ReadonlyMap<string, string | null>, run: () => T): T {
+	withSnapshot<T>(
+		overlays: ReadonlyMap<string, string | null>,
+		run: () => T,
+		changes: readonly FileEvent[] = [],
+	): T {
+		// The server may observe an inherited config before the compiler's own
+		// polling watcher. Apply it before binding this request's program.
+		const { Created, Changed, Deleted } = this.ts.FileWatcherEventKind;
+		const kinds = { 1: Created, 2: Changed, 3: Deleted };
+		for (const { uri, type } of changes) {
+			const file = filePathFromUri(uri);
+			if (file && /\.jsonc?$/i.test(file)) {
+				this.fire(this.normalize(file), kinds[type]);
+			}
+		}
 		for (const [file, text] of overlays) {
 			const key = this.normalize(file);
 			if (text == null) {
@@ -115,7 +132,7 @@ export class TypeScript6Backend implements CompilerBackend {
 						// TypeScript still receives it, but absent → absent is no disk change.
 						const nextContents = ts.sys.readFile(fileName);
 						if (present !== exists || contents !== nextContents) {
-							this.onDiskChange?.(key === this.normalize(this.configFile));
+							this.onDiskChange?.(fileName);
 						}
 						present = exists;
 						contents = nextContents;
@@ -140,7 +157,7 @@ export class TypeScript6Backend implements CompilerBackend {
 						callback(file);
 						this.flushProgramUpdates();
 						if (this.inputs !== before) {
-							this.onDiskChange?.(this.normalize(file) === this.normalize(this.configFile));
+							this.onDiskChange?.(file);
 						}
 					},
 					recursive,

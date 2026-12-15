@@ -4,11 +4,8 @@ import { dirname, join } from 'node:path';
 import type { LitCompiler } from '../analyze/compiler-interface.js';
 import type { LitLupeConfig } from '../analyze/litlupe-config.js';
 
-import {
-	compileCliFiles,
-	requiredCliCompilerOptions,
-	readLitLupeConfigFromTsConfig,
-} from '../analyze/typescript6-compiler.js';
+import { readTsConfig } from '../../config.js';
+import { compileCliFiles, requiredCliCompilerOptions } from '../analyze/typescript6-compiler.js';
 import { TypeScript71Project } from '../analyze/typescript71-project.js';
 
 export interface CliProject {
@@ -80,7 +77,7 @@ export function withCliProject(
 			files,
 			// TS7 retains only plugin names. Let the TS6 config parser resolve custom
 			// fields and extends precedence only for projects using a legacy Lit plugin.
-			config: project.hasLitLupePlugin ? readLitLupeConfigFromTsConfig(base) : undefined,
+			config: base && project.hasLitLupePlugin ? readTsConfig(base).plugin : undefined,
 		});
 	} finally {
 		project.dispose();

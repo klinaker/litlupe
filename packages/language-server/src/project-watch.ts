@@ -98,7 +98,7 @@ export class ProjectWatch {
 		};
 		const fallback = (error: unknown) => {
 			this.warn('Polling ' + dir + ': ' + String(error));
-			return pollFiles(changed);
+			return pollFiles((file) => changed(path.basename(file)));
 		};
 		try {
 			const watcher = watch(dir, { persistent: false }, (_, name) => changed(name));
@@ -127,7 +127,7 @@ export class ProjectWatch {
 	}
 }
 
-function pollFiles(changed: (name: string) => void) {
+export function pollFiles(changed: (file: string) => void) {
 	const listeners = new Map<string, () => void>();
 
 	function update(files: Set<string>) {
@@ -142,7 +142,7 @@ function pollFiles(changed: (name: string) => void) {
 			if (listeners.has(file)) {
 				continue;
 			}
-			const refresh = () => changed(path.basename(file));
+			const refresh = () => changed(file);
 			watchFile(file, { interval: 500, persistent: false }, refresh);
 			listeners.set(file, refresh);
 		}
