@@ -18,7 +18,7 @@ Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation to
 
 `current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets.
 
-On pull requests and pushes to `main`, [IntelliJ CI](../.github/workflows/intellij.yml) runs Kotlin checks and unit tests, verifies the plugin against the latest supported versions of IDEA and WebStorm and runs advisory editor tests on IDEA. For the full compatibility matrix and bridge checks, select **Actions → LitLupe IntelliJ → Run workflow** on GitHub.
+On pull requests and pushes to `main`, [IntelliJ CI](../.github/workflows/intellij.yml) runs Kotlin checks and unit tests, verifies the plugin against the latest supported versions of IDEA and WebStorm and runs advisory editor tests on IDEA. For the full compatibility matrix, select **Actions → LitLupe IntelliJ → Run workflow** on GitHub.
 
 From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:packed` to verify Kotlin server discovery against fresh npm and pnpm consumer installations.
 
@@ -66,7 +66,7 @@ Use separate checkouts for concurrent runs. Tests that interact with popups brin
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).
 
-The manual bridge job uploads the unsigned ZIP as `litlupe-unsigned`. Gradle publishing is blocked because it can fall back to an unsigned build. Upload the exact tested ZIP manually.
+Gradle publishing is blocked because it can fall back to an unsigned build. Upload the exact tested ZIP manually.
 
 ### Sign a reviewed build on macOS
 
