@@ -62,6 +62,8 @@ All web components in your code are analyzed using [web-component-analyzer](http
 
 #### no-unknown-tag-name
 
+If LitLupe recognizes the component, you can [navigate to its declaration or rename its tag across the project](../README.md#navigate-and-rename-custom-elements) without enabling this rule.
+
 Web components defined in libraries need to either extend the global `HTMLElementTagNameMap` (typescript definition file) or include the "@customElement tag-name" jsdoc on the custom element class.
 
 Below you will see an example of what to add to your library typescript definition files if you want type checking support for a given html tag name.
@@ -76,7 +78,9 @@ declare global {
 
 #### no-missing-import
 
-When using custom elements in HTML it is checked if the element has been imported and is available in the current context. It's considered imported if any imported module (or their imports) defines the custom element.
+This rule checks whether the current file imports the module that defines a known custom element, directly or through another import. List elements registered by your application at startup in `globalTags` to exempt them.
+
+The **Import** quick fix adds a side-effect import. With Node16 or NodeNext module resolution, it includes the emitted extension for relative imports. For example, a sibling `my-element.ts` becomes `import './my-element.js'`.
 
 The following example is considered a warning:
 
@@ -88,7 +92,7 @@ html`<my-element></my-element>`;
 The following example is not considered a warning:
 
 ```js
-import 'my-element.js';
+import './my-element.js';
 html`<my-element></my-element>`;
 ```
 
@@ -172,6 +176,8 @@ html`<input .value="${value}" type="button" />`;
 #### no-unknown-event
 
 Set `"no-unknown-event": "warn"` under `rules` in `.litluperc.json` to check listener names on known elements. LitLupe recognizes DOM events, component events declared with JSDoc such as `@fires item-saved`, events discovered in component code such as `this.dispatchEvent(new CustomEvent("item-saved"))`, and names listed in `globalEvents`.
+
+For a typo such as `@iinput`, the **Change event to '@input'** quick fix replaces just the event name. LitLupe omits the suggestion if the element already has an `@input` listener.
 
 The analyzer matches the exact template tag text. It checks `html` and `raw` by default. If you also use `html as view` or `import * as Lit from 'lit'`, set `"htmlTemplateTags": ["html", "raw", "view", "Lit.html"]` in `.litluperc.json`. IntelliJ's warning suppression follows the Lit import independently, so it can also recognize aliases and `svg` where the default analyzer settings skip the template.
 

@@ -4,4 +4,4 @@
 
 - Register `@litlupe/ts-plugin` in `tsconfig.json` for Lit template diagnostics, completions, hover information and quick fixes in TypeScript 6 editors that use `tsserver`.
 - Navigate to component declarations and rename custom element tags across files alongside TypeScript references.
-- Share analyzer rules through `.litluperc.json` and override them in the plugin configuration.
+- Share analyzer rules through `.litluperc.json`. Its settings take precedence over the plugin entry in `tsconfig.json`.
