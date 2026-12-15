@@ -8,6 +8,7 @@ type LanguageServiceMethod = (...args: any[]) => any;
 export function decorateLanguageService(
 	languageService: LanguageService,
 	plugin: LitLupeTsPlugin,
+	disabled: () => boolean,
 ): LanguageService {
 	const languageServiceExtension: Partial<LanguageService> = {
 		getCompletionsAtPosition: plugin.getCompletionsAtPosition.bind(plugin),
@@ -28,7 +29,7 @@ export function decorateLanguageService(
 		...languageServiceExtension,
 	};
 
-	// Make sure to call the old service if config.disable === true
+	// tsserver can keep using the decorated service even after removing a configured plugin.
 	for (const methodName of Object.getOwnPropertyNames(
 		languageServiceExtension,
 	) as (keyof LanguageService)[]) {
@@ -36,7 +37,7 @@ export function decorateLanguageService(
 		const oldMethod: LanguageServiceMethod = languageService[methodName]!;
 
 		decoratedLanguageService[methodName] = function () {
-			if (plugin.context.config.disable && oldMethod != null) {
+			if (disabled() && oldMethod != null) {
 				return oldMethod(...arguments);
 			}
 

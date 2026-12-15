@@ -18,6 +18,7 @@ type TsServerResponse = {
 type TsServerDiagnostics = Array<{
 	text?: string;
 	source?: string;
+	category?: string;
 }>;
 
 type PendingResponse = {
@@ -71,7 +72,10 @@ function makeFixture(): { directory: string; filePath: string } {
 	return { directory, filePath };
 }
 
-function startTsServer(directory: string): {
+function startTsServer(
+	directory: string,
+	globalPlugin = false,
+): {
 	send: (command: string, args: Record<string, unknown>) => Promise<TsServerResponse>;
 	stop: () => Promise<void>;
 	logPath: string;
@@ -81,6 +85,9 @@ function startTsServer(directory: string): {
 		process.execPath,
 		[
 			tsserverPath,
+			...(globalPlugin
+				? ['--globalPlugins', '@litlupe/ts-plugin', '--pluginProbeLocations', directory]
+				: []),
 			'--allowLocalPluginLoads',
 			'--disableAutomaticTypingAcquisition',
 			'--logFile',
@@ -218,6 +225,93 @@ async function waitForLog(logPath: string, text: string): Promise<string> {
 }
 
 describe('ts-plugin tsserver integration', () => {
+	it.each(['local', 'both', 'global'])(
+		'reloads inherited rules and honors configurePlugin (%s)',
+		async (mode) => {
+			const globalPlugin = mode !== 'local';
+			const { directory, filePath } = makeFixture();
+			const name = '@litlupe/ts-plugin';
+			const rules = (severity: string) => ({ rules: { 'no-unknown-tag-name': severity } });
+			const writeBase = (options: object) =>
+				writeFileSync(
+					join(directory, 'base.json'),
+					JSON.stringify({ compilerOptions: { plugins: [{ name, ...options }] } }),
+				);
+			const removePlugin = () =>
+				writeFileSync(join(directory, 'base.json'), '{"compilerOptions":{"plugins":[]}}');
+			if (mode === 'global') {
+				removePlugin();
+			} else {
+				writeBase(rules('error'));
+			}
+			writeFileSync(
+				join(directory, 'tsconfig.json'),
+				'{"extends":"./base.json","include":["src"]}',
+			);
+			const server = startTsServer(directory, globalPlugin);
+			const request = async (command: string, args: Record<string, unknown>) => {
+				const response = await server.send(command, args);
+				expect(response.success, response.message).toBe(true);
+				return response.body;
+			};
+			const configure = (configuration: object) =>
+				request('configurePlugin', { pluginName: name, configuration });
+			const categories = async () => {
+				const diagnostics = (await request('semanticDiagnosticsSync', {
+					file: filePath,
+				})) as TsServerDiagnostics;
+				return diagnostics
+					.filter((d) => d.source === 'litlupe(no-unknown-tag-name)')
+					.map((d) => d.category);
+			};
+			const check = async (...expected: string[]) => expect(await categories()).toEqual(expected);
+			try {
+				await configure(rules('warn'));
+				await request('open', { file: filePath, projectRootPath: directory });
+				await waitForLog(server.logPath, 'Plugin validation succeeded');
+				await check('warning');
+				await configure({});
+				if (mode === 'global') {
+					await check();
+					writeBase(rules('error'));
+					await request('reloadProjects', {});
+				}
+				await check('error');
+
+				writeBase(rules('warn'));
+				await expect.poll(categories, { timeout: 5000 }).toEqual(['warning']);
+				await request('reloadProjects', {});
+				await check('warning');
+				await configure(rules('off'));
+				await check();
+				await configure({});
+				await check('warning');
+
+				writeBase({});
+				await request('reloadProjects', {});
+				await check();
+				writeBase(rules('error'));
+				await request('reloadProjects', {});
+				await check('error');
+				removePlugin();
+				await request('reloadProjects', {});
+				await check();
+				if (globalPlugin) {
+					await configure(rules('warn'));
+					await check('warning');
+					await configure({});
+					await check();
+				}
+				writeBase(rules('warn'));
+				await request('reloadProjects', {});
+				await check('warning');
+			} finally {
+				await server.stop();
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it('loads through tsserver and reports Lit diagnostics', async () => {
 		const fixture = makeFixture();
 		const tsServer = startTsServer(fixture.directory);

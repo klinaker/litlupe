@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { test } from 'vitest';
 
@@ -133,4 +134,28 @@ test('watch callbacks always reach TypeScript, but only presence/content changes
 	} finally {
 		backend.dispose();
 	}
+});
+
+test('explicit changes refresh inherited TS6 membership before the polling callback', (t) => {
+	const root = mkdtempSync(path.join(tmpdir(), 'lit-ts6-config-'));
+	const base = path.join(root, 'base.json');
+	const config = path.join(root, 'tsconfig.json');
+	const member = path.join(root, 'element.ts');
+	writeFileSync(
+		config,
+		'{"extends":"./base.json","watchOptions":{"watchFile":"priorityPollingInterval"}}',
+	);
+	writeFileSync(base, '{"files":["app.ts","element.ts"]}');
+	writeFileSync(path.join(root, 'app.ts'), '');
+	writeFileSync(member, 'export class Element {}');
+	const backend = new TypeScript6Backend(config);
+	t.onTestFinished(() => {
+		backend.dispose();
+		rmSync(root, { recursive: true, force: true });
+	});
+	assert.ok(backend.inputs.includes(member));
+	writeFileSync(base, '{"files":["app.ts"]}');
+	backend.withSnapshot(new Map(), () => assert.ok(!backend.inputs.includes(member)), [
+		{ uri: pathToFileURL(base).href, type: 2 },
+	]);
 });

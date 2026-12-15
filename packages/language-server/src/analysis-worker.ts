@@ -28,7 +28,7 @@ const { configFile, compilerBackend } = workerData as {
 };
 const engine = new AnalysisEngine(
 	configFile,
-	(configChanged) => send({ type: 'changed', configChanged }),
+	(file) => send({ type: 'changed', file }),
 	compilerBackend,
 	(reason) => send({ type: 'fallback', reason }),
 	// Reported as soon as the process exits, even between Work items, so the Project restarts it before the next one.
@@ -47,7 +47,6 @@ function publishInputs() {
 		send({
 			type: 'inputs',
 			files: new Map(files.map((file) => [fileIdentity(file), file])),
-			watch: engine.backendKind === 'typescript71',
 		});
 	}
 }

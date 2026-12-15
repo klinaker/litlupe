@@ -17,7 +17,7 @@ export class ProjectCompilerBackend implements CompilerBackend {
 	constructor(
 		private readonly configFile: string,
 		setting: CompilerBackendSetting,
-		private readonly onDiskChange: (configChanged: boolean) => void,
+		private readonly onDiskChange: (file: string) => void,
 		private readonly fallback: (reason: string) => void,
 		/** The TypeScript 7.1 process exited or its pipe failed; the Project needs a new worker. */
 		backendFailed: (reason: string) => void = () => {},

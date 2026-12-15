@@ -45,7 +45,7 @@ export class AnalysisEngine {
 
 	constructor(
 		configFile: string,
-		onDiskChange: (configChanged: boolean) => void,
+		onDiskChange: (file: string) => void,
 		setting: CompilerBackendSetting = 'automatic',
 		fallback: (reason: string) => void = () => {},
 		backendFailed: (reason: string) => void = () => {},
@@ -149,7 +149,7 @@ export class AnalysisEngine {
 						.map((change) => ({ change, file: filePathFromUri(change.uri) }))
 						.filter((entry): entry is { change: FileEvent; file: string } => entry.file != null);
 					const reset = fileChanges.some(
-						({ change, file }) => change.type !== 2 || /\.json$/i.test(file),
+						({ change, file }) => change.type !== 2 || /\.jsonc?$/i.test(file),
 					);
 					this.context.invalidateFiles(
 						reset ? undefined : [...changedFiles, ...fileChanges.map(({ file }) => file)],

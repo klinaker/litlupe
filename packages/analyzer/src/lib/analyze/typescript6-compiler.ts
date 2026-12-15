@@ -9,7 +9,6 @@ import {
 	TypeScript6CompilerOperation as WcaTypeScript6CompilerOperation,
 } from '@litlupe/web-component-analyzer';
 import { createRequire } from 'module';
-import { dirname } from 'node:path';
 import {
 	toSimpleType,
 	isAssignableToSimpleTypeKind,
@@ -31,9 +30,9 @@ import type {
 	CompilerTypeInfo,
 	BindingComparisonOptions,
 } from './compiler-interface.js';
-import type { LitLupeConfig } from './litlupe-config.js';
 import type * as AnalyzerContextTypes from './litlupe-context.js';
 
+import { readTsConfig } from '../../config.js';
 import { GenericTypeViews } from './generic-type.js';
 import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
@@ -957,7 +956,7 @@ function defaultCompilerOptions(): CompilerOptions {
 function getCompilerOptions(configFile: string | undefined): CompilerOptions {
 	const { ModuleResolutionKind } = bundledTypeScript();
 	// Get compiler options from files
-	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
+	const compilerOptions = configFile ? readTsConfig(configFile).options : undefined;
 
 	// If we found existing compiler options, merged "required compiler options" into it.
 	if (compilerOptions != null) {
@@ -975,32 +974,6 @@ function getCompilerOptions(configFile: string | undefined): CompilerOptions {
 
 	// Return default compiler options if no compiler options were found
 	return defaultCompilerOptions();
-}
-
-/**
- * Resolves "tsconfig.json" file and returns its CompilerOptions
- */
-function resolveTsConfigCompilerOptions(
-	configFile: string | undefined,
-): CompilerOptions | undefined {
-	if (!configFile) {
-		return undefined;
-	}
-	const { parseJsonConfigFileContent, sys, readConfigFile } = bundledTypeScript();
-	const { config } = readConfigFile(configFile, sys.readFile);
-	if (config) {
-		return parseJsonConfigFileContent(config, sys, dirname(configFile)).options;
-	}
-	return undefined;
-}
-
-export function readLitLupeConfigFromTsConfig(
-	configFile: string | undefined,
-): Partial<LitLupeConfig> | undefined {
-	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
-	return compilerOptions == null
-		? undefined
-		: readLitLupeConfigFromCompilerOptions(compilerOptions);
 }
 
 export function compileCliFiles(filePaths: string[], configFile: string | undefined) {

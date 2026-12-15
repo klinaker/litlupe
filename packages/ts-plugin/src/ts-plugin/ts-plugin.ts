@@ -1,3 +1,4 @@
+import type { ProjectOptions } from '@litlupe/analyzer/config';
 import type {
 	CodeFixAction,
 	CompletionEntryDetails,
@@ -37,6 +38,7 @@ export class LitLupeTsPlugin {
 	constructor(
 		private prevLangService: LanguageService,
 		public readonly context: LitLupePluginContext,
+		readonly refresh: (override?: ProjectOptions) => void,
 	) {
 		this.litLupe = new LitLupe(context);
 	}
