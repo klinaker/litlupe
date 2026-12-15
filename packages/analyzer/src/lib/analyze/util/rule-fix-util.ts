@@ -114,19 +114,12 @@ function ruleFixActionConverter(
 		}
 
 		case 'import': {
-			// Get the import path and the position where it can be placed
-			const lastImportIndex = getLastImportIndex(
-				operation.sourceFile(action.file.fileName)!,
-				operation,
-			);
-
+			const file = operation.sourceFile(action.file.fileName)!;
+			const { offset, prefix, newline } = importPosition(file, operation);
 			return [
 				{
-					range: makeSourceFileRange({
-						start: lastImportIndex,
-						end: lastImportIndex,
-					}),
-					newText: `\nimport "${action.path}";`,
+					range: makeSourceFileRange({ start: offset, end: offset }),
+					newText: `${prefix}import "${action.path}";${newline}`,
 				},
 			];
 		}
@@ -226,18 +219,40 @@ function ruleFixActionConverter(
 	return [];
 }
 
-/**
- * Returns the position of the last import line.
- * @param sourceFile
- */
-function getLastImportIndex(sourceFile: CompilerNode, operation: LitCompilerOperation): number {
-	let lastImportIndex = 0;
-
-	for (const statement of operation.nodes(sourceFile, 'statements')) {
-		if (operation.is(statement, 'ImportDeclaration')) {
-			lastImportIndex = operation.end(statement);
+function importPosition(file: CompilerNode, operation: LitCompilerOperation) {
+	const { text } = operation.fileInfo(file);
+	const newline = text.includes('\r\n') ? '\r\n' : '\n';
+	const statements = operation.nodes(file, 'statements');
+	let anchor = statements.findLast((s) => operation.is(s, 'ImportDeclaration'));
+	if (!anchor) {
+		// A string literal is a directive only in the initial run of expression statements.
+		for (const statement of statements) {
+			if (
+				!operation.is(statement, 'ExpressionStatement') ||
+				!operation.is(operation.node(statement, 'expression')!, 'StringLiteral')
+			) {
+				break;
+			}
+			anchor = statement;
 		}
 	}
 
-	return lastImportIndex;
+	if (anchor) {
+		const end = operation.end(anchor);
+		// Keep any trailing line comment on the statement it describes.
+		const tail = /^[ \t]*(?:\/\/[^\r\n]*)?\r?\n/.exec(text.slice(end));
+		return tail
+			? { offset: end + tail[0].length, prefix: '', newline }
+			: { offset: end, prefix: newline, newline };
+	}
+
+	// Leave leading JSDoc and @ts-ignore attached to the original statement.
+	const pragma = operation
+		.leadingComments(text, 0)
+		.findLast(({ start, end }) =>
+			/^\/\/(?:\/\s*<|\s*@ts-(?:no)?check\b)/.test(text.slice(start, end)),
+		);
+	const header = /^\uFEFF?(?:#![^\r\n]*\r?\n)?/.exec(text)![0];
+	const offset = pragma ? text.indexOf('\n', pragma.end) + 1 : header.length;
+	return { offset, prefix: '', newline };
 }

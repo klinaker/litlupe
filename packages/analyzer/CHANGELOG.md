@@ -1,5 +1,9 @@
 # @litlupe/analyzer
 
+## Unreleased
+
+- Place missing imports on their own lines after shebangs and directive prologues such as `"use client"`.
+
 ## 1.0.0
 
 - Check Lit template bindings with the `litlupe` CLI or the JavaScript API. The CLI prefers the optional TypeScript 7.1 backend when installed and falls back to TypeScript 6.
