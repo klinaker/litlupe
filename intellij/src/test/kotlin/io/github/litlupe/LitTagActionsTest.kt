@@ -6,8 +6,8 @@ import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.TextEdit
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +30,7 @@ class LitTagActionsTest {
         val encoded = "file:///repo/%61pp.ts"
         val plain = "file:///repo/app.ts"
         val documents = mapOf(encoded to app, plain to app, "other" to other)
+
         fun plan(vararg edits: Pair<String, List<TextEdit>>) =
             planTagRename(mapOf(*edits), documents.getValue(encoded), selected, "x-new", documents::get)
 

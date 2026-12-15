@@ -1,22 +1,32 @@
 package io.github.litlupe
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.*
+import com.intellij.openapi.components.PersistentStateComponent
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.State
+import com.intellij.openapi.components.Storage
+import com.intellij.openapi.components.StoragePathMacros
 import com.intellij.openapi.project.Project
 import com.intellij.platform.lsp.api.LspClientManager
 import org.eclipse.lsp4j.DidChangeConfigurationParams
 
 @Service(Service.Level.PROJECT)
 @State(name = "LitLupe", storages = [Storage(StoragePathMacros.WORKSPACE_FILE)])
-class LitLupeSettings(private val project: Project) : PersistentStateComponent<LitLupeSettings.State> {
+class LitLupeSettings(
+    private val project: Project,
+) : PersistentStateComponent<LitLupeSettings.State> {
     @Volatile var model = State()
+
     override fun getState() = model
-    override fun loadState(state: State) { model = state }
+
+    override fun loadState(state: State) {
+        model = state
+    }
 
     data class State(
         var enabled: Boolean = true,
         var injection: Boolean = true,
-        var overrides: MutableMap<String, String> = linkedMapOf()
+        var overrides: MutableMap<String, String> = linkedMapOf(),
     ) {
         fun toLspConfig(): Map<String, Any> {
             val result = mutableMapOf<String, Any>()
@@ -43,7 +53,7 @@ class LitLupeSettings(private val project: Project) : PersistentStateComponent<L
             for (client in LspClientManager.getInstance(project).getClients(LitIntegrationProvider::class.java)) {
                 client.sendNotification { server ->
                     server.workspaceService.didChangeConfiguration(
-                        DidChangeConfigurationParams(mapOf(LITLUPE_CONFIGURATION_SECTION to settings))
+                        DidChangeConfigurationParams(mapOf(LITLUPE_CONFIGURATION_SECTION to settings)),
                     )
                 }
             }
@@ -51,6 +61,14 @@ class LitLupeSettings(private val project: Project) : PersistentStateComponent<L
     }
 
     companion object {
-        val lists = listOf("htmlTemplateTags", "cssTemplateTags", "globalTags", "globalAttributes", "globalEvents", "customHtmlData")
+        val lists =
+            listOf(
+                "htmlTemplateTags",
+                "cssTemplateTags",
+                "globalTags",
+                "globalAttributes",
+                "globalEvents",
+                "customHtmlData",
+            )
     }
 }

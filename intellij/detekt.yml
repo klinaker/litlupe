@@ -1,0 +1,18 @@
+complexity:
+  TooManyFunctions:
+    ignoreOverridden: true
+
+coroutines:
+  # The editor harness launches a real IDE process on Dispatchers.IO.
+  InjectDispatcher:
+    excludes: ['**/testLitLupeUi/**']
+
+exceptions:
+  TooGenericExceptionCaught:
+    excludes: ['**/test/**', '**/testLitLupeUi/**', '**/ideFixtures/**']
+
+style:
+  MagicNumber:
+    excludes: ['**/test/**', '**/testLitLupeUi/**', '**/*.kts']
+  ReturnCount:
+    excludeGuardClauses: true

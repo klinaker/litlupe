@@ -44,7 +44,7 @@ private data class LitTag(
     val client: LspClient,
     val origin: TextDocumentPositionParams,
     val document: Document,
-    val range: TextRange
+    val range: TextRange,
 )
 
 // HTML owns the injected editor. Map both tag names to the opening name in the TS/JS document.
@@ -58,8 +58,11 @@ private fun litTag(element: PsiElement): LitTag? {
     if (host.parent !is ES6TaggedTemplateExpression) return null
     val file = host.containingFile.virtualFile ?: return null
     if (!file.isTypeScriptOrJavaScript()) return null
-    val client = LspClientManager.getInstance(tag.project).getClients(LitIntegrationProvider::class.java)
-        .firstOrNull { it.state == LspServerState.Running && it.descriptor.isSupportedFile(file) } ?: return null
+    val client =
+        LspClientManager
+            .getInstance(tag.project)
+            .getClients(LitIntegrationProvider::class.java)
+            .firstOrNull { it.state == LspServerState.Running && it.descriptor.isSupportedFile(file) } ?: return null
     val document = FileDocumentManager.getInstance().getDocument(file) ?: return null
     val offset = manager.injectedToHost(tag, tag.textRange.startOffset + 1)
     if (!document.charsSequence.startsWith(name, offset)) return null
@@ -68,20 +71,28 @@ private fun litTag(element: PsiElement): LitTag? {
 }
 
 class LitTagDeclarationHandler : GotoDeclarationHandler {
-    override fun getGotoDeclarationTargets(sourceElement: PsiElement?, offset: Int, editor: Editor): Array<PsiElement>? {
+    override fun getGotoDeclarationTargets(
+        sourceElement: PsiElement?,
+        offset: Int,
+        editor: Editor,
+    ): Array<PsiElement>? {
         val tag = litTag(sourceElement ?: return null) ?: return null
         val params = DefinitionParams(tag.origin.textDocument, tag.origin.position)
         val locations = tag.client.sendRequestSync { it.textDocumentService.definition(params) }?.left ?: return null
-        return locations.mapNotNull { location ->
-            val file = tag.client.descriptor.findFileByUri(location.uri) ?: return@mapNotNull null
-            val doc = FileDocumentManager.getInstance().getDocument(file) ?: return@mapNotNull null
-            val start = getOffsetInDocument(doc, location.range.start) ?: return@mapNotNull null
-            PsiManager.getInstance(tag.client.project).findFile(file)?.findElementAt(start)
-        }.toTypedArray().takeIf { it.isNotEmpty() }
+        return locations
+            .mapNotNull { location ->
+                val file = tag.client.descriptor.findFileByUri(location.uri) ?: return@mapNotNull null
+                val doc = FileDocumentManager.getInstance().getDocument(file) ?: return@mapNotNull null
+                val start = getOffsetInDocument(doc, location.range.start) ?: return@mapNotNull null
+                PsiManager.getInstance(tag.client.project).findFile(file)?.findElementAt(start)
+            }.toTypedArray()
+            .takeIf { it.isNotEmpty() }
     }
 }
 
-class LitTagRenameHandler : RenameHandler, TitledHandler {
+class LitTagRenameHandler :
+    RenameHandler,
+    TitledHandler {
     override fun getActionTitle() = "Rename Lit element across project"
 
     private fun target(context: DataContext): LitTag? {
@@ -94,40 +105,75 @@ class LitTagRenameHandler : RenameHandler, TitledHandler {
 
     override fun isAvailableOnDataContext(dataContext: DataContext) = target(dataContext) != null
 
-    override fun invoke(project: Project, elements: Array<out PsiElement>, dataContext: DataContext) {
+    override fun invoke(
+        project: Project,
+        elements: Array<out PsiElement>,
+        dataContext: DataContext,
+    ) {
         rename(project, dataContext)
     }
 
-    override fun invoke(project: Project, editor: Editor?, file: PsiFile?, dataContext: DataContext?) {
+    override fun invoke(
+        project: Project,
+        editor: Editor?,
+        file: PsiFile?,
+        dataContext: DataContext?,
+    ) {
         if (dataContext != null) rename(project, dataContext)
     }
 
-    private fun rename(project: Project, context: DataContext) {
+    private fun rename(
+        project: Project,
+        context: DataContext,
+    ) {
         val tag = target(context) ?: return
-        val name = Messages.showInputDialog(project, "New name for <${tag.name}>", actionTitle, null, tag.name,
-            object : InputValidator {
-                override fun checkInput(inputString: String) = validTagName(inputString)
-                override fun canClose(inputString: String) = checkInput(inputString)
-            }) ?: return
+        val name =
+            Messages.showInputDialog(
+                project,
+                "New name for <${tag.name}>",
+                actionTitle,
+                null,
+                tag.name,
+                object : InputValidator {
+                    override fun checkInput(inputString: String) = validTagName(inputString)
+
+                    override fun canClose(inputString: String) = checkInput(inputString)
+                },
+            ) ?: return
         if (name == tag.name) return
         val params = RenameParams(tag.origin.textDocument, tag.origin.position, name)
         var changes: Map<String, List<TextEdit>>? = null
-        val request = Runnable {
-            changes = tag.client.sendRequestSync { it.textDocumentService.rename(params) }?.changes
+        val request =
+            Runnable {
+                changes = tag.client.sendRequestSync { it.textDocumentService.rename(params) }?.changes
+            }
+        if (!ProgressManager.getInstance().runProcessWithProgressSynchronously(
+                request,
+                actionTitle,
+                true,
+                project,
+            )
+        ) {
+            return
         }
-        if (!ProgressManager.getInstance().runProcessWithProgressSynchronously(request, actionTitle, true, project)) return
         if (!applyChanges(tag, name, changes.orEmpty())) {
-            Messages.showErrorDialog(project, "Could not safely rename <${tag.name}>. Check the project and try again.", actionTitle)
+            val message = "Could not safely rename <${tag.name}>. Check the project and try again."
+            Messages.showErrorDialog(project, message, actionTitle)
         }
     }
 
-    private fun applyChanges(tag: LitTag, name: String, changes: Map<String, List<TextEdit>>): Boolean {
+    private fun applyChanges(
+        tag: LitTag,
+        name: String,
+        changes: Map<String, List<TextEdit>>,
+    ): Boolean {
         val project = tag.client.project
         val manager = FileDocumentManager.getInstance()
-        val edits = planTagRename(changes, tag.document, tag.range, name) { uri ->
-            val file = tag.client.descriptor.findFileByUri(uri) ?: return@planTagRename null
-            if (ProjectFileIndex.getInstance(project).isInContent(file)) manager.getDocument(file) else null
-        } ?: return false
+        val edits =
+            planTagRename(changes, tag.document, tag.range, name) { uri ->
+                val file = tag.client.descriptor.findFileByUri(uri) ?: return@planTagRename null
+                if (ProjectFileIndex.getInstance(project).isInContent(file)) manager.getDocument(file) else null
+            } ?: return false
         val files = edits.keys.map { manager.getFile(it) ?: return false }
         if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).hasReadonlyFiles()) return false
         // The server returns unversioned changes. Validate every original name before changing any document.
@@ -138,10 +184,13 @@ class LitTagRenameHandler : RenameHandler, TitledHandler {
             // XML quick fixes retain the injected name token when the host changes, including on Undo.
             val intentions = IntentionsUI.getInstance(project)
             intentions.invalidate()
-            UndoManager.getInstance(project).undoableActionPerformed(object : BasicUndoableAction(tag.document) {
-                override fun undo() = intentions.invalidate()
-                override fun redo() = intentions.invalidate()
-            })
+            UndoManager.getInstance(project).undoableActionPerformed(
+                object : BasicUndoableAction(tag.document) {
+                    override fun undo() = intentions.invalidate()
+
+                    override fun redo() = intentions.invalidate()
+                },
+            )
             edits.forEach { (doc, ranges) ->
                 ranges.forEach { doc.replaceString(it.startOffset, it.endOffset, name) }
             }
@@ -156,23 +205,31 @@ internal fun planTagRename(
     origin: Document,
     selected: TextRange,
     name: String,
-    resolve: (String) -> Document?
+    resolve: (String) -> Document?,
 ): Map<Document, List<TextRange>>? {
     val edits = mutableMapOf<Document, List<TextRange>>()
     for ((uri, replacements) in changes) {
         val document = resolve(uri) ?: return null
         if (document in edits) return null
-        val ranges = replacements.map {
-            if (it.newText != name) return null
-            getRangeInDocument(document, it.range) ?: return null
-        }.distinct().sortedByDescending { it.startOffset }
+        val ranges =
+            replacements
+                .map {
+                    if (it.newText != name) return null
+                    getRangeInDocument(document, it.range) ?: return null
+                }.distinct()
+                .sortedByDescending { it.startOffset }
         if (ranges.zipWithNext().any { (later, earlier) -> earlier.endOffset > later.startOffset }) return null
         edits[document] = ranges
     }
     return edits.takeIf { selected in it[origin].orEmpty() }
 }
 
-private fun matchesTag(project: Project, doc: Document, range: TextRange, name: String): Boolean {
+private fun matchesTag(
+    project: Project,
+    doc: Document,
+    range: TextRange,
+    name: String,
+): Boolean {
     if (range.endOffset > doc.textLength) return false
     val raw = doc.getText(range)
     if (raw == name) return true
@@ -187,9 +244,16 @@ private fun matchesTag(project: Project, doc: Document, range: TextRange, name: 
 }
 
 private val customName = Regex("[a-z][a-z0-9._-]*-[a-z0-9._-]*")
-private val reservedNames = setOf(
-    "annotation-xml", "color-profile", "font-face", "font-face-src",
-    "font-face-uri", "font-face-format", "font-face-name", "missing-glyph"
-)
+private val reservedNames =
+    setOf(
+        "annotation-xml",
+        "color-profile",
+        "font-face",
+        "font-face-src",
+        "font-face-uri",
+        "font-face-format",
+        "font-face-name",
+        "missing-glyph",
+    )
 
 internal fun validTagName(name: String) = customName.matches(name) && name !in reservedNames

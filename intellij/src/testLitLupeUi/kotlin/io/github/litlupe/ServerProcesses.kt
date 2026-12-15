@@ -6,18 +6,25 @@ import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
 
 /** Only follow descendants of this test JVM running the exact disposable project's bin. */
-internal class ServerProcesses(projects: Collection<Path>) : AutoCloseable {
-    private val scripts = projects.associateWith { (it / "node_modules/@litlupe/language-server/lib/cli.js").toString() }
+internal class ServerProcesses(
+    projects: Collection<Path>,
+) : AutoCloseable {
+    private val scripts =
+        projects.associateWith {
+            (it / "node_modules/@litlupe/language-server/lib/cli.js").toString()
+        }
     private val observed = mutableSetOf<ProcessHandle>()
 
     private fun ProcessHandle.args() = info().arguments().orElse(emptyArray())
 
-    private fun servers(scripts: Collection<String>): List<ProcessHandle> = ProcessHandle.current().descendants().use { children ->
-        children.filter { process ->
-            val args = process.args()
-            "--stdio" in args && args.any { it in scripts }
-        }.toList()
-    }
+    private fun servers(scripts: Collection<String>): List<ProcessHandle> =
+        ProcessHandle.current().descendants().use { children ->
+            children
+                .filter { process ->
+                    val args = process.args()
+                    "--stdio" in args && args.any { it in scripts }
+                }.toList()
+        }
 
     private fun children(server: ProcessHandle) = server.descendants().use { it.toList() }
 
@@ -40,8 +47,13 @@ internal class ServerProcesses(projects: Collection<Path>) : AutoCloseable {
     }
 
     fun awaitExit() {
-        waitFor("LitLupe processes to exit", 15.seconds, pollInterval,
-            getter = { observed.filter { it.isAlive } }, checker = { it.isEmpty() })
+        waitFor(
+            "LitLupe processes to exit",
+            15.seconds,
+            pollInterval,
+            getter = { observed.filter { it.isAlive } },
+            checker = { it.isEmpty() },
+        )
     }
 
     override fun close() {

@@ -1,10 +1,12 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import java.util.UUID
 import java.util.zip.ZipFile
-import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.5.0"
     id("org.jetbrains.intellij.platform") version "2.20.1"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
+    id("dev.detekt") version "2.0.0-alpha.8"
 }
 
 group = "io.github.litlupe"
@@ -12,9 +14,25 @@ version = "1.0.0"
 
 kotlin {
     jvmToolchain(21)
+    compilerOptions.allWarningsAsErrors.set(true)
     sourceSets.configureEach {
         if (name == "test" || name == "testLitLupeUi") kotlin.srcDir("src/ideFixtures/kotlin")
     }
+}
+
+ktlint {
+    version.set("1.8.0")
+}
+
+detekt {
+    source.setFrom("build.gradle.kts", "settings.gradle.kts")
+    buildUponDefaultConfig.set(true)
+    config.setFrom("detekt.yml")
+}
+
+// Run type-aware rules such as UnusedPrivateFunction on each Kotlin compilation.
+tasks.named("detekt") {
+    dependsOn("detektMain", "detektTest", "detektTestLitLupeUi")
 }
 
 repositories {
@@ -40,7 +58,8 @@ intellijPlatform {
             sinceBuild = "261.26222"
             untilBuild = "263.*"
         }
-        changeNotes = """
+        changeNotes =
+            """
             <h3>1.0.0</h3>
             <ul>
                 <li>First release of the LitLupe bridge. Starts the project-local <code>@litlupe/language-server</code> over LSP for Lit template diagnostics, completion, hover, definitions, rename and quick fixes.</li>
@@ -50,16 +69,17 @@ intellijPlatform {
                 <li>Notifies when the server falls back from the TypeScript 7.1 backend to TypeScript 6.</li>
                 <li>Replaces the <code>com.jackolope.lit</code> plugin. Disable it before enabling LitLupe.</li>
             </ul>
-        """.trimIndent()
+            """.trimIndent()
     }
 
     // Release credentials come from the environment and are never committed. The *_FILE variants suit local
     // signing; the inline variants suit CI secrets. Set one of each pair.
     signing {
         certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
-        certificateChainFile = providers.environmentVariable("CERTIFICATE_CHAIN_FILE").map { layout.projectDirectory.file(it) }
+        certificateChainFile =
+            providers.environmentVariable("CERTIFICATE_CHAIN_FILE").map(layout.projectDirectory::file)
         privateKey = providers.environmentVariable("PRIVATE_KEY")
-        privateKeyFile = providers.environmentVariable("PRIVATE_KEY_FILE").map { layout.projectDirectory.file(it) }
+        privateKeyFile = providers.environmentVariable("PRIVATE_KEY_FILE").map(layout.projectDirectory::file)
         password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
     }
 
@@ -92,17 +112,20 @@ tasks.named("verifyPluginSignature") {
 
 tasks.register("inspectZip") {
     dependsOn("buildPlugin")
+    val zip = layout.buildDirectory.file("distributions/litlupe-${project.version}.zip")
     doLast {
-        val zip = layout.buildDirectory.file("distributions/litlupe-${project.version}.zip").get().asFile
         val files = zipTree(zip).files
         check(files.isNotEmpty())
         check(files.all { it.name.startsWith("litlupe") && it.extension == "jar" }) { "Unexpected ZIP entries: $files" }
         files.forEach { jar ->
             ZipFile(jar).use { archive ->
-                check(archive.entries().asSequence().none {
-                    it.name.endsWith("/EditorProbe.class") || it.name.contains("node_modules/") || it.name.contains("server/") ||
-                        it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
-                })
+                check(
+                    archive.entries().asSequence().none {
+                        it.name.endsWith("/EditorProbe.class") || it.name.contains("node_modules/") ||
+                            it.name.contains("server/") ||
+                            it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
+                    },
+                )
             }
         }
     }
@@ -113,41 +136,58 @@ tasks.register<JavaExec>("resolvePackedServer") {
     dependsOn("testClasses")
     classpath = sourceSets.test.get().run { runtimeClasspath + compileClasspath }
     mainClass.set("io.github.litlupe.PackedServerKt")
-    argumentProviders.add(CommandLineArgumentProvider {
-        listOf(requireNotNull(providers.gradleProperty("packedRoot").orNull) { "Pass -PpackedRoot=<installed consumer>" })
-    })
+    argumentProviders.add(
+        CommandLineArgumentProvider {
+            listOf(
+                requireNotNull(
+                    providers.gradleProperty("packedRoot").orNull,
+                ) { "Pass -PpackedRoot=<installed consumer>" },
+            )
+        },
+    )
 }
 
 // A test-only plugin lets Driver inspect highlights and interact with Swing on IDEA's EDT.
-val uiProbe = sourceSets.create("uiProbe") {
-    compileClasspath = sourceSets.main.get().run { compileClasspath + output }
-}
-val uiProbeJar = tasks.register<Jar>("uiProbeJar") {
-    from(uiProbe.output.classesDirs)
-    // processResources replaces all plugin.xml files with the production descriptor.
-    from("src/uiProbe/resources")
-    archiveClassifier.set("ui-probe")
-}
+val uiProbe =
+    sourceSets.create("uiProbe") {
+        compileClasspath = sourceSets.main.get().run { compileClasspath + output }
+    }
+val uiProbeJar =
+    tasks.register<Jar>("uiProbeJar") {
+        from(uiProbe.output.classesDirs)
+        // processResources replaces all plugin.xml files with the production descriptor.
+        from("src/uiProbe/resources")
+        archiveClassifier.set("ui-probe")
+    }
 
 val uiIdeVersion = "2026.3.1"
 // Keep the opened project outside the checkout, including its node_modules and VCS roots.
 val fixtureDir = File(System.getProperty("java.io.tmpdir"), "litlupe-ide-${UUID.randomUUID()}")
-val cleanIdeFixture = tasks.register<Delete>("cleanIdeFixture") {
-    delete(fixtureDir)
-    mustRunAfter("testLitLupeUi")
-}
-val prepareIdeFixture = tasks.register<Exec>("prepareIdeFixture") {
-    workingDir = rootDir.parentFile
-    commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir)
-    finalizedBy(cleanIdeFixture)
-}
+val cleanIdeFixture =
+    tasks.register<Delete>("cleanIdeFixture") {
+        delete(fixtureDir)
+        mustRunAfter("testLitLupeUi")
+    }
+val prepareIdeFixture =
+    tasks.register<Exec>("prepareIdeFixture") {
+        workingDir = rootDir.parentFile
+        commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir)
+        finalizedBy(cleanIdeFixture)
+    }
 intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
     version = uiIdeVersion
     task {
         dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
         systemProperty("litlupe.ide.version", uiIdeVersion)
         systemProperty("litlupe.fixture", fixtureDir.resolve("project"))
-        systemProperty("litlupe.probe", uiProbeJar.get().archiveFile.get().asFile)
+        systemProperty(
+            "litlupe.probe",
+            uiProbeJar
+                .get()
+                .archiveFile
+                .get()
+                .asFile,
+        )
         outputs.upToDateWhen { false }
         // Open the standalone startup fixture first, even when Gradle discovers classes alphabetically.
         systemProperty("junit.jupiter.testclass.order.default", "org.junit.jupiter.api.ClassOrderer\$OrderAnnotation")
@@ -157,15 +197,13 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
     }
 }
 
-// The testing extension creates the dedicated suite's configurations lazily.
-configurations.configureEach {
-    if (name == "testLitLupeUiImplementation") {
-        project.dependencies.add(name, project.dependencies.kotlin("stdlib"))
-        project.dependencies.add(name, "org.junit.jupiter:junit-jupiter:6.1.3")
-        project.dependencies.add(name, "org.kodein.di:kodein-di-jvm:7.33.0")
-    }
-    if (name == "testLitLupeUiRuntimeOnly") {
-        project.dependencies.add(name, "org.junit.platform:junit-platform-launcher")
-        project.dependencies.add(name, "junit:junit:4.13.2")
-    }
+// Realize the custom suite so ktlint sees its Kotlin sources even when no IDE test runs.
+tasks.getByName("testLitLupeUi")
+
+dependencies {
+    "testLitLupeUiImplementation"(kotlin("stdlib"))
+    "testLitLupeUiImplementation"("org.junit.jupiter:junit-jupiter:6.1.3")
+    "testLitLupeUiImplementation"("org.kodein.di:kodein-di-jvm:7.33.0")
+    "testLitLupeUiRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+    "testLitLupeUiRuntimeOnly"("junit:junit:4.13.2")
 }

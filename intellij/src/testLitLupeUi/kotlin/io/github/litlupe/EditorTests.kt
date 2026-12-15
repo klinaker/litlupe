@@ -18,73 +18,81 @@ import kotlin.io.path.div
 
 class RenameTest : EditorTest(Fixture.RENAME) {
     @Test
-    fun projectRename() = scenario {
-        val renamed = sources(Path.of("src/testLitLupeUi/expected"))
-        for (tag in listOf("</save-button", "<save-button")) {
-            println("Project rename from $tag")
-            at(tag, 5)
-            choose("RenameElement", "Rename Lit element across project") {
-                driver.ui.dialog(title = "Rename Lit element across project") {
-                    val input = textField()
-                    check(input.text == "save-button")
-                    input.text = "save-confirm"
-                    driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+    fun projectRename() =
+        scenario {
+            val renamed = sources(Path.of("src/testLitLupeUi/expected"))
+            for (tag in listOf("</save-button", "<save-button")) {
+                println("Project rename from $tag")
+                at(tag, 5)
+                choose("RenameElement", "Rename Lit element across project") {
+                    driver.ui.dialog(title = "Rename Lit element across project") {
+                        val input = textField()
+                        check(input.text == "save-button")
+                        input.text = "save-confirm"
+                        driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+                    }
+                    checkFiles(renamed)
                 }
+                action("\$Undo")
+                checkFiles(original)
+                action("\$Redo")
                 checkFiles(renamed)
+                action("\$Undo")
+                checkFiles(original)
+                awaitDiagnostics()
             }
-            action("\$Undo")
-            checkFiles(original)
-            action("\$Redo")
-            checkFiles(renamed)
-            action("\$Undo")
-            checkFiles(original)
-            awaitDiagnostics()
         }
-    }
 }
 
 @Order(1)
 class StartupTest : EditorTest(Fixture.STARTUP) {
     @Test
-    fun automaticStartup() = scenario {
-        checkFiles(original)
-    }
+    fun automaticStartup() =
+        scenario {
+            checkFiles(original)
+        }
 }
 
 class NavigationTest : EditorTest(Fixture.NAVIGATION) {
     @Test
-    fun declarations() = scenario {
-        val manager = driver.service<FileEditorManager>(driver.singleProject())
-        val button = original.getValue("button.ts")
-        for ((source, declaration) in listOf("<save-button" to "SaveButton", "</save-button" to "SaveButton", ".busy" to "busy")) {
-            println("Go to Declaration from $source")
-            at(source, 3)
-            action("GotoDeclaration")
-            val offset = button.indexOf(declaration)
-            check(offset >= 0)
-            waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
-                driver.withContext(EDT) {
-                    val target = manager.getSelectedTextEditor() ?: return@withContext false
-                    Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
-                        target.getCaretModel().getOffset() == offset
+    fun declarations() =
+        scenario {
+            val manager = driver.service<FileEditorManager>(driver.singleProject())
+            val button = original.getValue("button.ts")
+            for ((source, declaration) in listOf(
+                "<save-button" to "SaveButton",
+                "</save-button" to "SaveButton",
+                ".busy" to "busy",
+            )) {
+                println("Go to Declaration from $source")
+                at(source, 3)
+                action("GotoDeclaration")
+                val offset = button.indexOf(declaration)
+                check(offset >= 0)
+                waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) {
+                        val target = manager.getSelectedTextEditor() ?: return@withContext false
+                        Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
+                            target.getCaretModel().getOffset() == offset
+                    }
                 }
+                reopenApp()
             }
-            reopenApp()
         }
-    }
 }
 
 class CompletionTest : EditorTest(Fixture.COMPLETION) {
     @Test
-    fun completeProperty() = scenario {
-        val partial = original.getValue("app.ts")
-        at(".bu></save-button>", 3)
-        check(app.getDocument().getText() == partial)
-        withFocusedEditor {
-            chooseBusy()
-            checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
+    fun completeProperty() =
+        scenario {
+            val partial = original.getValue("app.ts")
+            at(".bu></save-button>", 3)
+            check(app.getDocument().getText() == partial)
+            withFocusedEditor {
+                chooseBusy()
+                checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
+            }
         }
-    }
 
     private fun chooseBusy() {
         action("CodeCompletion")
@@ -102,33 +110,35 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
 
 class QuickFixTest : EditorTest(Fixture.QUICK_FIX) {
     @Test
-    fun correctProperty() = scenario {
-        at(".busi", 3)
-        choose("ShowIntentionActions", "Change property to '.busy'") {
-            checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
+    fun correctProperty() =
+        scenario {
+            at(".busi", 3)
+            choose("ShowIntentionActions", "Change property to '.busy'") {
+                checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
+            }
+            awaitDiagnostics()
+            action("\$Undo")
+            checkFiles(original)
+            awaitDiagnostics()
         }
-        awaitDiagnostics()
-        action("\$Undo")
-        checkFiles(original)
-        awaitDiagnostics()
-    }
 }
 
 class EventListenerTest : EditorTest(Fixture.EVENTS) {
     @Test
-    fun correctListener() = scenario {
-        val source = original.getValue("app.ts")
-        val corrected = source.replace("@clik=", "@click=")
-        awaitListeners(source)
-        at("@clik", 3)
-        choose("ShowIntentionActions", "Change event to '@click'") {
-            checkFiles(original + ("app.ts" to corrected))
+    fun correctListener() =
+        scenario {
+            val source = original.getValue("app.ts")
+            val corrected = source.replace("@clik=", "@click=")
+            awaitListeners(source)
+            at("@clik", 3)
+            choose("ShowIntentionActions", "Change event to '@click'") {
+                checkFiles(original + ("app.ts" to corrected))
+            }
+            awaitListeners(corrected)
+            action("\$Undo")
+            checkFiles(original)
+            awaitListeners(source)
         }
-        awaitListeners(corrected)
-        action("\$Undo")
-        checkFiles(original)
-        awaitListeners(source)
-    }
 
     private fun awaitListeners(text: String) {
         val typo = text.indexOf("@clik=") + 1
@@ -139,60 +149,83 @@ class EventListenerTest : EditorTest(Fixture.EVENTS) {
             "Attribute badattr is not allowed here" in snapshot &&
                 "$malformed..${malformed + 6} Attribute @input is not allowed here" in snapshot &&
                 "$handler..${handler + 4} You are setting up an event listener with a non-callable type" in snapshot &&
-                listOf("@change", "@clik", "@click", "@blur").none { "Attribute $it is not allowed here" in snapshot } &&
-                if (typo > 0) "$typo..${typo + 4} Unknown event 'clik'" in snapshot
-                else "Unknown event" !in snapshot
+                listOf(
+                    "@change",
+                    "@clik",
+                    "@click",
+                    "@blur",
+                ).none { "Attribute $it is not allowed here" in snapshot } &&
+                if (typo > 0) {
+                    "$typo..${typo + 4} Unknown event 'clik'" in snapshot
+                } else {
+                    "Unknown event" !in snapshot
+                }
         }
     }
 }
 
 class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
     @Test
-    fun declareAcrossFiles() = scenario {
-        val documented = original + ("button.ts" to original.getValue("button.ts")
-            .replaceFirst("changes. */", "changes.\n * @prop {Number} numItems\n */"))
-        val both = documented + ("panel.ts" to """
-            import { LitElement } from 'lit';
-            import { property, customElement } from 'lit/decorators.js';
+    fun declareAcrossFiles() =
+        scenario {
+            val documented =
+                original + (
+                    "button.ts" to
+                        original
+                            .getValue("button.ts")
+                            .replaceFirst("changes. */", "changes.\n * @prop {Number} numItems\n */")
+                )
+            val both =
+                documented + (
+                    "panel.ts" to
+                        """
+                        import { LitElement } from 'lit';
+                        import { property, customElement } from 'lit/decorators.js';
 
-            @customElement('info-panel')
-            export class InfoPanel extends LitElement {
-              @property({ type: Boolean, attribute: 'is-ready' })
-              accessor isReady = false;
+                        @customElement('info-panel')
+                        export class InfoPanel extends LitElement {
+                          @property({ type: Boolean, attribute: 'is-ready' })
+                          accessor isReady = false;
+                        }
+                        """.trimIndent() + "\n"
+                )
+
+            fun verify(files: Map<String, String>) {
+                checkFiles(files)
+                awaitDiagnostics { messages ->
+                    ("Unknown property 'numitems'" in messages) == (files == original) &&
+                        ("Unknown attribute 'is-ready'" in messages) == (files != both)
+                }
             }
-        """.trimIndent() + "\n")
 
-        fun verify(files: Map<String, String>) {
-            checkFiles(files)
-            awaitDiagnostics { messages ->
-                ("Unknown property 'numitems'" in messages) == (files == original) &&
-                    ("Unknown attribute 'is-ready'" in messages) == (files != both)
+            fun confirmHistory(name: String) {
+                // IDEA asks for confirmation because the command changed another file.
+                driver.invokeAction("\$$name", now = false, component = editorComponent())
+                driver.ui.dialog(title = name) {
+                    val ok = okButton.component
+                    driver.withContext(EDT) { utility<Probe>().confirm(ok) }
+                }
+                actions.appendText("Confirmed $name\n")
             }
-        }
 
-        fun confirmHistory(name: String) {
-            // IDEA asks for confirmation because the command changed another file.
-            driver.invokeAction("\$$name", now = false, component = editorComponent())
-            driver.ui.dialog(title = name) {
-                val ok = okButton.component
-                driver.withContext(EDT) { utility<Probe>().confirm(ok) }
-            }
-            actions.appendText("Confirmed $name\n")
-        }
-
-        fun applyFix(token: String, title: String, before: Map<String, String>, after: Map<String, String>) {
-            at(token, 3)
-            choose("ShowIntentionActions", title) {
+            fun applyFix(
+                token: String,
+                title: String,
+                before: Map<String, String>,
+                after: Map<String, String>,
+            ) {
+                at(token, 3)
+                choose("ShowIntentionActions", title) {
+                    verify(after)
+                }
+                confirmHistory("Undo")
+                verify(before)
+                confirmHistory("Redo")
                 verify(after)
             }
-            confirmHistory("Undo")
-            verify(before)
-            confirmHistory("Redo")
-            verify(after)
-        }
 
-        verify(original)
-        applyFix(".numItems", "Document property 'numItems: number' on SaveButton", original, documented)
-        applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", documented, both)
-    }
+            verify(original)
+            applyFix(".numItems", "Document property 'numItems: number' on SaveButton", original, documented)
+            applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", documented, both)
+        }
 }
