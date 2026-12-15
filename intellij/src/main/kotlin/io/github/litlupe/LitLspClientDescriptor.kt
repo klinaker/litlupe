@@ -35,7 +35,8 @@ internal class LitLspClientDescriptor(
     override val clientCapabilities: ClientCapabilities
         get() =
             super.clientCapabilities.apply {
-                experimental = mapOf("litlupe" to 1)
+                // Older bridges inherited IDEA's documentChanges capability but only handled changes for rename.
+                experimental = mapOf("litlupe" to 1, "litlupeRenameDocumentChanges" to true)
                 // Delegate watched files to the server, including dotfiles outside IDE indexing.
                 workspace?.didChangeWatchedFiles = null
             }

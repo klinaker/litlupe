@@ -5,7 +5,6 @@ import type {
 	CompletionList,
 	Hover,
 	Location,
-	WorkspaceEdit,
 	CodeAction,
 	Diagnostic,
 } from 'vscode-languageserver/node';
@@ -32,7 +31,7 @@ import {
 } from 'vscode-languageserver/node';
 
 import type { TransportFactory } from './project-scheduler.js';
-import type { Operation, WorkerEvent } from './worker-protocol.js';
+import type { Operation, RenamePlan, WorkerEvent } from './worker-protocol.js';
 
 import manifest from '../package.json' with { type: 'json' };
 import {
@@ -45,6 +44,7 @@ import {
 } from './project-config.js';
 import { ProjectScheduler, AnalysisCancelled } from './project-scheduler.js';
 import { ProjectWatch } from './project-watch.js';
+import { renameWorkspaceEdit } from './translate.js';
 
 export { findProjectConfig } from './project-config.js';
 
@@ -71,6 +71,7 @@ export function startLitLanguageServer(
 	let workspaceRoot: string | undefined;
 	let configurationSupported = false;
 	let documentChanges = false;
+	let versionedRename = false;
 	let dynamicWatchedFiles = false;
 	let shuttingDown = false;
 	let metadata = false;
@@ -327,6 +328,10 @@ export function startLitLanguageServer(
 		workspaceRoot = resolveWorkspaceRoot(params);
 		metadata = params.capabilities.experimental?.litlupe === 1;
 		documentChanges = params.capabilities.workspace?.workspaceEdit?.documentChanges === true;
+		// Earlier LitLupe bridges inherit IDEA's general capability but only read changes for rename.
+		versionedRename =
+			documentChanges &&
+			(!metadata || params.capabilities.experimental?.litlupeRenameDocumentChanges === true);
 		configurationSupported = params.capabilities.workspace?.configuration === true;
 		dynamicWatchedFiles =
 			params.capabilities.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
@@ -453,9 +458,20 @@ export function startLitLanguageServer(
 	connection.onDefinition((params, token) =>
 		request<Location[] | null>('definition', params.textDocument.uri, params, token, null),
 	);
-	connection.onRenameRequest((params, token) =>
-		request<WorkspaceEdit | null>('rename', params.textDocument.uri, params, token, null),
-	);
+	connection.onRenameRequest(async (params, token) => {
+		const openUris = new Set(documents.keys());
+		const plan = await request<RenamePlan | null>(
+			'rename',
+			params.textDocument.uri,
+			{ ...params, openUris },
+			token,
+			null,
+		);
+		if (documents.keys().some((uri) => !openUris.has(uri))) {
+			return null;
+		}
+		return plan && renameWorkspaceEdit(plan, params.newName, documents.all(), versionedRename);
+	});
 	connection.onCodeAction((params, token) =>
 		request<CodeAction[]>(
 			'codeAction',

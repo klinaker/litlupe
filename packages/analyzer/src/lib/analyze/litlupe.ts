@@ -17,7 +17,10 @@ import type { DocumentOffset, Range, SourceFilePosition } from './types/range.js
 import { ComponentAnalyzer } from './component-analyzer/component-analyzer.js';
 import { LitCssDocumentAnalyzer } from './document-analyzer/css/lit-css-document-analyzer.js';
 import { LitHtmlDocumentAnalyzer } from './document-analyzer/html/lit-html-document-analyzer.js';
-import { renameLocationsForTagName } from './document-analyzer/html/rename-locations/rename-locations-for-tag-name.js';
+import {
+	registrationTagNameRange,
+	renameLocationsForTagName,
+} from './document-analyzer/html/rename-locations/rename-locations-for-tag-name.js';
 import { CssDocument } from './parse/document/text-document/css-document/css-document.js';
 import { HtmlDocument } from './parse/document/text-document/html-document/html-document.js';
 import { getNodeAtPosition } from './util/ast-util.js';
@@ -125,14 +128,12 @@ export class LitLupe {
 									fileName === literal.fileName && start === literal.start && end === literal.end,
 							),
 					);
-				if (definition != null) {
+				const range = registrationTagNameRange(this.context.operation, nodeUnderCursor, tagName);
+				if (definition != null && range != null) {
 					return {
 						fullDisplayName: tagName,
 						displayName: tagName,
-						range: makeSourceFileRange({
-							start: literal.start + 1,
-							end: literal.end - 1,
-						}),
+						range,
 						kind: 'label',
 						target: definition,
 					};
