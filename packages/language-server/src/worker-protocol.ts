@@ -28,6 +28,8 @@ export interface Work {
 	revision: number;
 	operation: Operation;
 	params: unknown;
+	/** Replace the open set on membership changes, otherwise patch only these entries. */
+	incremental: boolean;
 	documents: DocumentSnapshot[];
 	config: ProjectOptions;
 	fileChanges?: FileEvent[];
