@@ -8,7 +8,7 @@ import type {
 	SubstitutionResult,
 } from './compiler-interface.js';
 
-import { signaturesAssignable } from './compare-signatures.js';
+import { compareConstituents, compareObjects } from './compare-structure.js';
 
 interface View {
 	type: CompilerType;
@@ -313,102 +313,32 @@ export class GenericTypeViews {
 			return;
 		}
 		const op = this.operation;
-		const nativeValue = source?.type ?? value,
-			nativeTarget = destination?.type ?? target;
 		if (
-			!this.affected(nativeValue, source?.bindings ?? new Map()) &&
-			!this.affected(nativeTarget, destination?.bindings ?? new Map())
+			(!source || !this.affected(source.type, source.bindings)) &&
+			(!destination || !this.affected(destination.type, destination.bindings))
 		) {
-			return op.isAssignableTo(nativeValue, nativeTarget, options);
+			return op.isAssignableTo(source?.type ?? value, destination?.type ?? target, options);
 		}
-		if (seen.get(value)?.has(target)) {
+		const targets = seen.get(value) ?? new Set<CompilerType>();
+		if (targets.has(target)) {
 			return true;
 		}
-		if (!seen.has(value)) {
-			seen.set(value, new Set());
-		}
-		seen.get(value)!.add(target);
-		const project = (type: CompilerType, view: View | undefined) =>
-			view == null ? type : this.create(type, view.bindings);
+		seen.set(value, targets);
+		targets.add(target);
 		const compare = (v: CompilerType, t: CompilerType): boolean =>
 			this.compare(v, t, options, seen) ?? op.isAssignableTo(v, t, options);
-		const vi = op.typeInfo(nativeValue),
-			ti = op.typeInfo(nativeTarget);
-		if (vi.kind === 'any' || ti.kind === 'any' || ti.kind === 'unknown' || vi.kind === 'never') {
-			return true;
-		}
-		if (options.javascript && (vi.kind === 'null' || vi.kind === 'undefined')) {
-			return true;
-		}
-		if (vi.kind === 'union') {
-			return op.constituents(nativeValue).every((child) => compare(project(child, source), target));
-		}
-		if (ti.kind === 'union') {
-			return op
-				.constituents(nativeTarget)
-				.some((child) => compare(value, project(child, destination)));
-		}
-		if (ti.kind === 'intersection') {
-			return op
-				.constituents(nativeTarget)
-				.every((child) => compare(value, project(child, destination)));
-		}
-		const ts = op.genericShape(nativeTarget),
-			vs = op.genericShape(nativeValue);
-		if (ts === 'array' || ts === 'tuple') {
-			if (vs !== 'array' && vs !== 'tuple') {
-				return false;
+		try {
+			const compound = compareConstituents(op, value, target, compare, options.javascript);
+			if (typeof compound === 'boolean') {
+				return compound;
 			}
-			if (op.isReadonlyArray?.(nativeValue) && !op.isReadonlyArray(nativeTarget)) {
-				return false;
-			}
-			const ta = op.typeArguments(nativeTarget),
-				va = op.typeArguments(nativeValue);
-			return ts === 'array'
-				? va.every((child) => compare(project(child, source), project(ta[0], destination)))
-				: ta.length === va.length &&
-						ta.every((child, i) => compare(project(va[i], source), project(child, destination)));
+			return (
+				compound.vi.kind === 'object' &&
+				compound.ti.kind === 'object' &&
+				compareObjects(op, value, target, compare, options.javascript || !this.strictFunctionTypes)
+			);
+		} finally {
+			targets.delete(target);
 		}
-		if (ti.kind !== 'object' || vi.kind !== 'object') {
-			return false;
-		}
-		if (
-			!signaturesAssignable(
-				op,
-				'call',
-				value,
-				target,
-				compare,
-				options.javascript || !this.strictFunctionTypes,
-			)
-		) {
-			return false;
-		}
-		for (const property of op.properties(nativeTarget)) {
-			const info = op.symbolInfo(property),
-				member = op.property(nativeValue, info.name);
-			if (!member) {
-				if (info.isOptional) {
-					continue;
-				}
-				return false;
-			}
-			if (!info.isOptional && op.symbolInfo(member).isOptional) {
-				return false;
-			}
-			const a = op.declarations(property)[0],
-				b = op.declarations(member)[0];
-			if (
-				!a ||
-				!b ||
-				!compare(
-					project(op.typeOfSymbol(member, b), source),
-					project(op.typeOfSymbol(property, a), destination),
-				)
-			) {
-				return false;
-			}
-		}
-		return true;
 	}
 }

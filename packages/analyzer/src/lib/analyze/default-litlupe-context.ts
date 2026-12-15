@@ -1,6 +1,11 @@
 import { analyzeHTMLElement, analyzeSourceFile } from '@litlupe/web-component-analyzer';
 
-import type { LitCompiler, LitCompilerOperation, CompilerFileInfo } from './compiler-interface.js';
+import type {
+	LitCompiler,
+	LitCompilerOperation,
+	CompilerFileInfo,
+	CompilerNode,
+} from './compiler-interface.js';
 import type { LitLupeConfig } from './litlupe-config.js';
 import type {
 	LitLupeContext,
@@ -46,7 +51,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		return this.defaultCompiler;
 	}
 
-	private readonly fileContents = new Map<string, string>();
+	private readonly fileContents = new Map<string, { text: string; reexports: boolean }>();
 	private incremental = false;
 	private forceComponentRefresh = true;
 	private readonly changedFiles = new Set<string>();
@@ -254,14 +259,14 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		}
 		const startTime = Date.now();
 
-		this.collectComponentChanges();
+		const reexportsChanged = this.collectComponentChanges();
 		const pending = this.pendingInvalidatedFiles;
 		// During an edit the referenced export can disappear, leaving no declaration
 		// edge to follow. Retry just the unresolved sites on the next source change.
-		if (!pending.size) {
+		if (!pending.size && !reexportsChanged) {
 			return;
 		}
-		for (const file of this.definitionStore.unresolvedFiles()) {
+		for (const file of this.definitionStore.filesToRecheck(reexportsChanged)) {
 			pending.add(file);
 		}
 		const count = pending.size;
@@ -290,32 +295,49 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			operation.sourceFileNames?.() ??
 				operation.sourceFiles().map((file) => operation.fileInfo(file).fileName),
 		);
-		this.pruneComponentFiles(present);
+		let reexportsChanged = this.pruneComponentFiles(present);
 		const candidates =
 			this.incremental && !this.forceComponentRefresh
 				? this.changedFiles.union(present.difference(this.fileContents))
 				: present;
 		for (const fileName of candidates) {
 			const source = operation.sourceFile(fileName);
-			if (!source) {
-				continue;
+			if (source && this.queueComponentChange(source)) {
+				reexportsChanged = true;
 			}
-			const file = operation.fileInfo(source);
-			if (!this.forceComponentRefresh && this.fileContents.get(file.fileName) === file.text) {
-				continue;
-			}
-			this.invalidateDependents(file.fileName);
-			this.pendingInvalidatedFiles.add(file.fileName);
-			// Track inputs when queued. An undo after cancellation must invalidate any
-			// dependents already analyzed against the intermediate text.
-			this.fileContents.set(file.fileName, file.text);
 		}
 		this.changedFiles.clear();
 		this.forceComponentRefresh = false;
+		return reexportsChanged;
+	}
+
+	private queueComponentChange(source: CompilerNode): boolean {
+		const op = this.operation;
+		const { fileName, text, isDefaultLibrary } = op.fileInfo(source);
+		const previous = this.fileContents.get(fileName);
+		if (!this.forceComponentRefresh) {
+			if (previous?.text === text) {
+				return false;
+			}
+			this.invalidateDependents(fileName);
+			if (!isDefaultLibrary) {
+				this.invalidateAugmentations(source);
+			}
+		}
+		const reexports =
+			!isDefaultLibrary &&
+			op
+				.nodes(source, 'statements')
+				.some((node) => op.is(node, 'ExportDeclaration') || op.is(node, 'ExportAssignment'));
+		this.pendingInvalidatedFiles.add(fileName);
+		// Track inputs when queued so undo after cancellation invalidates partially updated dependents.
+		this.fileContents.set(fileName, { text, reexports });
+		return !this.forceComponentRefresh && (reexports || !!previous?.reexports);
 	}
 
 	private pruneComponentFiles(present: ReadonlySet<string>) {
-		for (const fileName of this.fileContents.keys()) {
+		let reexportsChanged = false;
+		for (const [fileName, previous] of this.fileContents) {
 			if (present.has(fileName)) {
 				continue;
 			}
@@ -327,6 +349,39 @@ export class DefaultLitLupeContext implements LitLupeContext {
 				this.hasAnalyzedSubclassExtensions = false;
 			}
 			this.fileContents.delete(fileName);
+			reexportsChanged ||= previous.reexports;
+		}
+		return reexportsChanged;
+	}
+
+	// A newly added interface has no previous file edge. Follow its merged
+	// declarations back to components that already use the augmented class.
+	private invalidateAugmentations(source: CompilerNode): void {
+		const op = this.operation;
+		for (const node of op.nodes(source, 'statements')) {
+			if (op.is(node, 'ModuleDeclaration')) {
+				const body = op.node(node, 'body');
+				if (body) {
+					this.invalidateAugmentations(body);
+				}
+				continue;
+			}
+			if (!op.is(node, 'InterfaceDeclaration')) {
+				continue;
+			}
+			const name = op.node(node, 'name')!;
+			// Tag maps already contribute per file. Following the merged symbol would
+			// unnecessarily revisit every other map and the entire DOM library.
+			if (['HTMLElementTagNameMap', 'ElementTagNameMap'].includes(op.text(name))) {
+				continue;
+			}
+			const symbol = op.symbolAt(name);
+			if (!symbol) {
+				continue;
+			}
+			for (const declaration of op.declarations(symbol)) {
+				this.invalidateDependents(op.location(declaration).fileName);
+			}
 		}
 	}
 

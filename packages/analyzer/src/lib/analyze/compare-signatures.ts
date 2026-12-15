@@ -32,7 +32,7 @@ function parameters(
 			if (op.genericShape(type) !== 'array') {
 				return 'unsupported';
 			}
-			list.rest = op.arrayElementType?.(type);
+			list.rest = op.typeArguments(type, 'elements')[0];
 			if (!list.rest) {
 				return 'unsupported';
 			}
