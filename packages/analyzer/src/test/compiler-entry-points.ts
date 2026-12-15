@@ -236,6 +236,60 @@ tsTest('Tag rename uses the source width of escaped registrations', () => {
 	]);
 });
 
+tsTest('Tag rename rejects the entire edit for an unterminated registration', () => {
+	const text = [
+		'class Widget extends HTMLElement {}',
+		'customElements.define("x-widget',
+		', Widget);',
+		'html`<x-widget></x-widget>`;',
+	].join('\n');
+	const { analyzer, sourceFile } = prepareAnalyzer({ fileName: '/incomplete.ts', text });
+	const { fileName } = sourceFile;
+	const registration = text.indexOf('x-widget') + 1;
+	expect.soft(analyzer.getRenameInfoAtPosition(fileName, registration)).toBeUndefined();
+	for (const position of [registration, text.lastIndexOf('x-widget') + 1]) {
+		expect.soft(analyzer.getRenameLocationsAtPosition(fileName, position)).toEqual([]);
+	}
+});
+
+tsTest('Tag rename distinguishes literal names from matching virtual substitutions', () => {
+	// The first ${n} in each template is parsed as __0_, a valid literal name suffix.
+	const text = [
+		'class Widget extends HTMLElement {}',
+		'customElements.define("x\\u002D__0_", Widget);',
+		'html`<x-${n}></x-${n}>`;',
+		'html`<x-${n}></x-__0_>`;',
+		'html`<x-__0_></x-${n}>`;',
+		'html`<X-__0_ .value=${n}></x-__0_ >`; "x-__0_";',
+	].join('\n');
+	const { analyzer, sourceFile } = prepareAnalyzer({ fileName: '/dynamic.ts', text });
+	const { fileName } = sourceFile;
+	for (const position of [text.indexOf('x-${n}'), text.lastIndexOf('x-${n}')]) {
+		expect.soft(analyzer.getRenameInfoAtPosition(fileName, position + 1)).toBeUndefined();
+		expect.soft(analyzer.getRenameLocationsAtPosition(fileName, position + 1)).toEqual([]);
+	}
+	const expected = [
+		'class Widget extends HTMLElement {}',
+		'customElements.define("x-renamed", Widget);',
+		'html`<x-${n}></x-${n}>`;',
+		'html`<x-${n}></x-renamed>`;',
+		'html`<x-renamed></x-${n}>`;',
+		'html`<x-renamed .value=${n}></x-renamed >`; "x-__0_";',
+	].join('\n');
+	for (const position of [
+		text.indexOf('x\\u002D'),
+		text.indexOf('X-__0_'),
+		text.indexOf('x-__0_'),
+		text.indexOf('x-__0_ >'),
+	]) {
+		expect
+			.soft(analyzer.getRenameInfoAtPosition(fileName, position + 1)?.range.start)
+			.toBe(position);
+		const edits = analyzer.getRenameLocationsAtPosition(fileName, position + 1);
+		expect.soft(applyRename(text, edits, 'x-renamed')).toBe(expected);
+	}
+});
+
 tsTest('Tag rename finds nested template contents from inside and outside', () => {
 	const text =
 		'html`<x-outer></x-outer><template><template><x-outer></x-outer></template></template>`';

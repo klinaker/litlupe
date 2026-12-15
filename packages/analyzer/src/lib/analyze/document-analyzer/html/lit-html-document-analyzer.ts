@@ -17,7 +17,7 @@ import type { DocumentOffset, DocumentRange } from '../../types/range.js';
 
 import { isHTMLAttr } from '../../types/html-node/html-node-attr-types.js';
 import { isHTMLNode } from '../../types/html-node/html-node-types.js';
-import { documentRangeToSFRange } from '../../util/range-util.js';
+import { intersects } from '../../util/range-util.js';
 import { codeFixesForHtmlDocument } from './code-fix/code-fixes-for-html-document.js';
 import { completionsAtOffset } from './completion/completions-at-offset.js';
 import { definitionForHtmlAttr } from './definition/definition-for-html-attr.js';
@@ -26,6 +26,7 @@ import { validateHTMLDocument } from './diagnostic/validate-html-document.js';
 import { LitHtmlVscodeService } from './lit-html-vscode-service.js';
 import { quickInfoForHtmlAttr } from './quick-info/quick-info-for-html-attr.js';
 import { quickInfoForHtmlNode } from './quick-info/quick-info-for-html-node.js';
+import { literalTagNameRanges } from './rename-locations/rename-locations-for-tag-name.js';
 
 export class LitHtmlDocumentAnalyzer {
 	private vscodeHtmlService = new LitHtmlVscodeService();
@@ -109,24 +110,27 @@ export class LitHtmlDocumentAnalyzer {
 	getRenameInfoAtOffset(
 		document: HtmlDocument,
 		offset: DocumentOffset,
-		_context: LitLupeContext,
+		context: LitLupeContext,
 	): LitRenameInfo | undefined {
-		const hit = document.htmlNodeOrAttrAtOffset(offset);
+		const hit = document.htmlNodeNameAtOffset(offset);
 		if (hit == null) {
 			return undefined;
 		}
-
-		if (isHTMLNode(hit)) {
-			return {
-				kind: 'memberVariableElement',
-				fullDisplayName: hit.tagName,
-				displayName: hit.tagName,
-				range: documentRangeToSFRange(document, { ...hit.location.name }),
-				document,
-				target: hit,
-			};
+		const position = document.virtualDocument.documentOffsetToSFPosition(offset);
+		const range = literalTagNameRanges(hit, context.currentFile.text).find((candidate) =>
+			intersects(position, candidate),
+		);
+		if (range == null) {
+			return undefined;
 		}
-		return;
+		return {
+			kind: 'memberVariableElement',
+			fullDisplayName: hit.tagName,
+			displayName: hit.tagName,
+			range,
+			document,
+			target: hit,
+		};
 	}
 
 	getQuickInfoAtOffset(

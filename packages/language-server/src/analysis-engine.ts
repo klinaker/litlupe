@@ -18,11 +18,11 @@ import bundledTypeScript from 'typescript';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 
 import type { CompilerBackendSetting } from './compiler-backend.js';
-import type { Operation, DocumentSnapshot } from './worker-protocol.js';
+import type { Operation, DocumentSnapshot, RenamePlan } from './worker-protocol.js';
 
 import { analyzerConfig } from './compiler-backend.js';
 import { ProjectCompilerBackend } from './project-compiler-backend.js';
-import { asRecord, filePathFromUri } from './project-config.js';
+import { asRecord, fileIdentity, filePathFromUri } from './project-config.js';
 import {
 	applyCompletionDetails,
 	translateCodeActions,
@@ -30,7 +30,6 @@ import {
 	translateDefinition,
 	translateDiagnostics,
 	translateHover,
-	translateRenameEdits,
 } from './translate.js';
 
 export class AnalysisEngine {
@@ -337,7 +336,7 @@ export class AnalysisEngine {
 		return translateDefinition(definition, (fileName) => this.documentForFile(fileName));
 	}
 
-	private rename(params: RenameParams) {
+	private rename(params: RenameParams & { openUris?: Set<string> }): RenamePlan | null {
 		if (
 			typeof params.newName !== 'string' ||
 			!/^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/.test(params.newName) ||
@@ -349,6 +348,19 @@ export class AnalysisEngine {
 		if (opened == null) {
 			return null;
 		}
+		// An unsynchronized input may contain a reference absent from disk and hence from the plan.
+		const missing = [...(params.openUris ?? [])].filter((uri) => !this.documents.has(uri));
+		if (
+			missing.length &&
+			this.backend.compiler.withOperation((op) =>
+				missing.some((uri) => {
+					const file = filePathFromUri(uri);
+					return file && (op.sourceFile(file) || op.sourceFile(fileIdentity(file)));
+				}),
+			)
+		) {
+			return null;
+		}
 		const locations = this.analyzer.getRenameLocationsAtPosition(
 			opened.fileName,
 			opened.document.offsetAt(params.position),
@@ -357,10 +369,30 @@ export class AnalysisEngine {
 		if (!locations.length) {
 			return null;
 		}
-		const changes = translateRenameEdits(locations, params.newName, (fileName) =>
-			fileName === opened.fileName ? opened.document : this.documentForFile(fileName),
-		);
-		return Object.keys(changes).length ? { changes } : null;
+		// Capture the exact compiler input, including the raw spelling of escaped registrations.
+		return this.backend.compiler.withOperation((operation) => {
+			const versions = new Map(
+				Array.from(this.documents.values(), (doc) => [
+					fileIdentity(fileURLToPath(doc.uri)),
+					doc.version,
+				]),
+			);
+			const sources: RenamePlan['sources'] = new Map();
+			for (const { fileName } of locations) {
+				if (sources.has(fileName)) {
+					continue;
+				}
+				const file = operation.sourceFile(fileName);
+				if (!file) {
+					return null;
+				}
+				sources.set(fileName, {
+					text: operation.fileInfo(file).text,
+					version: versions.get(fileIdentity(fileName)) ?? null,
+				});
+			}
+			return { locations, sources };
+		});
 	}
 }
 

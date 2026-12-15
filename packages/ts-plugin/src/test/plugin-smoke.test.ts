@@ -54,7 +54,49 @@ function makeProgram(source: string): { program: ts.Program; filePath: string } 
 	return { program, filePath };
 }
 
+function openLanguageService(text: string) {
+	const { program, filePath } = makeProgram(text);
+	const info = makeFakeInfo(program);
+	info.languageService = ts.createLanguageService({
+		...ts.sys,
+		useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
+		getCompilationSettings: () => program.getCompilerOptions(),
+		getScriptFileNames: () => [filePath],
+		getScriptVersion: () => '1',
+		getScriptSnapshot(file) {
+			const source = ts.sys.readFile(file);
+			return source == null ? undefined : ts.ScriptSnapshot.fromString(source);
+		},
+		getDefaultLibFileName: ts.getDefaultLibFilePath,
+	});
+	const service = pluginModuleFactory({ typescript: ts }).create(info);
+	onTestFinished(() => service.dispose());
+	return { service, filePath };
+}
+
 describe('ts-plugin CJS bridge', () => {
+	it('rejects dynamic tag names and edits only literal references to their virtual spelling', () => {
+		const text = [
+			'const n = "widget";',
+			'html`<x-${n}></x-${n}>`;',
+			'html`<x-__0_></x-__0_>`; "x-__0_";',
+		].join('\n');
+		const { service, filePath } = openLanguageService(text);
+		const dynamic = text.indexOf('x-${n}') + 1;
+		expect.soft(service.getRenameInfo(filePath, dynamic, {}).canRename).toBe(false);
+		expect.soft(service.findRenameLocations(filePath, dynamic, false, false, {}) ?? []).toEqual([]);
+		const literal = text.indexOf('x-__0_') + 1;
+		const edits = service.findRenameLocations(filePath, literal, false, false, {}) ?? [];
+		let result = text;
+		for (const { textSpan } of edits.toSorted((a, b) => b.textSpan.start - a.textSpan.start)) {
+			result =
+				result.slice(0, textSpan.start) +
+				'x-renamed' +
+				result.slice(textSpan.start + textSpan.length);
+		}
+		expect(result).toBe(text.replace('<x-__0_></x-__0_>', '<x-renamed></x-renamed>'));
+	});
+
 	it('keeps disjoint TypeScript rename references and gives overlapping spans to Lit', () => {
 		const text = [
 			'class Foo extends HTMLElement {}',
@@ -63,22 +105,7 @@ describe('ts-plugin CJS bridge', () => {
 			'type Also = HTMLElementTagNameMap["x-foo"];',
 			'html`<x-foo></x-foo>`;',
 		].join('\n');
-		const { program, filePath } = makeProgram(text);
-		const info = makeFakeInfo(program);
-		info.languageService = ts.createLanguageService({
-			...ts.sys,
-			useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames,
-			getCompilationSettings: () => program.getCompilerOptions(),
-			getScriptFileNames: () => [filePath],
-			getScriptVersion: () => '1',
-			getScriptSnapshot(file) {
-				const source = ts.sys.readFile(file);
-				return source == null ? undefined : ts.ScriptSnapshot.fromString(source);
-			},
-			getDefaultLibFileName: ts.getDefaultLibFilePath,
-		});
-		const service = pluginModuleFactory({ typescript: ts }).create(info);
-		onTestFinished(() => service.dispose());
+		const { service, filePath } = openLanguageService(text);
 		const spans = Array.from(text.matchAll(/x-foo/g), (m) => ({ start: m.index, length: 5 }));
 		for (const origin of [0, 3, 4]) {
 			const edits = service.findRenameLocations(

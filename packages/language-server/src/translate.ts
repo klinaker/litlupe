@@ -9,10 +9,11 @@ import type {
 	LitRenameLocation,
 	LitTargetKind,
 } from '@litlupe/analyzer';
-import type { TextDocument } from 'vscode-languageserver-textdocument';
 
 import { DIAGNOSTIC_SOURCE, ruleIdCode } from '@litlupe/analyzer';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
 	CodeAction,
 	CodeActionKind,
@@ -26,7 +27,12 @@ import {
 	Position,
 	Range,
 	TextEdit,
+	type WorkspaceEdit,
 } from 'vscode-languageserver/node';
+
+import type { RenamePlan } from './worker-protocol.js';
+
+import { fileIdentity, filePathFromUri } from './project-config.js';
 
 export type DocumentForFile = (fileName: string) => TextDocument | undefined;
 
@@ -220,17 +226,77 @@ export function translateCodeActions(
 				edits.push(TextEdit.replace(rangeFromOffsets(document, start, end), newText));
 			}
 		}
-		const edit =
-			versionForUri == null
-				? { changes }
-				: {
-						documentChanges: Object.entries(changes).map(([uri, edits]) => ({
-							textDocument: { uri, version: versionForUri(uri) },
-							edits,
-						})),
-					};
+		const edit = workspaceEdit(changes, versionForUri);
 		return [{ title: fix.message, kind: CodeActionKind.QuickFix, edit }];
 	});
+}
+
+// Validate after the worker replies. An open editor in another project takes precedence
+// over disk, even when the expected tag also happens to be present at the old offsets.
+export function renameWorkspaceEdit(
+	plan: RenamePlan,
+	newName: string,
+	documents: TextDocument[],
+	versioned: boolean,
+): WorkspaceEdit | null {
+	const open = new Map<string, TextDocument>();
+	for (const document of documents) {
+		const file = filePathFromUri(document.uri);
+		if (!file) {
+			continue;
+		}
+		const key = fileIdentity(file);
+		if (open.has(key)) {
+			return null;
+		}
+		open.set(key, document);
+	}
+	const targets = new Set<string>();
+	const changes = translateRenameEdits(plan.locations, newName, (fileName) => {
+		const source = plan.sources.get(fileName);
+		const key = fileIdentity(fileName);
+		if (targets.has(key)) {
+			return undefined;
+		}
+		targets.add(key);
+		const document = open.get(key);
+		if (!source || (document?.version ?? null) !== source.version) {
+			return undefined;
+		}
+		if (document) {
+			return document.getText() === source.text ? document : undefined;
+		}
+		try {
+			const text = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
+			return text === source.text
+				? TextDocument.create(pathToFileURL(fileName).href, 'typescript', 0, text)
+				: undefined;
+		} catch {
+			return undefined;
+		}
+	});
+	if (!Object.keys(changes).length) {
+		return null;
+	}
+	return workspaceEdit(
+		changes,
+		versioned ? (uri) => documents.find((doc) => doc.uri === uri)?.version ?? null : undefined,
+	);
+}
+
+function workspaceEdit(
+	changes: Record<string, TextEdit[]>,
+	versionForUri?: (uri: string) => number | null,
+): WorkspaceEdit {
+	if (!versionForUri) {
+		return { changes };
+	}
+	return {
+		documentChanges: Object.entries(changes).map(([uri, edits]) => ({
+			textDocument: { uri, version: versionForUri(uri) },
+			edits,
+		})),
+	};
 }
 
 export function translateRenameEdits(
@@ -246,6 +312,9 @@ export function translateRenameEdits(
 		}
 		const changesForUri = (changes[document.uri] ??= []);
 		for (const { range, prefixText, suffixText } of edits) {
+			if (range.start < 0 || range.end <= range.start || range.end > document.getText().length) {
+				return {};
+			}
 			changesForUri.push(
 				TextEdit.replace(
 					rangeFromOffsets(document, range.start, range.end),
