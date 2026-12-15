@@ -8,6 +8,8 @@ import type { ComponentDefinition } from './component-definition.js';
 export interface AnalyzerResult {
 	sourceFile: CompilerLocation;
 	componentDefinitions: ComponentDefinition[];
+	/** A registration depends on a name or constructor that may resolve after another file changes. */
+	hasUnresolvedDefinitions?: boolean;
 	declarations?: ComponentDeclaration[];
 	globalFeatures?: ComponentFeatures;
 }

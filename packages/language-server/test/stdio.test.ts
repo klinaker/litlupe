@@ -88,6 +88,25 @@ for (const compilerBackend of ['automatic', 'typescript6'] as const) {
 			assert.equal(await client.sendRequest('textDocument/definition', first), null);
 			const target = await client.sendRequest<Location[]>('textDocument/definition', other);
 			assert.equal(target[0].range.start.character, app.indexOf('Widget'));
+			// A temporary missing export must not sever dependency tracking.
+			for (const [version, text] of [
+				[3, 'export {};'],
+				[4, original],
+			] as const) {
+				const ready = stdio.nextDiagnostics(names);
+				await client.sendNotification('textDocument/didChange', {
+					textDocument: { uri: names, version },
+					contentChanges: [{ text }],
+				});
+				await ready;
+				assert.equal(await client.sendRequest('textDocument/definition', other), null);
+			}
+			const restored = await rename(first);
+			assert.equal(
+				restored?.changes?.[names]?.[0].range.start.character,
+				original.indexOf('x-first'),
+			);
+			assert.equal(restored?.changes?.[uri].length, 2);
 			await stdio.shutdown();
 		},
 	);

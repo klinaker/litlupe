@@ -1,3 +1,3 @@
 export interface AnalyzerDependencyStore {
-	hasTagNameBeenImported(fileName: string, tagName: string): boolean;
+	hasTagNameBeenImported(fileName: string, tagName: string, requireRegistration?: boolean): boolean;
 }

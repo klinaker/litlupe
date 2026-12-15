@@ -17,9 +17,9 @@ export class DefaultAnalyzerDependencyStore implements AnalyzerDependencyStore {
 	 * @param fileName
 	 * @param tagName
 	 */
-	hasTagNameBeenImported(fileName: string, tagName: string): boolean {
+	hasTagNameBeenImported(fileName: string, tagName: string, requireRegistration = false): boolean {
 		for (const file of this.importedComponentDefinitionsInFile.get(fileName) || []) {
-			if (file.tagName === tagName) {
+			if (file.tagName === tagName && (!requireRegistration || file.hasRegistration)) {
 				return true;
 			}
 		}
