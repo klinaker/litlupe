@@ -28,7 +28,9 @@ From the reviewed checkout with an authenticated npm CLI (11.15+), use the indep
 node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
 ```
 
-The verifier requires npm status `awaiting_approval` for every ID. Require a verified ID for every package. Cross-check publisher and expected Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes. Ask the owner to approve only these IDs with 2FA on npm or via `pnpm stage approve <ids...>` in the workspace. Approval publishes immediately. Wait for confirmation and check each result before [public verification](../SKILL.md#public-verification).
+The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
+
+Require a verified ID for every package. Cross-check publisher and expected Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes. Ask the owner to approve only these IDs with 2FA on npm or via `pnpm stage approve <ids...>` in the workspace. Approval publishes immediately. Wait for confirmation and check each result before [public verification](../SKILL.md#public-verification).
 
 ## Interrupted uploads
 

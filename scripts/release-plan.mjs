@@ -47,7 +47,7 @@ export function verifyStages(plan, { publishedPackages }, commit, inspectStage) 
 	for (const pkg of publishedPackages) {
 		const { name, version, stageId, integrity } = pkg;
 		const { metadata, archive } = inspectStage(pkg);
-		assert.equal(metadata.status, 'awaiting_approval', `${name} is not awaiting approval`);
+		assert.equal(metadata.status, 'staged', `${name} is not awaiting approval`);
 		assert.equal(metadata.id, stageId, 'Wrong stage ID');
 		assert.equal(metadata.packageName, name, 'Wrong staged package');
 		assert.equal(metadata.version, version, 'Wrong staged version');

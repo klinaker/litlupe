@@ -25,7 +25,7 @@ function staged({ name, version, stageId }) {
 			packageName: name,
 			version,
 			tag: 'latest',
-			status: 'awaiting_approval',
+			status: 'staged',
 		},
 		archive: Buffer.from(name),
 	};
@@ -108,7 +108,7 @@ test('staging CLI fails on invalid arguments without a Git checkout', () => {
 	assert.match(result.stderr, /Usage: node scripts\/verify-staged/);
 });
 
-for (const status of [undefined, 'pending', 'approved', 'rejected', 'expired']) {
+for (const status of [undefined, 'validating', 'pending', 'approved', 'rejected', 'expired']) {
 	test(`rejects npm status ${status}`, () => {
 		assert.throws(
 			() =>
