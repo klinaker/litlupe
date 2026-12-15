@@ -23,11 +23,11 @@ pnpm check
 pnpm test:packed
 out=$(mktemp -d)
 echo "Saving dry run to $out"
-pnpm stage publish -r --dry-run --tag latest --access public --registry=https://registry.npmjs.org/ --json > "$out/dry-run.json"
-jq -e --arg commit "$sha" 'select(length == 4) | {commit:$commit, packages:map({name,version,integrity})}' "$out/dry-run.json" > "$out/release-manifest.json"
-node scripts/check-release.mjs "$(cat "$out/release-manifest.json")"
+node scripts/check-release.mjs > "$out/release-manifest.json"
+echo "Packing archives for independent verification"
+pnpm -r pack --pack-destination "$out"
 test -z "$(git status --porcelain)"
 test "$sha" = "$(git rev-parse HEAD)"
 ```
 
-Require all four names exactly once at the shared version. Check that internal `workspace:*` references packed as that exact version. Compare `pnpm -r pack --pack-destination "$out"` archives with dry-run SHA-512 hashes and file lists. Check registry, repo URL, resolved dependencies, README, license, built entry points, schema, workers and plugin bridge. Reject stray source, tests, fixtures and unresolved `workspace:` or `catalog:` ranges. Show the exact manifest in the dry-run response or pre-upload update for recovery.
+Require all four names exactly once at the shared version. Check that internal `workspace:*` references packed as that exact version. Compare each archive’s SHA-512 against the manifest and inspect its file list with `tar -tzf`. Check registry, repo URL, resolved dependencies, README, license, built entry points, schema, workers and plugin bridge. Reject stray source, tests, fixtures and unresolved `workspace:` or `catalog:` ranges. Show the exact manifest in the dry-run response or pre-upload update for recovery.

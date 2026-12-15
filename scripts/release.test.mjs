@@ -53,7 +53,7 @@ test('rejects a manifest from another commit', () => {
 for (const [reason, entries, message] of [
 	['partial upload', [first], /differ from plan/],
 	['unexpected package', [first, { ...second, name: '@litlupe/other' }, ...rest], /Unexpected/],
-	['wrong version', [first, { ...second, version: '0.0.0-test' }], /Unexpected/],
+	['wrong version', [first, { ...second, version: '0.0.0-test' }, ...rest], /Unexpected/],
 	[
 		'wrong summary hash',
 		[first, { ...second, integrity: first.integrity }, ...rest],
@@ -63,14 +63,13 @@ for (const [reason, entries, message] of [
 	['missing ID', [first, packages[1], ...rest], /string/],
 	['duplicate ID', [first, { ...second, stageId: first.stageId }, ...rest], /Duplicate stage ID/],
 ]) {
-	test(`rejects ${reason} before downloading`, () => {
+	test(`rejects ${reason} before downloading`, (t) => {
+		const inspect = t.mock.fn(staged);
 		assert.throws(
-			() =>
-				verifyStages(plan, { publishedPackages: entries }, commit, () =>
-					assert.fail('Unexpected download'),
-				),
+			() => verifyStages(plan, { publishedPackages: entries }, commit, inspect),
 			message,
 		);
+		assert.equal(inspect.mock.callCount(), 0);
 	});
 }
 

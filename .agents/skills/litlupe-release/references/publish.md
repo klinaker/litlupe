@@ -30,12 +30,20 @@ node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
 
 The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
 
-Require four distinct verified IDs for the shared version. Cross-check publisher and expected Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes. Ask the owner to approve only these IDs with 2FA on npm or via `pnpm stage approve <ids...>` in the workspace. Approval publishes immediately. Wait for confirmation and check each result before [public verification](../SKILL.md#public-verification).
+Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
+
+Approval publishes immediately. Ask the owner to approve only the current step with 2FA on npm. Wait for confirmation and use [partial public verification](#partial-approval) on the cumulative published IDs after each of the first two steps. Stop until each dependency is publicly downloadable at the exact version and hash in the manifest.
+
+1. Approve `@litlupe/web-component-analyzer`.
+2. Approve `@litlupe/analyzer`.
+3. Approve `@litlupe/language-server` and `@litlupe/ts-plugin` in either order.
+
+After all four approvals, run [full public verification](../SKILL.md#public-verification).
 
 ## Interrupted uploads
 
 - Never rerun to recover a missing artifact. Reconcile `npm stage list`, `npm stage view <id>`, public metadata, logs and summaries. A timeout or stale `latest` can follow acceptance. Retry reads only until certain.
-- Never approve a partial set. Recursive staging can resubmit pending versions. For incomplete or unverifiable stages, arrange owner rejection of the affected pending IDs before restaging. Confirm removal and repeat preflight. Redispatch only with authorization, unchanged `main` and the complete original four-package plan. If any version is public, follow partial approval below. Stop for a recovery decision if the remaining stages cannot be verified.
+- Never start approvals with an incomplete set. Recursive staging can resubmit pending versions. For incomplete or unverifiable stages, arrange owner rejection of the affected pending IDs before restaging. Confirm removal and repeat preflight. Redispatch only with authorization, unchanged `main` and the complete original four-package plan. If any version is public, follow [partial approval](#partial-approval) below. Stop for a recovery decision if the remaining stages cannot be verified.
 
 ### Partial approval
 
@@ -56,13 +64,13 @@ While versions remain pending, check public metadata, `latest` and downloaded ha
 node .agents/skills/litlupe-release/scripts/verify-public.mjs "$out/release-manifest.json" --partial "$accepted"
 ```
 
-Save only the remaining pending summary entries in the same summary format in `$pending`. Recheck those IDs against the unmodified manifest.
+When recovering from an interruption, save only the remaining pending summary entries in the same summary format in `$pending`. Recheck those IDs against the unmodified manifest.
 
 ```sh
 node scripts/verify-staged.mjs "$out/release-manifest.json" --partial "$pending"
 ```
 
-Follow [staged verification](#review-and-approval) for those IDs. Require the accepted and pending sets together to cover the plan exactly before resuming owner approval. Never resubmit accepted versions. A bad public version needs a corrective release.
+Require the accepted and pending sets together to cover the plan exactly. Resume in [dependency order](#review-and-approval), skipping verified public IDs. Verify public dependencies before requesting each remaining approval. Never resubmit accepted versions. A bad public version needs a corrective release.
 
 After approval, update each accepted file from its raw summary. Run [full verification](../SKILL.md#public-verification) with the original manifest and all accepted files, **without** `--partial`. Every planned version must occur exactly once. Require fresh consumer tests before tagging.
 
