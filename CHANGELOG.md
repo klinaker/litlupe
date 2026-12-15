@@ -1,5 +1,11 @@
 # LitLupe changelog
 
+## 1.0.1 — 2026-12-15
+
+The [analyzer](packages/analyzer/CHANGELOG.md) now puts missing imports on their own lines and preserves shebangs, directives such as `"use client"` and existing line endings.
+
+The language server and TypeScript plugin remain at 1.0.0. If your lockfile pins `@litlupe/analyzer` to 1.0.0, update it to 1.0.1 to get the fix.
+
 ## 1.0.0 — 2026-12-15
 
 The first LitLupe release brings Lit template checks to the command line and to JavaScript and TypeScript editors. It requires Node.js 24 or 26 on Linux or macOS.

@@ -1,0 +1,4 @@
+'@litlupe/analyzer@1.0.1':
+  dir: packages/analyzer
+  intents:
+    - afraid-grapes-retire
