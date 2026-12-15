@@ -92,7 +92,7 @@ Use TypeScript 6.x for `@litlupe/analyzer` (with optional TypeScript 7.1 for the
 Use the Node.js and pnpm versions declared in [package.json](./package.json):
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install
 pnpm build
 ```
 
@@ -150,7 +150,7 @@ Publish from GitHub Actions by running the **Release NPM** workflow ([`.github/w
 For a manual local publish (such as publishing a brand-new package for the first time before configuring trusted publishing), check `pnpm config get @litlupe:registry` for conflicting scope settings and run from a clean checkout:
 
 ```sh
-pnpm install --frozen-lockfile
+pnpm install
 pnpm check
 pnpm test:packed
 node scripts/check-release.mjs && pnpm publish -r --tag latest

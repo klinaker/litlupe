@@ -28,7 +28,7 @@ The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/proj
 
 ### Editor end-to-end tests
 
-Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install --frozen-lockfile` first.
+Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install` first.
 
 From the repository root, run all editor scenarios (separate from `pnpm check` and `./gradlew test`):
 
