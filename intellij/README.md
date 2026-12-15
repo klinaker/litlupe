@@ -14,7 +14,9 @@ Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation to
 ./gradlew runIde --args="/absolute/path/to/trusted/project"
 ```
 
-Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets (see the CI matrix in [`intellij.yml`](../.github/workflows/intellij.yml)).
+`current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets.
+
+On pull requests and pushes to `main`, [IntelliJ CI](../.github/workflows/intellij.yml) verifies the plugin against the latest supported versions of IDEA and WebStorm and runs advisory editor tests on IDEA. For the full compatibility matrix and bridge checks, select **Actions → LitLupe IntelliJ → Run workflow** on GitHub.
 
 From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:packed` to verify Kotlin server discovery against fresh npm and pnpm consumer installations.
 
@@ -56,7 +58,7 @@ Both commands pack the workspace packages into a fresh npm consumer, build the u
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).
 
-CI builds an unsigned archive. Signing and publishing read credentials strictly from environment variables:
+The manual bridge job uploads the unsigned ZIP as the `litlupe-unsigned` artifact. Signing and publishing read credentials strictly from environment variables:
 
 - **Sign & verify**: set `CERTIFICATE_CHAIN_FILE` (or `CERTIFICATE_CHAIN`), `PRIVATE_KEY_FILE` (or `PRIVATE_KEY`), and `PRIVATE_KEY_PASSWORD`, then run `./gradlew signPlugin verifyPluginSignature`. Output: `build/distributions/litlupe-<version>-signed.zip`.
 - **Publish**: update `changeNotes` in `build.gradle.kts`, set `PUBLISH_TOKEN`, and run `./gradlew publishPlugin`.

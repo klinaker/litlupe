@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   bridge:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -106,7 +107,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ide: [current, IU-2026.2, IU-2026.3.1, WS-2026.1.4, WS-2026.2, WS-2026.3]
+        ide: [IU-2026.3.1, WS-2026.3]
+        # "current" is the build SDK (IDEA 2026.1.4).
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch'
+            && '[{"ide":"current"}, {"ide":"IU-2026.2"}, {"ide":"WS-2026.1.4"}, {"ide":"WS-2026.2"}]'
+            || '[]') }}
     steps:
       - uses: actions/checkout@v7
         with:
