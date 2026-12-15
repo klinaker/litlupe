@@ -80,7 +80,7 @@ export class TypeScript6CompilerOperation
 	private _genericViews: GenericTypeViews | undefined;
 
 	private get genericViews(): GenericTypeViews {
-		this._genericViews ??= new GenericTypeViews(this);
+		this._genericViews ??= new GenericTypeViews(this, this.program.getCompilerOptions());
 		return this._genericViews;
 	}
 
@@ -146,6 +146,17 @@ export class TypeScript6CompilerOperation
 				: native.flags & this.ts.TypeFlags.Object
 					? 'object'
 					: 'leaf';
+	}
+
+	arrayElementType(type: CompilerType): CompilerType | undefined {
+		const view = this._genericViews?.get(type);
+		const native = this.nativeType(type);
+		const element = native && this.checker.getIndexTypeOfType(native, this.ts.IndexKind.Number);
+		if (!element) {
+			return undefined;
+		}
+		const result = this.importType(element);
+		return view ? this.genericViews.create(result, view.bindings) : result;
 	}
 
 	isReadonlyArray(type: CompilerType): boolean {

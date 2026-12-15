@@ -21,6 +21,7 @@ import type {
 	BindingComparisonOptions,
 } from './compiler-interface.js';
 
+import { signaturesAssignable } from './compare-signatures.js';
 import { GenericTypeViews } from './generic-type.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
 
@@ -215,7 +216,7 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 	private _genericViews: GenericTypeViews | undefined;
 
 	private get genericViews(): GenericTypeViews {
-		this._genericViews ??= new GenericTypeViews(this);
+		this._genericViews ??= new GenericTypeViews(this, this.program.getCompilerOptions());
 		return this._genericViews;
 	}
 
@@ -688,6 +689,20 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 					: 'leaf';
 	}
 
+	arrayElementType(type: CompilerType): CompilerType | undefined {
+		const view = this._genericViews?.get(type);
+		const native = this.operand(view?.type ?? type);
+		if (!('flags' in native)) {
+			return native.kind === 'array' ? native.element : undefined;
+		}
+		const element = this.checker.getIndexTypeOfType(native, this.sync.IndexKind.Number);
+		if (!element) {
+			return undefined;
+		}
+		const result = this.wrapType(element);
+		return view ? this.genericViews.create(result, view.bindings) : result;
+	}
+
 	isReadonlyArray(type: CompilerType): boolean {
 		const value = this.operand(this._genericViews?.get(type)?.type ?? type);
 		return (
@@ -1076,54 +1091,7 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 					: ta.length === va.length && ta.every((child, index) => compare(va[index], child));
 			}
 			for (const kind of ['call', 'construct'] as const) {
-				const signatures = this.signatures(target, kind),
-					sources = this.signatures(value, kind);
-				if (
-					!signatures.every((signature) =>
-						sources.some((candidate) => {
-							const a = this.signatureInfo(signature),
-								b = this.signatureInfo(candidate);
-							for (let index = 0; index < b.parameters.length; index++) {
-								const bn = this.declarations(b.parameters[index])[0];
-								if (!bn) {
-									return true;
-								}
-								if (index >= a.parameters.length) {
-									if (
-										this.node(bn, 'questionToken') ||
-										this.node(bn, 'initializer') ||
-										this.node(bn, 'dotDotDotToken')
-									) {
-										continue;
-									}
-									return false;
-								}
-								const an = this.declarations(a.parameters[index])[0];
-								if (!an) {
-									return true;
-								}
-								// Rest and generic signatures require instantiation the beta cannot
-								// request under relaxed compiler options. Avoid a false positive.
-								if (
-									this.node(an, 'dotDotDotToken') ||
-									this.node(bn, 'dotDotDotToken') ||
-									a.typeParameters.length ||
-									b.typeParameters.length
-								) {
-									return true;
-								}
-								const at = this.typeOfSymbol(a.parameters[index], an),
-									bt = this.typeOfSymbol(b.parameters[index], bn);
-								if (!compare(at, bt) && !compare(bt, at)) {
-									return false;
-								}
-							}
-							return (
-								this.typeInfo(a.returnType).kind === 'void' || compare(b.returnType, a.returnType)
-							);
-						}),
-					)
-				) {
+				if (!signaturesAssignable(this, kind, value, target, compare, true)) {
 					return false;
 				}
 			}

@@ -8,6 +8,8 @@ import type {
 	SubstitutionResult,
 } from './compiler-interface.js';
 
+import { signaturesAssignable } from './compare-signatures.js';
+
 interface View {
 	type: CompilerType;
 	bindings: ReadonlyMap<CompilerType, CompilerType>;
@@ -34,8 +36,14 @@ export class GenericTypeViews {
 	>();
 	private activeOperation: LitCompilerOperation | undefined;
 
-	constructor(operation: LitCompilerOperation) {
+	private readonly strictFunctionTypes: boolean;
+
+	constructor(
+		operation: LitCompilerOperation,
+		options: { strict?: boolean; strictFunctionTypes?: boolean },
+	) {
 		this.activeOperation = operation;
+		this.strictFunctionTypes = options.strictFunctionTypes ?? options.strict ?? true;
 	}
 
 	private get operation(): LitCompilerOperation {
@@ -364,38 +372,17 @@ export class GenericTypeViews {
 		if (ti.kind !== 'object' || vi.kind !== 'object') {
 			return false;
 		}
-		const signatures = op.signatures(nativeTarget, 'call');
-		if (signatures.length) {
-			const sources = op.signatures(nativeValue, 'call');
-			if (
-				!signatures.every((signature) =>
-					sources.some((candidate) => {
-						const a = op.signatureInfo(signature),
-							b = op.signatureInfo(candidate);
-						if (b.parameters.length > a.parameters.length) {
-							return false;
-						}
-						for (let i = 0; i < b.parameters.length; i++) {
-							const an = op.declarations(a.parameters[i])[0],
-								bn = op.declarations(b.parameters[i])[0];
-							if (!an || !bn) {
-								return false;
-							}
-							const at = project(op.typeOfSymbol(a.parameters[i], an), destination),
-								bt = project(op.typeOfSymbol(b.parameters[i], bn), source);
-							if (!compare(at, bt) && !(options.javascript && compare(bt, at))) {
-								return false;
-							}
-						}
-						return (
-							op.typeInfo(a.returnType).kind === 'void' ||
-							compare(project(b.returnType, source), project(a.returnType, destination))
-						);
-					}),
-				)
-			) {
-				return false;
-			}
+		if (
+			!signaturesAssignable(
+				op,
+				'call',
+				value,
+				target,
+				compare,
+				options.javascript || !this.strictFunctionTypes,
+			)
+		) {
+			return false;
 		}
 		for (const property of op.properties(nativeTarget)) {
 			const info = op.symbolInfo(property),

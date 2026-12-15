@@ -1,0 +1,113 @@
+import { expect } from 'vitest';
+
+import { DefaultLitLupeContext } from '../../lib/analyze/default-litlupe-context.js';
+import { LitLupe } from '../../lib/analyze/litlupe.js';
+import { compileFiles } from '../helpers/compile-files.js';
+import { create71Fixture } from '../helpers/compiler-fixture.js';
+import { getCurrentCompilerBackend, getCurrentTsModule, tsTest } from '../helpers/ts-test.js';
+
+for (const strictFunctionTypes of [true, false]) {
+	tsTest(
+		`Inferred picker callbacks agree with direct assignments (strictFunctionTypes=${strictFunctionTypes})`,
+		() => {
+			const cases = [
+				['returnsLiteral', 'transform', 'v: string | number', true, '"ok"'],
+				['wrongReturn', 'transform', 'v: string', false, 'number'],
+				['voidTarget', 'callback', 'v: string', true, 'number'],
+				['matching', 'callback', 'v: string', true],
+				['extraOptional', 'callback', 'v: string, index?: number', true],
+				['defaulted', 'callback', 'v: string, index = 0', true],
+				['extraRequired', 'callback', 'v: string, index: number', false],
+				['wider', 'callback', 'v: string | number', true],
+				['narrower', 'callback', 'v: "only"', !strictFunctionTypes],
+				['wrongType', 'callback', 'v: number', false],
+				['ignoresIndex', 'indexed', 'v: string', true],
+				['requiresIndex', 'indexed', 'v: string, index: number', !strictFunctionTypes],
+				['extraRest', 'callback', 'v: string, ...indices: number[]', true],
+				['restSource', 'pair', '...values: string[]', true],
+				['wrongRestSource', 'pair', 'v: string, ...values: number[]', false],
+				['aliasRest', 'callback', '...rows: Rows<string>', false],
+				['aliasTarget', 'rows', 'row: {value:string}', true],
+				['wrongAliasTarget', 'rows', 'v: string', false],
+				['bothRest', 'group', '...values: string[]', true],
+				['wrongBothRest', 'group', '...values: number[]', false],
+				['tupleRest', 'callback', '...args: [string, number?]', true],
+				['restTarget', 'group', 'v: string, next: string', true],
+				['wrongRestTarget', 'group', 'v: string, next: number', false],
+			] as const;
+			const checks = cases.map(([name, property, parameters, valid, result = 'void']) => ({
+				name,
+				valid,
+				declaration:
+					name === 'defaulted'
+						? `function ${name}(${parameters}) {}`
+						: `declare const ${name}: (${parameters}) => ${result};`,
+				assignment: `picker.${property} = ${name};`,
+				binding: `${property}=\${${name}}`,
+			}));
+			const text = `
+export {};
+declare function html(parts: TemplateStringsArray, ...values: unknown[]): unknown;
+type Rows<U> = Array<{value:U}>;
+class Picker<T> extends HTMLElement {
+	items!: T[];
+	rows!: (...rows:Rows<T>)=>void;
+	transform!: (v: T) => T;
+	callback!: (v: T) => void;
+	indexed!: (v: T, index?: number) => void;
+	pair!: (first: T, second: T) => void;
+	group!: (...values: T[]) => void;
+}
+customElements.define("x-picker", Picker);
+declare const items: string[];
+declare const picker: Picker<(typeof items)[number]>;
+${checks
+	.map(
+		({ declaration, assignment, binding }) => `
+${declaration}
+${assignment}
+html\`<x-picker .items=\${items} .${binding}></x-picker>\`;`,
+	)
+	.join('')}`;
+			const ts = getCurrentTsModule();
+			const fileName = '/fixture.ts';
+			// Use a direct assignment in the same native program as the Lit binding.
+			const fixture =
+				getCurrentCompilerBackend() === 'typescript71'
+					? create71Fixture(text, [], { noLib: false, lib: ['esnext', 'dom'], strictFunctionTypes })
+					: undefined;
+			const compiled = fixture
+				? undefined
+				: compileFiles({ fileName, text }, { strictFunctionTypes });
+			const context = new DefaultLitLupeContext({
+				ts,
+				compiler: fixture?.compiler,
+				getProgram: () => compiled!.program,
+			});
+			const diagnostics = new LitLupe(context).getDiagnosticsInFile(fileName);
+			const native = fixture
+				? fixture.snapshot
+						.getConfiguredProject('/tsconfig.json')!
+						.program.getSemanticDiagnostics(fileName)
+						.map(({ code, pos }) => [code, pos])
+				: compiled!.program
+						.getSemanticDiagnostics(compiled!.sourceFile)
+						.map(({ code, start }) => [code, start]);
+			expect(native).toEqual(
+				checks.filter((c) => !c.valid).map((c) => [2322, text.indexOf(c.assignment)]),
+			);
+
+			expect.soft(diagnostics).toHaveLength(native.length);
+			for (const { name, assignment, binding } of checks) {
+				const rejected = native.some(([, start]) => start === text.indexOf(assignment));
+				const errors = diagnostics.filter((d) => d.location.start === text.indexOf(binding));
+				expect
+					.soft(
+						errors.map((d) => d.source),
+						name,
+					)
+					.toEqual(rejected ? ['no-incompatible-type-binding'] : []);
+			}
+		},
+	);
+}
