@@ -2,12 +2,17 @@ name: Release NPM
 
 on:
   workflow_dispatch:
+    inputs:
+      manifest:
+        description: Reviewed JSON from node scripts/check-release.mjs
+        required: true
+        type: string
 
 concurrency: release-npm
 
 jobs:
   release:
-    name: Publish @litlupe/* to npm
+    name: Stage @litlupe/* for npm approval
     permissions:
       contents: read
       id-token: write # npm trusted publishing / provenance
@@ -41,17 +46,19 @@ jobs:
       - name: Test packed npm consumers
         run: pnpm test:packed
 
-      - name: Check release versions
-        run: node scripts/check-release.mjs
+      - name: Match checkout and dry run to the reviewed manifest
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+        run: node scripts/check-release.mjs "$MANIFEST"
 
-      - name: Publish packages
-        id: publish
-        run: pnpm publish -r --provenance --tag latest --report-summary
+      - name: Stage packages for maintainer review
+        id: stage
+        run: pnpm stage publish -r --provenance --tag latest --access public --registry=https://registry.npmjs.org/ --report-summary
 
-      - name: Save npm publication summary
-        if: always() && steps.publish.outcome != 'skipped'
+      - name: Save npm staging summary including partial uploads
+        if: always() && steps.stage.outcome != 'skipped'
         uses: actions/upload-artifact@v7
         with:
-          name: npm-publication-${{ github.run_attempt }}
+          name: npm-staging-${{ github.run_attempt }}
           path: pnpm-publish-summary.json
           if-no-files-found: error

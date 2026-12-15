@@ -1,57 +1,26 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { checkoutCommit, read, verifyPublication } from '../../../../scripts/release-plan.mjs';
 import { smoke } from './smoke.mjs';
 
 const registry = 'https://registry.npmjs.org';
-const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const [planFile, evidence, ...extra] = process.argv.slice(2);
-assert(
-	planFile && evidence && !extra.length,
-	'Usage: node verify-public.mjs PLAN.json SUMMARY.json|--actions',
-);
-const { commit, packages } = read(planFile);
-assert.equal(
-	commit,
-	execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-	'Run from the approved release commit',
-);
-const versions = new Map(
-	['web-component-analyzer', 'analyzer', 'ts-plugin', 'language-server'].map((dir) => {
-		const { name, version } = read(`packages/${dir}/package.json`);
-		assert.equal(name, `@litlupe/${dir}`);
-		return [name, version];
-	}),
-);
-
-function fingerprints(entries) {
-	assert(Array.isArray(entries) && entries.length, 'Empty package plan or summary');
-	assert.equal(new Set(entries.map((p) => p.name)).size, entries.length, 'Duplicate package');
-	return entries
-		.map(({ name, version, integrity }) => {
-			assert(versions.has(name) && versions.get(name) === version, `Unexpected ${name}@${version}`);
-			assert.match(version, /^\d+\.\d+\.\d+$/);
-			assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
-			return `${name}@${version} ${integrity}`;
-		})
-		.sort();
+const [planFile, ...files] = process.argv.slice(2);
+const partial = files[0] === '--partial';
+if (partial) {
+	files.shift();
 }
-
-const approved = fingerprints(packages);
-if (evidence === '--actions') {
+const actions = !partial && files.length === 1 && files[0] === '--actions';
+assert(
+	planFile && files.length && (actions || files.every((file) => !file.startsWith('--'))),
+	'Usage: node verify-public.mjs PLAN.json [--partial] SUMMARY.json ... | PLAN.json --actions',
+);
+const plan = read(planFile);
+if (actions) {
 	process.stdout.write(
 		'No pnpm summary supplied. Verify Actions logs, run SHA and provenance separately.\n',
 	);
-} else {
-	assert.deepEqual(
-		fingerprints(read(evidence).publishedPackages),
-		approved,
-		'Publication differs from plan',
-	);
-	process.stdout.write('Publication summary matches the approved plan\n');
 }
 
 async function request(url, readBody) {
@@ -114,5 +83,16 @@ async function verify(pkg) {
 	}
 }
 
-await Promise.all(packages.map(verify));
-smoke(versions);
+await verifyPublication({
+	plan,
+	commit: checkoutCommit(),
+	summaries: actions ? [{ publishedPackages: plan.packages }] : files.map(read),
+	partial,
+	verify,
+	smoke,
+});
+if (partial) {
+	process.stdout.write(
+		'Partial recovery only. Full verification and consumer tests still required.\n',
+	);
+}

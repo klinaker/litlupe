@@ -1,23 +1,25 @@
-import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
-const plan = execFileSync('pnpm', [
+import { checkoutCommit, checkPlan } from './release-plan.mjs';
+
+const dryRun = execFileSync('pnpm', [
+	'stage',
 	'publish',
 	'-r',
 	'--dry-run',
-	'--ignore-scripts',
-	'--no-git-checks',
 	'--json',
 	'--tag',
 	'latest',
+	'--access',
+	'public',
+	'--registry=https://registry.npmjs.org/',
 ]);
-const packages = JSON.parse(plan.toString());
-assert.ok(Array.isArray(packages) && packages.length, 'No packages to publish');
-for (const { name, version } of packages) {
-	assert.match(
-		version,
-		/^\d+\.\d+\.\d+(?:\+|$)/,
-		`Refusing to publish ${name}@${version} under latest`,
-	);
-	process.stdout.write(`${name}@${version} → latest\n`);
-}
+const packages = Object.values(JSON.parse(dryRun)).map(({ name, version, integrity }) => ({
+	name,
+	version,
+	integrity,
+}));
+const commit = checkoutCommit();
+const candidate = { commit, packages };
+checkPlan(process.argv.length > 2 ? JSON.parse(process.argv[2]) : candidate, packages, commit);
+process.stdout.write(JSON.stringify(candidate) + '\n');

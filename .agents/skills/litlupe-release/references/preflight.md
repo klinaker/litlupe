@@ -21,12 +21,11 @@ echo "Checking $sha"
 pnpm install --frozen-lockfile
 pnpm check
 pnpm test:packed
-node scripts/check-release.mjs
 out=$(mktemp -d)
 echo "Saving dry run to $out"
-pnpm publish -r --dry-run --tag latest --access public --registry=https://registry.npmjs.org/ --json > "$out/dry-run.json"
+pnpm stage publish -r --dry-run --tag latest --access public --registry=https://registry.npmjs.org/ --json > "$out/dry-run.json"
 jq -e --arg commit "$sha" 'select(length > 0) | {commit:$commit, packages:map({name,version,integrity})}' "$out/dry-run.json" > "$out/release-manifest.json"
-cat "$out/release-manifest.json"
+node scripts/check-release.mjs "$(cat "$out/release-manifest.json")"
 test -z "$(git status --porcelain)"
 test "$sha" = "$(git rev-parse HEAD)"
 ```
