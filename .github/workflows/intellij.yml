@@ -40,38 +40,6 @@ jobs:
       - run: ./gradlew check
         working-directory: intellij
 
-  bridge:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.x
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm test:packed
-        env:
-          LITLUPE_TEST_BRIDGE: '1'
-      - run: ./gradlew test inspectZip
-        working-directory: intellij
-      - uses: actions/upload-artifact@v7
-        with:
-          name: litlupe-unsigned
-          path: intellij/build/distributions/litlupe-*.zip
-
   ide-e2e:
     name: IDE E2E
     runs-on: ubuntu-latest
