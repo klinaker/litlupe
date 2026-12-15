@@ -5,28 +5,25 @@ import com.intellij.driver.client.utility
 import com.intellij.driver.model.OnDispatcher.EDT
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.invokeAction
-import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
-import com.intellij.driver.sdk.ui.components.common.editor
 import com.intellij.driver.sdk.ui.components.elements.dialog
 import com.intellij.driver.sdk.ui.components.elements.textField
 import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
+import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import kotlin.io.path.appendText
 import kotlin.io.path.div
-import kotlin.time.Duration.Companion.milliseconds
 
-class RenameTest : EditorTest() {
+class RenameTest : EditorTest(Fixture.RENAME) {
     @Test
     fun projectRename() = scenario {
         val renamed = sources(Path.of("src/testLitLupeUi/expected"))
         for (tag in listOf("</save-button", "<save-button")) {
             println("Project rename from $tag")
             at(tag, 5)
-            action("RenameElement")
-            choose("Rename Lit element across project")
+            choose("RenameElement", "Rename Lit element across project")
             driver.ui.dialog(title = "Rename Lit element across project") {
                 val input = textField()
                 check(input.text == "save-button")
@@ -45,14 +42,15 @@ class RenameTest : EditorTest() {
     }
 }
 
-class StartupTest : EditorTest() {
+@Order(1)
+class StartupTest : EditorTest(Fixture.STARTUP) {
     @Test
-    fun automaticStartup() = scenario(Fixture.TYPO) {
+    fun automaticStartup() = scenario {
         checkFiles(original)
     }
 }
 
-class NavigationTest : EditorTest() {
+class NavigationTest : EditorTest(Fixture.NAVIGATION) {
     @Test
     fun declarations() = scenario {
         val manager = driver.service<FileEditorManager>(driver.singleProject())
@@ -63,37 +61,32 @@ class NavigationTest : EditorTest() {
             action("GotoDeclaration")
             val offset = button.indexOf(declaration)
             check(offset >= 0)
-            waitFor("button.ts at $declaration ($offset)", operationTimeout, 200.milliseconds) {
+            waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
                 driver.withContext(EDT) {
                     val target = manager.getSelectedTextEditor() ?: return@withContext false
                     Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
                         target.getCaretModel().getOffset() == offset
                 }
             }
-            driver.openFile("src/app.ts")
+            reopenApp()
         }
     }
 }
 
-class CompletionTest : EditorTest() {
+class CompletionTest : EditorTest(Fixture.COMPLETION) {
     @Test
-    fun completeProperty() = scenario(Fixture.COMPLETION) {
+    fun completeProperty() = scenario {
         val partial = original.getValue("app.ts")
         at(".bu></save-button>", 3)
         check(app.getDocument().getText() == partial)
-        reserveDisplay().use { chooseBusy() }
+        withFocusedEditor { chooseBusy() }
         checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
     }
 
     private fun chooseBusy() {
-        // IDEA dismisses completion in a background editor, including when another test IDE opens.
-        val component = driver.ui.editor().component
-        waitFor("app.ts has focus", operationTimeout, 200.milliseconds) {
-            driver.withContext(EDT) { utility<Probe>().focus(component) }
-        }
         action("CodeCompletion")
         try {
-            waitFor("busy completion", operationTimeout, 200.milliseconds) {
+            waitFor("busy completion", operationTimeout, pollInterval) {
                 driver.withContext(EDT) { utility<Probe>().selectCompletion(app, "busy") }
             }
         } finally {
@@ -104,12 +97,11 @@ class CompletionTest : EditorTest() {
     }
 }
 
-class QuickFixTest : EditorTest() {
+class QuickFixTest : EditorTest(Fixture.QUICK_FIX) {
     @Test
-    fun correctProperty() = scenario(Fixture.TYPO) {
+    fun correctProperty() = scenario {
         at(".busi", 3)
-        action("ShowIntentionActions")
-        choose("Change property to '.busy'", intention = true)
+        choose("ShowIntentionActions", "Change property to '.busy'")
         checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
         awaitDiagnostics()
         action("\$Undo")
@@ -118,15 +110,14 @@ class QuickFixTest : EditorTest() {
     }
 }
 
-class EventListenerTest : EditorTest() {
+class EventListenerTest : EditorTest(Fixture.EVENTS) {
     @Test
-    fun correctListener() = scenario(Fixture.EVENTS) {
+    fun correctListener() = scenario {
         val source = original.getValue("app.ts")
         val corrected = source.replace("@clik=", "@click=")
         awaitListeners(source)
         at("@clik", 3)
-        action("ShowIntentionActions")
-        choose("Change event to '@click'", intention = true)
+        choose("ShowIntentionActions", "Change event to '@click'")
         checkFiles(original + ("app.ts" to corrected))
         awaitListeners(corrected)
         action("\$Undo")
@@ -150,9 +141,9 @@ class EventListenerTest : EditorTest() {
     }
 }
 
-class BindingDeclarationTest : EditorTest() {
+class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
     @Test
-    fun declareAcrossFiles() = scenario(Fixture.DECLARATION) {
+    fun declareAcrossFiles() = scenario {
         val documented = original + ("button.ts" to original.getValue("button.ts")
             .replaceFirst("changes. */", "changes.\n * @prop {Number} numItems\n */"))
         val both = documented + ("panel.ts" to """
@@ -176,7 +167,7 @@ class BindingDeclarationTest : EditorTest() {
 
         fun confirmHistory(name: String) {
             // IDEA asks for confirmation because the command changed another file.
-            driver.invokeAction("\$$name", now = false, component = driver.ui.editor().component)
+            driver.invokeAction("\$$name", now = false, component = editorComponent())
             driver.ui.dialog(title = name) {
                 val ok = okButton.component
                 driver.withContext(EDT) { utility<Probe>().confirm(ok) }
@@ -186,8 +177,7 @@ class BindingDeclarationTest : EditorTest() {
 
         fun applyFix(token: String, title: String, before: Map<String, String>, after: Map<String, String>) {
             at(token, 3)
-            action("ShowIntentionActions")
-            choose(title, intention = true)
+            choose("ShowIntentionActions", title)
             verify(after)
             confirmHistory("Undo")
             verify(before)

@@ -46,10 +46,14 @@ To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `Qu
 ./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
-Both commands pack the workspace packages into a fresh npm consumer, build the unsigned plugin ZIP, and run each scenario sequentially in an isolated IDEA instance. Because completion tests bring the test window to the foreground, use separate checkouts for concurrent runs.
+Each invocation builds the unsigned plugin ZIP, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the fresh npm consumer at the project root. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
+
+The harness checks every scenario's source tree after each save. It closes the project and waits for the server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
+
+Use separate checkouts for concurrent runs. Tests that interact with popups bring the test window to the foreground.
 
 - **Reports**: `build/reports/tests/testLitLupeUi/index.html` and `build/test-results/testLitLupeUi/`.
-- **Failure artifacts**: per-scenario logs, diffs, and screenshots are saved under `build/ide-e2e-results/<test>-<id>/` (screenshots may include the full display — review before sharing).
+- **Failure artifacts** include action traces, editor snapshots and diffs under `build/ide-e2e-results/<test>-<id>/`. The shared IDEA logs and screenshots go under `build/ide-e2e-results/IDEA-<id>/`. Screenshots may include the full display. Review them before sharing.
 - **Interrupted downloads**: remove the affected entry under `build/ui/out/ide-tests/` and rerun (`./gradlew clean` removes all downloaded IDEs and local reports).
 
 ## Distribution
