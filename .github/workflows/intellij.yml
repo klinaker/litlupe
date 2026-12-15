@@ -9,6 +9,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # setup-gradle v5 applies exclusions after restore, so start with fresh cache keys.
+  GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: slim-
+  # IDE distributions and their extracted transforms crowd out Maven dependencies.
+  GRADLE_CACHE_EXCLUDES: |
+    caches/*/transforms
+    caches/modules-*/files-*/idea/idea
+    caches/modules-*/files-*/webstorm/WebStorm
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -27,6 +36,8 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v7
         with:
@@ -59,15 +70,13 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
           cache: pnpm
-      - uses: actions/cache@v5
-        with:
-          path: intellij/build/ui/out/ide-tests/installers
-          key: litlupe-idea-${{ runner.os }}-${{ runner.arch }}-2026.3.1
       - run: pnpm install --frozen-lockfile
       - name: Run LitLupe in IDEA
         run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
@@ -136,5 +145,7 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - run: ./gradlew verifyPlugin -PverifyIde=${{ matrix.ide }}
         working-directory: intellij
