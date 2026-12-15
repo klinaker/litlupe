@@ -257,6 +257,30 @@ export class ProjectScheduler {
 		});
 	}
 
+	private startTransport(): void {
+		const generation = ++this.transportGeneration;
+		// A synchronous startup callback must only act on the returned transport.
+		const deliver = (action: () => void) => {
+			if (generation !== this.transportGeneration) {
+				return;
+			}
+			if (this.transport) {
+				action();
+			} else {
+				queueMicrotask(() => deliver(action));
+			}
+		};
+		try {
+			this.transport = this.factory(
+				(event) => deliver(() => this.receive(event)),
+				(error) => deliver(() => this.fail(error)),
+				this.forcedTypeScript6 ? 'typescript6' : compilerBackendSetting(this.config),
+			);
+		} catch (error) {
+			this.fail(asError(error));
+		}
+	}
+
 	private pump(): void {
 		clearTimeout(this.timer);
 		if (this.disposed || this.running || this.pending.length === 0) {
@@ -266,26 +290,8 @@ export class ProjectScheduler {
 			if (this.isPaused()) {
 				return;
 			}
-			this.ready = false;
-			const generation = ++this.transportGeneration;
-			try {
-				this.transport = this.factory(
-					(event) => {
-						if (generation === this.transportGeneration) {
-							this.receive(event);
-						}
-					},
-					(error) => {
-						if (generation === this.transportGeneration) {
-							this.fail(error);
-						}
-					},
-					this.forcedTypeScript6 ? 'typescript6' : compilerBackendSetting(this.config),
-				);
-			} catch (error) {
-				this.callbacks.error(error instanceof Error ? error : new Error(String(error)));
-				return;
-			}
+			this.startTransport();
+			return;
 		}
 		if (!this.ready) {
 			return;
@@ -321,16 +327,20 @@ export class ProjectScheduler {
 				'Lit queue ' + JSON.stringify({ operation: job.operation, delay: now - job.queuedAt }),
 			);
 		}
-		this.transport.post({
-			id: job.id,
-			revision: this.revision,
-			operation: job.operation,
-			params: job.params,
-			documents: [...this.documents.values(), ...(this.callbacks.imports?.() ?? [])],
-			config: this.config,
-			fileChanges,
-			cancellation: cancellation.buffer as SharedArrayBuffer,
-		});
+		try {
+			this.transport.post({
+				id: job.id,
+				revision: this.revision,
+				operation: job.operation,
+				params: job.params,
+				documents: [...this.documents.values(), ...(this.callbacks.imports?.() ?? [])],
+				config: this.config,
+				fileChanges,
+				cancellation: cancellation.buffer as SharedArrayBuffer,
+			});
+		} catch (error) {
+			this.fail(asError(error));
+		}
 	}
 
 	private receive(event: WorkerEvent): void {
@@ -404,13 +414,14 @@ export class ProjectScheduler {
 	}
 
 	private fail(error: Error): void {
-		if (this.disposed || !this.transport) {
+		if (this.disposed) {
 			return;
 		}
 		const automatic =
 			!this.forcedTypeScript6 && compilerBackendSetting(this.config) === 'automatic';
 		const recoverable = error instanceof CompilerBackendFailure && automatic;
 		const running = this.running;
+		const starting = !this.ready;
 		const retryRunning =
 			running != null && running.job.operation !== 'diagnostics' && !this.isStale(running);
 		if (!recoverable) {
@@ -422,11 +433,6 @@ export class ProjectScheduler {
 			if (retryRunning) {
 				this.pending.unshift(running.job);
 			}
-		} else {
-			for (const job of this.pending) {
-				job.reject?.(error);
-			}
-			this.pending = [];
 		}
 		this.callbacks.error(error);
 		const now = Date.now();
@@ -444,7 +450,15 @@ export class ProjectScheduler {
 		} else {
 			this.workerFailures.push(now);
 		}
-		if (!this.isPaused(now)) {
+		const paused = this.isPaused(now);
+		// Requests that never left the queue can survive a startup retry.
+		if (paused || (!recoverable && !starting)) {
+			for (const job of this.pending) {
+				job.reject?.(error);
+			}
+			this.pending = [];
+		}
+		if (!paused) {
 			this.scheduleDocuments();
 			this.pump();
 		} else {
@@ -475,15 +489,14 @@ export class ProjectScheduler {
 			this.fileChanges.unshift(...this.running.fileChanges);
 		}
 		this.running = undefined;
+		clearTimeout(this.timer);
 		this.transportGeneration++;
 		this.ready = false;
 		if (this.transport) {
 			const transport = this.transport;
 			this.transport = undefined;
-			const closing = Promise.resolve(transport.dispose())
-				.catch((error) =>
-					this.callbacks.error(error instanceof Error ? error : new Error(String(error))),
-				)
+			const closing = disposeTransport(transport)
+				.catch((error) => this.callbacks.error(asError(error)))
 				.finally(() => {
 					this.disposals.delete(closing);
 				});
@@ -510,4 +523,12 @@ export class ProjectScheduler {
 function pruneFailures(timestamps: readonly number[], windowMs: number, now: number): number[] {
 	const cutoff = now - windowMs;
 	return timestamps.filter((timestamp) => timestamp > cutoff);
+}
+
+async function disposeTransport(transport: Transport): Promise<void> {
+	await transport.dispose();
+}
+
+function asError(error: unknown): Error {
+	return error instanceof Error ? error : new Error(String(error));
 }
