@@ -7,8 +7,8 @@ server=packages/language-server
 lit=$(node -p "require('./$server/node_modules/lit/package.json').version")
 ts=$(node -p "require('./$server/node_modules/typescript/package.json').version")
 
-echo "Building the workspace"
-pnpm build
+echo "Building the server and its workspace dependencies"
+pnpm --filter '@litlupe/language-server...' run build
 echo "Packing workspace dependencies"
 mkdir -p "$root/tarballs"
 pnpm --filter '@litlupe/language-server...' pack --pack-destination "$root/tarballs" > "$root/pack.log" || { cat "$root/pack.log"; exit 1; }
@@ -20,7 +20,7 @@ echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc
 analyzer=(../tarballs/litlupe-analyzer-*.tgz)
 wca=(../tarballs/litlupe-web-component-analyzer-*.tgz)
 npm pkg set "overrides.@litlupe/analyzer=file:$analyzer" "overrides.@litlupe/web-component-analyzer=file:$wca"
-npm install --ignore-scripts --no-audit --no-fund --save-exact -D ../tarballs/litlupe-language-server-*.tgz "lit@$lit" "typescript@$ts"
+npm install --prefer-offline --ignore-scripts --no-audit --no-fund --save-exact -D ../tarballs/litlupe-language-server-*.tgz "lit@$lit" "typescript@$ts"
 
 echo "Checking package versions, installed paths and local tarballs"
 node --input-type=module - "$workspace" "$lit" "$ts" <<'JS' | tee "$root/versions.txt"

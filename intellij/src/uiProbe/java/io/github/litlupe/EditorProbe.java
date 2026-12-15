@@ -4,16 +4,26 @@ import com.intellij.codeInsight.daemon.impl.DaemonCodeAnalyzerImpl;
 import com.intellij.codeInsight.lookup.LookupManager;
 import com.intellij.codeInsight.lookup.impl.LookupImpl;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.WriteIntentReadAction;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.popup.ListPopup;
 import com.intellij.openapi.ui.popup.util.PopupUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.platform.lsp.impl.features.completion.LspCompletionObject;
+import com.intellij.refactoring.rename.Renamer;
 
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Desktop;
+import java.awt.KeyboardFocusManager;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -21,7 +31,17 @@ import java.util.stream.Collectors;
 public final class EditorProbe {
     public static String backend(Editor editor, String config) {
         var status = editor.getProject().getService(Projects.class).getStatuses().get(config);
-        return status == null ? "" : status.getBackend();
+        if (status == null) return "";
+        var root = Path.of(config).getParent();
+        if (status.getOwner() == null || !root.equals(status.getOwner().getRoot())) return "Unexpected server for " + config;
+        if (!root.resolve(".litluperc.json").toString().equals(status.getFile())) return "Unexpected config " + status.getFile();
+        return status.getBackend();
+    }
+
+    // Avoid a global Swing hierarchy search for every action in a multi-tab session.
+    public static Component content(Editor editor) {
+        var selected = FileEditorManager.getInstance(editor.getProject()).getSelectedTextEditor();
+        return selected == editor && editor.getContentComponent().isShowing() ? editor.getContentComponent() : null;
     }
 
     // Returning HighlightInfo objects over Driver calls toString outside the read action,
@@ -33,15 +53,63 @@ public final class EditorProbe {
             .collect(Collectors.joining("\n"));
     }
 
-    public static void choose(Component component, int index) {
-        var list = (JList<?>) component;
-        var popup = Objects.requireNonNull(PopupUtil.getPopupContainerFor(list));
+    public static String documentText(String path) {
+        var file = LocalFileSystem.getInstance().findFileByNioFile(Path.of(path));
+        var document = file == null ? null : FileDocumentManager.getInstance().getDocument(file);
+        return document == null ? null : document.getText();
+    }
+
+    public static void saveDocuments() {
+        WriteIntentReadAction.run(() -> FileDocumentManager.getInstance().saveAllDocuments());
+    }
+
+    // The CloseProject action also opens IDEA Home, racing application exit and settings saves.
+    public static void closeProject(Project project) {
+        WriteIntentReadAction.run(() -> {
+            if (!ProjectManager.getInstance().closeAndDispose(project)) {
+                throw new IllegalStateException("IDEA refused to close the fixture project");
+            }
+        });
+    }
+
+    private static JList<?> focusedList() {
+        var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        return focus instanceof JList<?> list && list.isShowing() ? list : null;
+    }
+
+    // Rendered intentions truncate to fit, while raw rename items omit their titles.
+    private static String optionText(Object item) {
+        return item instanceof Renamer renamer ? renamer.getPresentableText() : item.toString();
+    }
+
+    public static String choose(String label) {
+        // Resolve the focused popup, its current model and the exact row in one EDT turn.
+        var list = focusedList();
+        if (list == null) return null;
+        var popup = PopupUtil.getPopupContainerFor(list);
+        if (popup == null || !popup.isVisible()) return null;
+        var items = new ArrayList<String>();
+        var model = list.getModel();
+        int index = -1;
+        for (int i = 0; i < model.getSize(); i++) {
+            String text = optionText(model.getElementAt(i));
+            items.add(text);
+            if (label.equalsIgnoreCase(text)) {
+                if (index >= 0) throw new IllegalStateException("Ambiguous popup option " + label);
+                index = i;
+            }
+        }
+        if (index < 0) return null;
+        var item = model.getElementAt(index);
         list.setSelectedIndex(index);
-        // Selecting a rename handler opens a modal dialog. Let Driver return first.
+        // A rename opens a modal dialog. Let Driver return, then revalidate before accepting.
         ApplicationManager.getApplication().invokeLater(() -> {
+            if (focusedList() != list || PopupUtil.getPopupContainerFor(list) != popup || !popup.isVisible()
+                || list.getSelectedValue() != item || !label.equalsIgnoreCase(optionText(item))) return;
             if (popup instanceof ListPopup actions) actions.handleSelect(true);
             else popup.closeOk(null);
         });
+        return items.toString();
     }
 
     public static void confirm(Component field) {

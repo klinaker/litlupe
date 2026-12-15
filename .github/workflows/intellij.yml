@@ -79,17 +79,31 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
-          expected = {"RenameTest", "StartupTest", "NavigationTest", "CompletionTest", "QuickFixTest", "EventListenerTest", "BindingDeclarationTest"}
-          cases = [case for report in Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
-                   for case in ET.parse(report).iter("testcase")]
-          passed = {case.attrib["classname"].split(".")[-1] for case in cases
+          expected = {
+              ("io.github.litlupe.StartupTest", "automaticStartup()"),
+              ("io.github.litlupe.BindingDeclarationTest", "declareAcrossFiles()"),
+              ("io.github.litlupe.CompletionTest", "completeProperty()"),
+              ("io.github.litlupe.EventListenerTest", "correctListener()"),
+              ("io.github.litlupe.NavigationTest", "declarations()"),
+              ("io.github.litlupe.QuickFixTest", "correctProperty()"),
+              ("io.github.litlupe.RenameTest", "projectRename()"),
+          }
+          reports = Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
+          suites = [ET.parse(report).getroot() for report in reports]
+          cases = [case for suite in suites for case in suite.iter("testcase")]
+          passed = {(case.attrib["classname"], case.attrib["name"]) for case in cases
                     if not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))}
+          failed = [suite.get("name") for suite in suites
+                    if any(int(suite.get(key, 0)) for key in ("failures", "errors", "skipped"))]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               print("### IDE E2E (advisory)", file=summary)
-              for name in sorted(expected):
-                  print(f"- {name} — {'passed' if name in passed else 'failed, skipped or missing'}", file=summary)
-          if len(cases) != len(expected) or passed != expected:
-              raise SystemExit(f"Expected all {len(expected)} IDE tests to pass, got {len(cases)} cases and {sorted(passed)} passing")
+              for cls, method in sorted(expected):
+                  status = "passed" if (cls, method) in passed else "failed, skipped or missing"
+                  print(f"- {cls.rsplit('.', 1)[-1]}.{method} — {status}", file=summary)
+              if failed:
+                  print(f"Suites with failures, errors or skips — {failed}", file=summary)
+          if failed or len(cases) != len(expected) or passed != expected:
+              raise SystemExit(f"Expected all {len(expected)} IDE tests to pass, got {len(cases)} cases, missing {sorted(expected - passed)}, failing suites {failed}")
           PY
       - uses: actions/upload-artifact@v7
         if: failure()

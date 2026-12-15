@@ -12,6 +12,9 @@ version = "1.0.0"
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.configureEach {
+        if (name == "test" || name == "testLitLupeUi") kotlin.srcDir("src/ideFixtures/kotlin")
+    }
 }
 
 repositories {
@@ -127,14 +130,15 @@ val uiProbeJar = tasks.register<Jar>("uiProbeJar") {
 }
 
 val uiIdeVersion = "2026.3.1"
-val fixtureDir = layout.buildDirectory.dir("tmp/ide-fixture-${UUID.randomUUID()}")
+// Keep the opened project outside the checkout, including its node_modules and VCS roots.
+val fixtureDir = File(System.getProperty("java.io.tmpdir"), "litlupe-ide-${UUID.randomUUID()}")
 val cleanIdeFixture = tasks.register<Delete>("cleanIdeFixture") {
     delete(fixtureDir)
     mustRunAfter("testLitLupeUi")
 }
 val prepareIdeFixture = tasks.register<Exec>("prepareIdeFixture") {
     workingDir = rootDir.parentFile
-    commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir.get().asFile)
+    commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir)
     finalizedBy(cleanIdeFixture)
 }
 intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
@@ -142,9 +146,12 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
     task {
         dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
         systemProperty("litlupe.ide.version", uiIdeVersion)
-        systemProperty("litlupe.fixture", fixtureDir.get().dir("project").asFile)
+        systemProperty("litlupe.fixture", fixtureDir.resolve("project"))
         systemProperty("litlupe.probe", uiProbeJar.get().archiveFile.get().asFile)
         outputs.upToDateWhen { false }
+        // Open the standalone startup fixture first, even when Gradle discovers classes alphabetically.
+        systemProperty("junit.jupiter.testclass.order.default", "org.junit.jupiter.api.ClassOrderer\$OrderAnnotation")
+        systemProperty("junit.jupiter.execution.parallel.enabled", "false")
         maxParallelForks = 1
         testLogging.showStandardStreams = true
     }

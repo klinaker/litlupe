@@ -6,23 +6,24 @@ import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
 
 /** Only follow descendants of this test JVM running the exact disposable project's bin. */
-internal class ServerProcesses(project: Path) : AutoCloseable {
-    private val script = (project / "node_modules/@litlupe/language-server/lib/cli.js").toString()
+internal class ServerProcesses(projects: Collection<Path>) : AutoCloseable {
+    private val scripts = projects.associateWith { (it / "node_modules/@litlupe/language-server/lib/cli.js").toString() }
     private val observed = mutableSetOf<ProcessHandle>()
 
     private fun ProcessHandle.args() = info().arguments().orElse(emptyArray())
 
-    private fun servers(): List<ProcessHandle> = ProcessHandle.current().descendants().use { children ->
+    private fun servers(scripts: Collection<String>): List<ProcessHandle> = ProcessHandle.current().descendants().use { children ->
         children.filter { process ->
             val args = process.args()
-            script in args && "--stdio" in args
+            "--stdio" in args && args.any { it in scripts }
         }.toList()
     }
 
     private fun children(server: ProcessHandle) = server.descendants().use { it.toList() }
 
-    fun verify() {
-        val matches = servers()
+    fun verify(project: Path) {
+        val script = scripts.getValue(project)
+        val matches = servers(listOf(script))
         val server = matches.singleOrNull() ?: error("Expected one server running $script, found $matches")
         val compilers = children(server).filter { "--api" in it.args() }
         check(compilers.isNotEmpty()) { "No TypeScript --api child of $server" }
@@ -32,16 +33,20 @@ internal class ServerProcesses(project: Path) : AutoCloseable {
     }
 
     fun capture() {
-        servers().forEach {
+        servers(scripts.values).forEach {
             observed.add(it)
             observed.addAll(children(it))
         }
     }
 
+    fun awaitExit() {
+        waitFor("LitLupe processes to exit", 15.seconds, pollInterval,
+            getter = { observed.filter { it.isAlive } }, checker = { it.isEmpty() })
+    }
+
     override fun close() {
         try {
-            waitFor("LitLupe processes to exit", 15.seconds,
-                getter = { observed.filter { it.isAlive } }, checker = { it.isEmpty() })
+            awaitExit()
             println("LitLupe processes exited: $observed")
         } finally {
             observed.filter { it.isAlive }.forEach { it.destroyForcibly() }
