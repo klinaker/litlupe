@@ -63,7 +63,7 @@ jobs:
         with:
           node-version: 26.x
           cache: pnpm
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: intellij/build/ui/out/ide-tests/installers
           key: litlupe-idea-${{ runner.os }}-${{ runner.arch }}-2026.3.1
