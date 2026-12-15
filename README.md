@@ -47,6 +47,14 @@ For optional team onboarding, merge the following into a versioned `.idea/extern
 - **Generic LSP clients** (including manual registration in IDEA 2026.3+, after disabling automatic startup in LitLupe settings): install `@litlupe/language-server` and register `node_modules/.bin/litlupe-lsp --stdio`. See [`@litlupe/language-server`](./packages/language-server/README.md) for file extensions, configuration section, and backend options.
 - **TypeScript 6 `tsserver` editors** (such as VS Code): see [`@litlupe/ts-plugin`](./packages/ts-plugin/README.md). Use one Lit editor provider per session.
 
+### Navigate and rename custom elements
+
+On an opening or closing tag, use **Go to Definition** to find the component or **Rename** to update the tag across the project.
+
+### Fix template diagnostics
+
+Enable `strict` in [shared configuration](#shared-configuration) to get quick fixes for [missing imports](./docs/rules.md#no-missing-import) and [unknown bindings](./docs/jsdoc.md#quick-fixes-for-unknown-bindings). Enable [`no-unknown-event`](./docs/rules.md#no-unknown-event) separately to catch listener typos.
+
 ## Shared configuration
 
 All three hosts (`@litlupe/analyzer` CLI, `@litlupe/ts-plugin`, and `@litlupe/language-server`) work without a configuration file. To share settings across them, create `.litluperc.json`:

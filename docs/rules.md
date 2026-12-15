@@ -62,6 +62,8 @@ All web components in your code are analyzed using [web-component-analyzer](http
 
 #### no-unknown-tag-name
 
+If LitLupe recognizes the component, you can [navigate to its declaration or rename its tag across the project](../README.md#navigate-and-rename-custom-elements) without enabling this rule.
+
 Web components defined in libraries need to either extend the global `HTMLElementTagNameMap` (typescript definition file) or include the "@customElement tag-name" jsdoc on the custom element class.
 
 Below you will see an example of what to add to your library typescript definition files if you want type checking support for a given html tag name.
@@ -76,19 +78,10 @@ declare global {
 
 #### no-missing-import
 
-When using custom elements in HTML it is checked if the element has been imported and is available in the current context. It's considered imported if any imported module (or their imports) defines the custom element.
-
-The following example is considered a warning:
+This rule warns when a custom element's registration is missing from the file's direct or indirect imports. Use the **Import** quick fix to add the missing module.
 
 ```js
-// No import of "my-element"
-html`<my-element></my-element>`;
-```
-
-The following example is not considered a warning:
-
-```js
-import 'my-element.js';
+import './my-element.js';
 html`<my-element></my-element>`;
 ```
 
@@ -172,6 +165,8 @@ html`<input .value="${value}" type="button" />`;
 #### no-unknown-event
 
 Set `"no-unknown-event": "warn"` under `rules` in `.litluperc.json` to check listener names on known elements. LitLupe recognizes DOM events, component events declared with JSDoc such as `@fires item-saved`, events discovered in component code such as `this.dispatchEvent(new CustomEvent("item-saved"))`, and names listed in `globalEvents`.
+
+The quick fix can correct a typo such as `@iinput` to `@input`.
 
 The analyzer matches the exact template tag text. It checks `html` and `raw` by default. If you also use `html as view` or `import * as Lit from 'lit'`, set `"htmlTemplateTags": ["html", "raw", "view", "Lit.html"]` in `.litluperc.json`. IntelliJ's warning suppression follows the Lit import independently, so it can also recognize aliases and `svg` where the default analyzer settings skip the template.
 
