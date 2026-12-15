@@ -81,35 +81,7 @@ internal class IdeExtension : BeforeEachCallback {
 
 internal class IdeSession : AutoCloseable {
     val root = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
-    // Like a hoisted npm workspace, only the server itself has to be installed at
-    // each package root. Its dependencies resolve from the verified root install.
-    // Copy every case before the startup case changes the root app.ts.
-    val original = Fixture.entries.sortedBy { it == Fixture.STARTUP }.associateWith { input ->
-        val dir = root / input.path
-        if (dir != root) {
-            val scope = (dir / "node_modules/@litlupe").createDirectories()
-            copy(dir, "src", "package.json", "tsconfig.json", ".litluperc.json")
-            copy(scope, "node_modules/@litlupe/language-server")
-        }
-        input.prepare(dir / "src/app.ts")
-        sources(dir / "src")
-    }
-    private val expected = original.toMutableMap()
-
-    private fun copy(to: Path, vararg names: String) {
-        for (name in names) {
-            val source = root / name
-            check(source.toFile().copyRecursively((to / source.name).toFile()))
-        }
-    }
-
-    fun verifySources(input: Fixture, files: Map<String, String>) {
-        expected[input] = files
-        for ((other, contents) in expected) {
-            check(sources(root / other.path / "src") == contents) { "Unexpected change to $other during $input" }
-        }
-    }
-
+    val fixtures = FixtureSources(root)
     private val processes = ServerProcesses(Fixture.entries.map { root / it.path })
     private val failures = ConcurrentLinkedQueue<String>()
     private val report = Path.of("build/ide-e2e-results/IDEA-${UUID.randomUUID()}").createDirectories()

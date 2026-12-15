@@ -48,7 +48,9 @@ To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `Qu
 
 Each invocation builds the unsigned plugin ZIP, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the fresh npm consumer at the project root. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
 
-The harness checks every scenario's source tree after each save. It closes the project and waits for the server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
+The harness waits for edited documents before saving and checks every scenario's source tree at each save and at scenario boundaries. If an edit fails, the report records the differing files under the affected fixture's name. Later scenarios still catch new writes to that fixture. Each scenario must start with its own original files.
+
+The harness closes the project and waits for the server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
 
 Use separate checkouts for concurrent runs. Tests that interact with popups bring the test window to the foreground.
 

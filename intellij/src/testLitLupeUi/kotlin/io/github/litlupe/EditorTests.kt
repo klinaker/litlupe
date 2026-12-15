@@ -23,14 +23,15 @@ class RenameTest : EditorTest(Fixture.RENAME) {
         for (tag in listOf("</save-button", "<save-button")) {
             println("Project rename from $tag")
             at(tag, 5)
-            choose("RenameElement", "Rename Lit element across project")
-            driver.ui.dialog(title = "Rename Lit element across project") {
-                val input = textField()
-                check(input.text == "save-button")
-                input.text = "save-confirm"
-                driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+            choose("RenameElement", "Rename Lit element across project") {
+                driver.ui.dialog(title = "Rename Lit element across project") {
+                    val input = textField()
+                    check(input.text == "save-button")
+                    input.text = "save-confirm"
+                    driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+                }
+                checkFiles(renamed)
             }
-            checkFiles(renamed)
             action("\$Undo")
             checkFiles(original)
             action("\$Redo")
@@ -79,8 +80,10 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
         val partial = original.getValue("app.ts")
         at(".bu></save-button>", 3)
         check(app.getDocument().getText() == partial)
-        withFocusedEditor { chooseBusy() }
-        checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
+        withFocusedEditor {
+            chooseBusy()
+            checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
+        }
     }
 
     private fun chooseBusy() {
@@ -101,8 +104,9 @@ class QuickFixTest : EditorTest(Fixture.QUICK_FIX) {
     @Test
     fun correctProperty() = scenario {
         at(".busi", 3)
-        choose("ShowIntentionActions", "Change property to '.busy'")
-        checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
+        choose("ShowIntentionActions", "Change property to '.busy'") {
+            checkFiles(original + ("app.ts" to original.getValue("app.ts").replace(".busi", ".busy")))
+        }
         awaitDiagnostics()
         action("\$Undo")
         checkFiles(original)
@@ -117,8 +121,9 @@ class EventListenerTest : EditorTest(Fixture.EVENTS) {
         val corrected = source.replace("@clik=", "@click=")
         awaitListeners(source)
         at("@clik", 3)
-        choose("ShowIntentionActions", "Change event to '@click'")
-        checkFiles(original + ("app.ts" to corrected))
+        choose("ShowIntentionActions", "Change event to '@click'") {
+            checkFiles(original + ("app.ts" to corrected))
+        }
         awaitListeners(corrected)
         action("\$Undo")
         checkFiles(original)
@@ -177,8 +182,9 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
 
         fun applyFix(token: String, title: String, before: Map<String, String>, after: Map<String, String>) {
             at(token, 3)
-            choose("ShowIntentionActions", title)
-            verify(after)
+            choose("ShowIntentionActions", title) {
+                verify(after)
+            }
             confirmHistory("Undo")
             verify(before)
             confirmHistory("Redo")

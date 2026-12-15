@@ -12,6 +12,9 @@ version = "1.0.0"
 
 kotlin {
     jvmToolchain(21)
+    sourceSets.configureEach {
+        if (name == "test" || name == "testLitLupeUi") kotlin.srcDir("src/ideFixtures/kotlin")
+    }
 }
 
 repositories {

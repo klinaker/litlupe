@@ -13,6 +13,7 @@ import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.popup.ListPopup;
 import com.intellij.openapi.ui.popup.util.PopupUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.platform.lsp.impl.features.completion.LspCompletionObject;
 import com.intellij.refactoring.rename.Renamer;
 
@@ -40,10 +41,7 @@ public final class EditorProbe {
     // Avoid a global Swing hierarchy search for every action in a multi-tab session.
     public static Component content(Editor editor) {
         var selected = FileEditorManager.getInstance(editor.getProject()).getSelectedTextEditor();
-        if (selected != editor || !editor.getContentComponent().isShowing()) {
-            throw new IllegalStateException("Expected the visible, selected fixture editor");
-        }
-        return editor.getContentComponent();
+        return selected == editor && editor.getContentComponent().isShowing() ? editor.getContentComponent() : null;
     }
 
     // Returning HighlightInfo objects over Driver calls toString outside the read action,
@@ -53,6 +51,12 @@ public final class EditorProbe {
             .filter(info -> info.getDescription() != null)
             .map(info -> info.getStartOffset() + ".." + info.getEndOffset() + " " + info.getDescription())
             .collect(Collectors.joining("\n"));
+    }
+
+    public static String documentText(String path) {
+        var file = LocalFileSystem.getInstance().findFileByNioFile(Path.of(path));
+        var document = file == null ? null : FileDocumentManager.getInstance().getDocument(file);
+        return document == null ? null : document.getText();
     }
 
     public static void saveDocuments() {

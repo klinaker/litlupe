@@ -13,14 +13,9 @@ import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.isCodeAnalysisFinished
 import com.intellij.driver.sdk.openFile
 import com.intellij.driver.sdk.singleProject
-import com.intellij.driver.sdk.ui.components.common.editor
 import com.intellij.driver.sdk.ui.remote.Component
-import com.intellij.driver.sdk.ui.ui
 import com.intellij.driver.sdk.waitFor
 import org.junit.jupiter.api.extension.ExtendWith
-import java.io.UncheckedIOException
-import java.nio.file.Files
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.*
@@ -32,7 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 @Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
 interface Probe {
     fun backend(editor: Editor, config: String): String?
-    fun content(editor: Editor): Component
+    fun content(editor: Editor): Component?
+    fun documentText(path: String): String?
     fun diagnostics(editor: Editor): String
     fun choose(label: String): String?
     fun saveDocuments()
@@ -46,78 +42,25 @@ interface Probe {
 val operationTimeout = 30.seconds
 val pollInterval = 50.milliseconds
 
-fun sources(dir: Path) = Files.walk(dir).use { paths ->
-    paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
-}
-
-// IDEA can remove a safe-write backup during either Files.walk or readString.
-// Retry the whole snapshot. A backup that stays on disk must still fail equality.
-private fun savedSources(dir: Path) = try {
-    sources(dir)
-} catch (_: NoSuchFileException) {
-    null
-} catch (e: UncheckedIOException) {
-    if (e.cause is NoSuchFileException) null else throw e
-}
-
-enum class Fixture {
-    STARTUP, RENAME, NAVIGATION, QUICK_FIX, COMPLETION, EVENTS, DECLARATION;
-
-    // Keep automatic startup at the project root. Other cases get independent server
-    // installations, tsconfigs and documents.
-    val path get() = if (this == STARTUP) "" else "cases/$name/"
-
-    fun prepare(file: Path) {
-        val text = file.readText()
-        val binding = ".busy=\${true} unknown-attr"
-        check(binding in text) { "Missing $binding in $file" }
-        when (this) {
-            RENAME, NAVIGATION -> return
-            STARTUP, QUICK_FIX -> file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
-            // Start with the prefix in the document so auto-popup cannot race explicit completion.
-            COMPLETION -> file.writeText(text.replaceFirst(binding, ".bu"))
-            EVENTS -> file.appendText($$"""
-                const handler = () => {};
-                const events = html`<input @change=${(e: Event) => {}} badattr />
-                    <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
-            """.trimIndent() + "\n")
-            DECLARATION -> {
-                file.resolveSibling("panel.ts").writeText("""
-                    import { LitElement } from 'lit';
-                    import { customElement } from 'lit/decorators.js';
-
-                    @customElement('info-panel')
-                    export class InfoPanel extends LitElement {}
-                """.trimIndent() + "\n")
-                file.writeText("import './panel.js';\n" +
-                    text.replaceFirst(binding, "$binding .numItems=\${42}") +
-                    "const panel = html`<info-panel ?is-ready=\${true}></info-panel>`;\n")
-            }
-        }
-    }
-}
-
 @ExtendWith(IdeExtension::class)
 abstract class EditorTest(private val input: Fixture) {
     internal lateinit var session: IdeSession
     protected lateinit var driver: Driver
     protected lateinit var app: Editor
-    protected val original get() = session.original.getValue(input)
+    protected val original get() = session.fixtures.original.getValue(input)
     private val project get() = session.root / input.path
     protected val src get() = project / "src"
-    private lateinit var expected: Map<String, String>
+    private val expected get() = session.fixtures[input]
     private val report = Path.of("build/ide-e2e-results/${javaClass.simpleName}-${UUID.randomUUID()}").createDirectories()
     protected val actions = report / "actions.txt"
 
     protected fun scenario(test: () -> Unit) {
-        expected = original
         actions.writeText("${javaClass.simpleName} using ${System.getProperty("path.to.build.plugin")}\n")
         (session.root.parent / "versions.txt").copyTo(report / "versions.txt")
-        try {
-            session.runScenario(project, report) { processes ->
-                driver = this
+        session.runScenario(project, report) { processes ->
+            driver = this
+            session.fixtures.scenario(input, report) {
                 check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
-                check(sources(src) == original) { "Fixture changed before ${input.name}" }
                 app = awaitAppEditor(1.minutes)
                 waitFor("LitLupe TypeScript 7.1 project at $project", 1.minutes, pollInterval,
                     getter = { withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) } },
@@ -130,11 +73,7 @@ abstract class EditorTest(private val input: Fixture) {
                 processes.verify(project)
                 if (input != Fixture.COMPLETION) awaitDiagnostics()
                 test()
-                session.verifySources(input, expected)
             }
-        } catch (failure: Throwable) {
-            runCatching { writeDiff() }.onFailure(failure::addSuppressed)
-            throw failure
         }
     }
 
@@ -156,26 +95,16 @@ abstract class EditorTest(private val input: Fixture) {
                     null
                 } else selected.takeIf {
                     !areIndicatorsVisible(ideaProject) && isCodeAnalysisFinished(ideaProject, it.getVirtualFile()) &&
-                        ui.editor().present()
+                        withContext(EDT) { utility<Probe>().content(it) != null }
                 }
             },
             checker = { it != null })
         return checkNotNull(editor)
     }
 
-    private fun writeDiff() {
-        val dir = report / "expected"
-        expected.forEach { (name, text) ->
-            val file = dir / name
-            file.parent.createDirectories()
-            file.writeText(text)
-        }
-        val diff = ProcessBuilder("diff", "-ru", dir.toString(), src.toString())
-            .redirectErrorStream(true).redirectOutput((report / "sources.diff").toFile())
-        check(diff.start().waitFor() in 0..1) { "Could not compare $dir with $src" }
+    protected fun editorComponent() = driver.withContext(EDT) {
+        checkNotNull(utility<Probe>().content(app)) { "Expected a visible, selected editor for $src/app.ts" }
     }
-
-    protected fun editorComponent() = driver.withContext(EDT) { utility<Probe>().content(app) }
 
     protected fun action(id: String) {
         driver.invokeAction(id, component = editorComponent())
@@ -197,13 +126,15 @@ abstract class EditorTest(private val input: Fixture) {
         block()
     }
 
-    protected fun choose(actionId: String, label: String) = withFocusedEditor {
+    protected fun choose(actionId: String, label: String, awaitResult: () -> Unit) = withFocusedEditor {
         action(actionId)
         val items = waitFor("popup option $label", operationTimeout, pollInterval,
             getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
             checker = { it != null })
         actions.appendText("Choosing $label from $items\n")
         println("Choosing $label")
+        // The probe defers acceptance so modal rename can open. Keep focus until the edit lands.
+        awaitResult()
     }
 
     protected fun awaitDiagnostics(additional: (String) -> Boolean = { true }) {
@@ -232,15 +163,21 @@ abstract class EditorTest(private val input: Fixture) {
     }
 
     protected fun checkFiles(expected: Map<String, String>) {
-        this.expected = expected
+        val changed = session.fixtures.expect(input, expected)
         waitFor("app.ts editor contents", operationTimeout, pollInterval,
             getter = { app.getDocument().getText() }, checker = { it == expected.getValue("app.ts") })
+        // Cross-file fixes and their Undo/Redo leave app.ts untouched.
+        for (name in changed - "app.ts") {
+            waitFor("$name document contents", operationTimeout, pollInterval,
+                getter = { driver.withReadAction(EDT) { utility<Probe>().documentText((src / name).toString()) } },
+                checker = { it == expected.getValue(name) })
+        }
         // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
         driver.withContext(EDT) { utility<Probe>().saveDocuments() }
         actions.appendText("Save documents\n")
         waitFor("saved source tree", operationTimeout, pollInterval,
             getter = { savedSources(src) }, checker = { it == expected })
-        session.verifySources(input, expected)
+        session.fixtures.verify(report, justSaved = input)
         // Let highlighting and XML intentions see each document version before Undo or Redo.
         val file = app.getVirtualFile()
         waitFor("analysis of saved app.ts", operationTimeout, pollInterval) {
