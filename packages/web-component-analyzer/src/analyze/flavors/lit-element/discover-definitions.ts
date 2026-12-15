@@ -46,6 +46,7 @@ export function discoverDefinitions(
 				},
 			];
 		}
+		context.cache.hasUnresolvedDefinitions = true;
 	}
 	return;
 }

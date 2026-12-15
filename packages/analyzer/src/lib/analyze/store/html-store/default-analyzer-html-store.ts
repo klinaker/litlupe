@@ -27,8 +27,15 @@ import { HtmlDataSourceMerged } from './html-data-source-merged.js';
 export class DefaultAnalyzerHtmlStore implements AnalyzerHtmlStore {
 	private dataSource = new HtmlDataSourceMerged();
 
-	absorbSubclassExtension(name: string, extension: HtmlTag): void {
+	absorbSubclassExtension(name: string, extension: HtmlTag | undefined): void {
 		this.dataSource.absorbSubclassExtension(name, extension);
+	}
+
+	replaceCollections(
+		collections: readonly HtmlDataCollection[],
+		register: HtmlDataSourceKind,
+	): void {
+		this.dataSource.replaceCollections(collections, register);
 	}
 
 	absorbCollection(collection: HtmlDataCollection, register: HtmlDataSourceKind): void {

@@ -20,8 +20,7 @@ import {
 	mergeHtmlTags,
 	mergeCssProperties,
 } from '../../parse/parse-html-data/html-tag.js';
-import { iterableDefined } from '../../util/iterable-util.js';
-import { HtmlDataSource } from './html-data-source.js';
+import { forgetCollection, HtmlDataSource } from './html-data-source.js';
 
 export enum HtmlDataSourceKind {
 	DECLARED = 0,
@@ -33,14 +32,12 @@ export enum HtmlDataSourceKind {
 export class HtmlDataSourceMerged {
 	private subclassExtensions = new Map<string, HtmlTag>();
 
-	private htmlDataSources: HtmlDataSource[] = (() => {
-		const array: HtmlDataSource[] = [];
-		array[HtmlDataSourceKind.BUILT_IN] = new HtmlDataSource();
-		array[HtmlDataSourceKind.BUILT_IN_DECLARED] = new HtmlDataSource();
-		array[HtmlDataSourceKind.USER] = new HtmlDataSource();
-		array[HtmlDataSourceKind.DECLARED] = new HtmlDataSource();
-		return array;
-	})();
+	private readonly layers = {
+		[HtmlDataSourceKind.DECLARED]: new HtmlDataSource(),
+		[HtmlDataSourceKind.USER]: new HtmlDataSource(),
+		[HtmlDataSourceKind.BUILT_IN]: new HtmlDataSource(),
+		[HtmlDataSourceKind.BUILT_IN_DECLARED]: new HtmlDataSource(),
+	};
 
 	private combinedHtmlDataSource = new HtmlDataSource();
 
@@ -57,187 +54,63 @@ export class HtmlDataSourceMerged {
 		return this.combinedHtmlDataSource.globalTags;
 	}
 
-	invalidateCache(collection: NamedHtmlDataCollection): void {
-		const {
-			tags,
-			global: { attributes, events, cssParts },
-		} = collection;
-
-		if (tags && tags.length > 0) {
-			const allCaches = Object.values(this.relatedForTagName);
-			for (const tagName of tags) {
-				// Clear caches for the tag name
-				for (const map of allCaches) {
-					map.delete(tagName);
-				}
-
-				// "events", "css parts" and "css custom properties" are all considered "global" when returning matches
-				// Therefore we clear all caches if any invalidated tag included those
-				const tag = this.getHtmlTag(tagName);
-				if (tag != null) {
-					if ((tag.events.length || 0) > 0) {
-						this.relatedForTagName.events.clear();
-					}
-
-					if ((tag.cssParts.length || 0) > 0) {
-						this.relatedForTagName.cssParts.clear();
-					}
-
-					if ((tag.cssProperties.length || 0) > 0) {
-						this.relatedForTagName.cssProperties.clear();
-					}
-				}
-			}
-		}
-
-		if (attributes && attributes.length > 0) {
-			this.relatedForTagName.attrs.clear();
-		}
-
-		if (events && events.length > 0) {
-			this.relatedForTagName.events.clear();
-		}
-
-		if (cssParts && cssParts.length > 0) {
-			this.relatedForTagName.cssParts.clear();
+	private clearCaches(): void {
+		// Bubbling events and CSS completions can depend on any tag, including newly added ones.
+		for (const cache of Object.values(this.relatedForTagName)) {
+			cache.clear();
 		}
 	}
 
-	mergeDataSourcesAndInvalidate(collection: NamedHtmlDataCollection): void {
-		const {
-			tags,
-			global: { events, attributes, properties, slots, cssParts, cssProperties },
-		} = collection;
-
-		this.invalidateCache(collection);
-
-		if (tags != null) {
-			for (const tagName of tags) {
-				const allTags = iterableDefined(this.htmlDataSources.map((r) => r.getGlobalTag(tagName)));
-
-				if (allTags.length > 0) {
-					const mergedTags = allTags.length === 1 ? allTags : mergeHtmlTags(allTags);
-					this.combinedHtmlDataSource.absorbCollection({ tags: mergedTags });
-				}
-			}
-		}
-
-		if (attributes != null) {
-			for (const attrName of attributes) {
-				const allAttrs = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalAttribute(attrName)),
-				);
-
-				if (allAttrs.length > 0) {
-					const mergedAttrs = allAttrs.length === 1 ? allAttrs : mergeHtmlAttrs(allAttrs);
-					this.combinedHtmlDataSource.absorbCollection({ global: { attributes: mergedAttrs } });
-				}
-			}
-		}
-
-		if (events != null) {
-			for (const eventName of events) {
-				const allEvents = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalEvent(eventName)),
-				);
-
-				if (allEvents.length > 0) {
-					const mergedEvents = allEvents.length === 1 ? allEvents : mergeHtmlEvents(allEvents);
-					this.combinedHtmlDataSource.absorbCollection({ global: { events: mergedEvents } });
-				}
-			}
-		}
-
-		if (properties != null) {
-			for (const propName of properties) {
-				const allProps = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalProperty(propName)),
-				);
-
-				if (allProps.length > 0) {
-					const mergedProps = allProps.length === 1 ? allProps : mergeHtmlProps(allProps);
-					this.combinedHtmlDataSource.absorbCollection({ global: { properties: mergedProps } });
-				}
-			}
-		}
-
-		if (slots != null) {
-			for (const slotName of slots) {
-				const allSlots = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalSlot(slotName)),
-				);
-
-				if (allSlots.length > 0) {
-					const mergedSlots = allSlots.length === 1 ? allSlots : mergeHtmlSlots(allSlots);
-					this.combinedHtmlDataSource.absorbCollection({ global: { slots: mergedSlots } });
-				}
-			}
-		}
-
-		if (cssProperties != null) {
-			for (const cssPartName of cssProperties) {
-				const allCssProps = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalCssProperty(cssPartName)),
-				);
-
-				if (allCssProps.length > 0) {
-					const mergedCssProps =
-						allCssProps.length === 1 ? allCssProps : mergeCssProperties(allCssProps);
-					this.combinedHtmlDataSource.absorbCollection({
-						global: { cssProperties: mergedCssProps },
-					});
-				}
-			}
-		}
-
-		if (cssParts != null) {
-			for (const cssPartName of cssParts) {
-				const allCssParts = iterableDefined(
-					this.htmlDataSources.map((r) => r.getGlobalCssPart(cssPartName)),
-				);
-
-				if (allCssParts.length > 0) {
-					const mergedCssParts =
-						allCssParts.length === 1 ? allCssParts : mergeCssParts(allCssParts);
-					this.combinedHtmlDataSource.absorbCollection({ global: { cssParts: mergedCssParts } });
-				}
-			}
-		}
+	private rebuild(): void {
+		// In enum order, the last tag supplies conflicting members and the first global wins.
+		const layers = Object.values(this.layers);
+		const combined = new HtmlDataSource();
+		combined.absorbCollection({
+			tags: mergeHtmlTags(layers.flatMap((layer) => [...layer.globalTags.values()])),
+			global: {
+				attributes: mergeHtmlAttrs(layers.flatMap((layer) => [...layer.globalAttributes.values()])),
+				events: mergeHtmlEvents(layers.flatMap((layer) => [...layer.globalEvents.values()])),
+				properties: mergeHtmlProps(layers.flatMap((layer) => [...layer.globalProperties.values()])),
+				slots: mergeHtmlSlots(layers.flatMap((layer) => [...layer.globalSlots.values()])),
+				cssParts: mergeCssParts(layers.flatMap((layer) => [...layer.globalCssParts.values()])),
+				cssProperties: mergeCssProperties(
+					layers.flatMap((layer) => [...layer.globalCssProperties.values()]),
+				),
+			},
+		});
+		this.combinedHtmlDataSource = combined;
+		this.clearCaches();
 	}
 
-	forgetCollection(collection: NamedHtmlDataCollection, dataSource?: HtmlDataSourceKind): void {
-		if (dataSource == null) {
-			this.htmlDataSources.forEach((ds) => ds.forgetCollection(collection));
-		} else {
-			this.htmlDataSources[dataSource].forgetCollection(collection);
-		}
+	replaceCollections(
+		collections: readonly HtmlDataCollection[],
+		register: HtmlDataSourceKind,
+	): void {
+		this.layers[register] = new HtmlDataSource(collections);
+		this.rebuild();
+	}
 
-		this.mergeDataSourcesAndInvalidate(collection);
-		this.combinedHtmlDataSource.forgetCollection(collection);
+	forgetCollection(collection: NamedHtmlDataCollection, register: HtmlDataSourceKind): void {
+		forgetCollection(this.layers[register], collection);
+		this.rebuild();
 	}
 
 	absorbCollection(collection: HtmlDataCollection, register: HtmlDataSourceKind): void {
-		this.htmlDataSources[register].absorbCollection(collection);
-
-		this.mergeDataSourcesAndInvalidate({
-			tags: collection.tags.map((t) => t.tagName),
-			global: {
-				events: collection.global?.events?.map((t) => t.name),
-				attributes: collection.global?.attributes?.map((a) => a.name),
-				properties: collection.global?.properties?.map((p) => p.name),
-				slots: collection.global?.slots?.map((s) => s.name),
-				cssParts: collection.global?.cssParts?.map((s) => s.name),
-				cssProperties: collection.global?.cssProperties?.map((s) => s.name),
-			},
-		});
+		this.layers[register].absorbCollection(collection);
+		this.rebuild();
 	}
 
 	getHtmlTag(tagName: string): HtmlTag | undefined {
-		return this.combinedHtmlDataSource.getGlobalTag(tagName);
+		return this.globalTags.get(tagName.toLowerCase());
 	}
 
-	absorbSubclassExtension(name: string, extension: HtmlTag): void {
-		this.subclassExtensions.set(name, extension);
+	absorbSubclassExtension(name: string, extension: HtmlTag | undefined): void {
+		if (extension) {
+			this.subclassExtensions.set(name, extension);
+		} else {
+			this.subclassExtensions.delete(name);
+		}
+		this.clearCaches();
 	}
 
 	getSubclassExtensions(_tagName?: string): HtmlTag[] {

@@ -10,6 +10,7 @@ export interface AnalyzerVisitContext {
 	flavors: AnalyzerFlavor[];
 	emitContinue?(): void;
 	cache: {
+		hasUnresolvedDefinitions?: boolean;
 		general: Map<string, boolean | string | undefined>;
 		declarations: Map<string, ComponentDeclaration>;
 	};

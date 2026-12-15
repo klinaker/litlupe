@@ -45,6 +45,7 @@ const rule: RuleModule = {
 		const isDefinitionImported = dependencyStore.hasTagNameBeenImported(
 			file.fileName,
 			htmlNode.tagName,
+			definition.hasRegistration,
 		);
 
 		// Report diagnostic if the html tag hasn't been imported.

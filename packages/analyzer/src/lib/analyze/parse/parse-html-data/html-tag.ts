@@ -327,9 +327,10 @@ export function mergeCssProperties(cssProperties: HtmlCssProperty[]): HtmlCssPro
 export function mergeHtmlTags(tags: HtmlTag[]): HtmlTag[] {
 	const mergedTags = new Map<string, HtmlTag>();
 	for (const tag of tags) {
-		const existingTag = mergedTags.get(tag.tagName);
+		const key = tag.tagName.toLowerCase();
+		const existingTag = mergedTags.get(key);
 		if (existingTag != null) {
-			mergedTags.set(tag.tagName, {
+			mergedTags.set(key, {
 				...tag,
 				builtIn: tag.builtIn || existingTag.builtIn,
 				global: tag.global || existingTag.global,
@@ -339,9 +340,11 @@ export function mergeHtmlTags(tags: HtmlTag[]): HtmlTag[] {
 				properties: mergeHtmlProps([...tag.properties, ...existingTag.properties]),
 				events: mergeHtmlEvents([...tag.events, ...existingTag.events]),
 				slots: mergeHtmlSlots([...tag.slots, ...existingTag.slots]),
+				cssParts: mergeCssParts([...tag.cssParts, ...existingTag.cssParts]),
+				cssProperties: mergeCssProperties([...tag.cssProperties, ...existingTag.cssProperties]),
 			});
 		} else {
-			mergedTags.set(tag.tagName, tag);
+			mergedTags.set(key, tag);
 		}
 	}
 	return Array.from(mergedTags.values());
