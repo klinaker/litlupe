@@ -15,7 +15,7 @@
 		"build": "pnpm -r run build",
 		"format": "oxfmt",
 		"lint": "oxlint --deny-warnings && oxfmt --check",
-		"test": "pnpm build && pnpm -r run test",
+		"test": "pnpm build && node --test scripts/release.test.mjs && pnpm -r run test",
 		"test:watch": "pnpm -r --parallel run test:watch",
 		"fallow:check": "fallow dead-code --fail-on-issues",
 		"check:complexity": "fallow health --complexity --max-crap 0 --no-cache --baseline-mode identity --baseline fallow-health-baseline.json",

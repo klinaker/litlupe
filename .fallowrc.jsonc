@@ -5,6 +5,7 @@
 		"intellij/src/testLitLupeUi/fixture/src/*.ts",
 		"intellij/src/testLitLupeUi/expected/*.ts",
 		"scripts/packed-language-services.mjs",
+		"scripts/verify-staged.mjs",
 		"packages/language-server/src/analysis-worker.ts",
 		"packages/analyzer/src/lib/cli/cli.ts",
 	],

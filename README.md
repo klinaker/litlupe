@@ -153,16 +153,14 @@ pnpm check:complexity
 
 Record changes with `pnpm change`, preview with `pnpm version -r --dry-run`, apply with `pnpm version -r`, and commit the updated versions and changelogs to `main`.
 
-Publish from GitHub Actions with the [**Release NPM** workflow](./.github/workflows/release_npm.yml). It runs `pnpm check`, `pnpm test:packed` and `node scripts/check-release.mjs`, then publishes via npm trusted publishing with `pnpm publish -r --provenance --tag latest --report-summary`.
+Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for each package using `klinaker/litlupe`, workflow `release_npm.yml` and the GitHub environment `npm` restricted to `main`. Leave both **Allow npm publish** and **Allow npm dist-tag** unchecked. Require 2FA and disallow tokens in publishing access.
 
-For a manual local publish (such as publishing a brand-new package for the first time before configuring trusted publishing), check `pnpm config get @litlupe:registry` for conflicting scope settings and run from a clean checkout:
+1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, package versions and SHA-512 hashes against the locally packed archives.
+2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
+3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires every stage to be awaiting approval and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
+4. Review the publisher and approve only the verified IDs with 2FA using [npm staged publishing](https://docs.npmjs.com/staged-publishing/). Verify public downloads, tags, provenance and fresh installs before tagging the commit.
 
-```sh
-pnpm install
-pnpm check
-pnpm test:packed
-node scripts/check-release.mjs && pnpm publish -r --tag latest
-```
+If a run fails or the summary is incomplete, check npm for pending and public versions before retrying. Never approve a partial or mismatched set.
 
 ## License
 
