@@ -34,7 +34,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - run: ./gradlew check
@@ -54,7 +54,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - uses: pnpm/action-setup@v4
@@ -130,7 +130,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
       - run: ./gradlew verifyPlugin -PverifyIde=${{ matrix.ide }}
