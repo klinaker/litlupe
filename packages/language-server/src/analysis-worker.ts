@@ -8,6 +8,7 @@ import type { Work, WorkerEvent } from './worker-protocol.js';
 
 import { AnalysisEngine } from './analysis-engine.js';
 import { CompilerBackendFailure } from './compiler-backend.js';
+import { fileIdentity } from './project-config.js';
 
 if (parentPort == null) {
 	throw new Error('Analysis worker requires a parent port');
@@ -43,7 +44,11 @@ function publishInputs() {
 	const changed = previous.length !== files.length || previous.some((file, i) => file !== files[i]);
 	previous = files;
 	if (changed) {
-		send({ type: 'inputs', files });
+		send({
+			type: 'inputs',
+			files: new Map(files.map((file) => [fileIdentity(file), file])),
+			watch: engine.backendKind === 'typescript71',
+		});
 	}
 }
 

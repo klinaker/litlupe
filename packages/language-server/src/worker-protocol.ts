@@ -37,7 +37,7 @@ export interface Work {
 export type WorkerEvent =
 	| { type: 'ready'; backend?: 'typescript6' | 'typescript71' }
 	| { type: 'changed'; configChanged?: boolean }
-	| { type: 'inputs'; files: readonly string[] }
+	| { type: 'inputs'; files: Map<string, string>; watch: boolean }
 	| { type: 'fallback'; reason: string }
 	| { type: 'backendFailure'; reason: string }
 	| {
