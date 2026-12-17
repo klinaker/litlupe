@@ -1,8 +1,13 @@
 # @litlupe/language-server
 
-## 1.0.2
+## 1.0.3
 
-- Install the matching `@litlupe/analyzer` so the missing-import fix from 1.0.1 reaches editors when you upgrade the server.
+- Check tag rename targets against the current source and send versioned edits to clients that support them.
+- Install `@litlupe/analyzer` 1.0.3 for improved import fixes, ARIA completions and unclosed-tag diagnostics.
+
+## 1.0.2 — Skipped
+
+The changes prepared for 1.0.2 are included in 1.0.3.
 
 ## 1.0.0
 

@@ -1,13 +1,18 @@
 # LitLupe changelog
 
-## 1.0.2 — Unreleased
+## 1.0.3 — 2026-12-17
 
-All four npm packages now ship at the same version. Upgrade the package you use directly to get its matching LitLupe dependencies.
+All four npm packages now ship together at the same version. Upgrade the package you use directly to get matching LitLupe dependencies, including the missing-import fix from 1.0.1.
 
-- **Language server and TypeScript plugin** — Both install the matching analyzer, including the missing-import fix from 1.0.1. You no longer need to update the transitive analyzer separately.
-- **Analyzer and Web Component Analyzer** — The analyzer pins the matching Web Component Analyzer. The component discovery API is unchanged.
+- **Analyzer and CLI** — Missing-import quick fixes prefer public package exports and project aliases. LitLupe offers an edit only when TypeScript resolves the import to the file that registers the element. The `no-unclosed-tag` diagnostic now names the tag that implicitly closed the element. Completions and checks recognize five more ARIA attributes.
+- **Analyzer and Web Component Analyzer** — Both install their own TypeScript 6 compiler. The CLI fallback and standalone component analysis now work in TypeScript 7 projects without TypeScript peer warnings.
+- **Language server and TypeScript plugin** — Tag renames check the current source and stop if any target cannot be verified. The server sends versioned edits to clients that support them. The plugin now loads through native ESM and still works with TypeScript 6 `tsserver`.
 
 The IntelliJ plugin continues to use its own version.
+
+## 1.0.2 — Skipped
+
+The changes prepared for 1.0.2 are included in 1.0.3.
 
 ## 1.0.1 — 2026-12-15
 

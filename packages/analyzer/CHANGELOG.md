@@ -1,8 +1,16 @@
 # @litlupe/analyzer
 
-## 1.0.2
+## 1.0.3
 
-- Install `@litlupe/web-component-analyzer` at the exact same version as the analyzer.
+- Prefer public package exports and project aliases in missing-import quick fixes. Offer an edit only when TypeScript resolves the import to the file that registers the custom element.
+- Explain which start or end tag implicitly closed an element in `no-unclosed-tag` diagnostics.
+- Recognize and complete `aria-description`, `aria-braillelabel`, `aria-brailleroledescription`, `aria-colindextext`, and `aria-rowindextext` in Lit templates.
+- Reject tag renames when a target no longer matches the source.
+- Install an internal TypeScript 6 compiler for CLI fallback in TypeScript 7 projects and pin `@litlupe/web-component-analyzer` to 1.0.3.
+
+## 1.0.2 — Skipped
+
+The changes prepared for 1.0.2 are included in 1.0.3.
 
 ## 1.0.1
 

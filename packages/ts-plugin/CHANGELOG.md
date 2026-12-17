@@ -1,8 +1,13 @@
 # @litlupe/ts-plugin
 
-## 1.0.2
+## 1.0.3
 
-- Install matching versions of both analyzer packages so upgrading the plugin also updates its template checks.
+- Load the plugin through native ESM while keeping the callable CommonJS entry point for TypeScript 6 `tsserver`.
+- Install `@litlupe/analyzer` 1.0.3 for safer tag renames, improved import fixes, ARIA completions and unclosed-tag diagnostics.
+
+## 1.0.2 — Skipped
+
+The changes prepared for 1.0.2 are included in 1.0.3.
 
 ## 1.0.0
 
