@@ -29,6 +29,46 @@ JS
 cd "$consumer"
 echo '{"name":"packed-consumer","private":true,"type":"module"}' > package.json
 echo '@litlupe:registry=https://registry.npmjs.org/' > .npmrc
+echo 'const view = html`<div></div>`' > sample.ts
+
+# Run before the parent installs the plugin and optional backend so neither can resolve here.
+echo "Checking the standalone analyzers in a TypeScript 7 project"
+mkdir cli-ts7
+(
+  cd cli-ts7
+  cp ../package.json ../.npmrc ../sample.ts .
+  wca=(../litlupe-web-component-analyzer-*.tgz)
+  cat > pnpm-workspace.yaml <<YAML
+overrides:
+  '@litlupe/web-component-analyzer': file:$wca
+YAML
+  pnpm add --ignore-scripts -D ../litlupe-analyzer-*.tgz typescript@7.0.2
+  pnpm peers check
+  node --input-type=commonjs - "$ts6" <<'JS'
+const assert = require('node:assert/strict');
+const { createRequire } = require('node:module');
+
+const analyzer = createRequire(require.resolve('@litlupe/analyzer'));
+const wca = createRequire(analyzer.resolve('@litlupe/web-component-analyzer'));
+assert.equal(require('typescript/package.json').version, '7.0.2');
+assert.equal(analyzer('typescript/package.json').version, process.argv[2]);
+assert.equal(wca('typescript/package.json').version, process.argv[2]);
+assert.throws(() => analyzer.resolve('typescript-7.1/package.json'), { code: 'MODULE_NOT_FOUND' });
+
+const { analyzeText, createTypeScript6TextOperation } = analyzer('@litlupe/web-component-analyzer');
+const text = 'class MyElement extends HTMLElement {} customElements.define("my-element", MyElement);';
+const operation = createTypeScript6TextOperation(text);
+try {
+  assert.equal(analyzeText(text, operation).results[0].componentDefinitions[0].tagName, 'my-element');
+} finally {
+  operation.close();
+}
+JS
+  pnpm exec litlupe sample.ts --debug > cli.log
+  grep -Fq 'Using TypeScript 6' cli.log
+  grep -Fq 'Found 0 problems in 1 file' cli.log
+)
+
 echo "Installing tarballs with TypeScript $ts6"
 npm install --ignore-scripts --no-audit --no-fund ./litlupe-{analyzer,web-component-analyzer,ts-plugin}-*.tgz "typescript@$ts6"
 
@@ -63,7 +103,6 @@ node --test packed-language-services.mjs
 
 echo "Checking the installed CLI"
 cli=node_modules/.bin/litlupe
-echo 'const view = html`<div></div>`' > sample.ts
 "$cli" sample.ts --debug > cli-ts6.log
 grep -q 'Using TypeScript 6' cli-ts6.log
 if "$cli" sample.ts --outFile missing/report.txt 2> error.log; then

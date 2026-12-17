@@ -2,7 +2,7 @@
 
 CLI and programmatic analyzer that type checks bindings in lit-html templates.
 
-Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 || ^26` on Linux or macOS. The default API uses TypeScript 6; the CLI prefers the optional TypeScript 7.1 backend when installed.
+Requires Node.js `^24 || ^26` on Linux or macOS. The analyzer installs its own TypeScript 6 compiler for the default API and CLI fallback. Your project can keep its own TypeScript version.
 
 ## Installation
 
@@ -47,10 +47,10 @@ Run `npx litlupe --help` for the full list of options and rules. Key CLI flags:
 
 ## Optional TypeScript 7.1 backend
 
-Install the optional compiler under the `typescript-7.1` alias alongside TypeScript 6 (matching `peerDependencies["typescript-7.1"]` in `package.json`):
+Install the optional compiler under the `typescript-7.1` alias (matching `peerDependencies["typescript-7.1"]` in `package.json`):
 
 ```sh
-npm install -D @litlupe/analyzer typescript@6 typescript-7.1@npm:typescript@7.1.1-rc
+npm install -D @litlupe/analyzer typescript-7.1@npm:typescript@7.1.1-rc
 ```
 
 The CLI uses `typescript-7.1` automatically when present and falls back to TypeScript 6 if it is unavailable or rejects the project configuration. Run with `--debug` to see which compiler was selected. CLI globs select input files even when a parent `tsconfig.json` excludes them.
@@ -60,6 +60,8 @@ The CLI uses `typescript-7.1` automatically when present and falls back to TypeS
 The package is ESM-only. Pass file names to `LitLupe` methods (such as `getDiagnosticsInFile`) and keep compiler nodes and types within the operation that produced them.
 
 **TypeScript 6 (default):**
+
+This example assumes a TypeScript 6 host. Pass the same compiler instance that created `program` as `ts`.
 
 ```ts
 import { DefaultLitLupeContext, LitLupe } from '@litlupe/analyzer';

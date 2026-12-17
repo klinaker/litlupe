@@ -772,10 +772,12 @@ function relaxType(type: SimpleType): SimpleType {
 	}
 }
 
+const lazyRequire = createRequire(import.meta.url);
+
 /** Standalone text host; callers close the returned operation in finally. */
 export function createTypeScript6TextOperation(
 	inputFiles: VirtualSourceFile[] | VirtualSourceFile,
-	ts: typeof tsModule = getTypescriptModule(),
+	ts: typeof tsModule = lazyRequire('typescript'),
 ): TypeScript6CompilerOperation {
 	// "sys" can be undefined when running in the browser
 	const system: tsModule.System | undefined = ts.sys;
@@ -793,9 +795,7 @@ export function createTypeScript6TextOperation(
 	);
 
 	const includeLib = files.some((file) => file.includeLib);
-	const tsLibDir = includeLib
-		? dirname(createRequire(import.meta.url).resolve('typescript'))
-		: undefined;
+	const tsLibDir = includeLib ? dirname(lazyRequire.resolve('typescript')) : undefined;
 
 	const readFile = (fileName: string): string | undefined => {
 		const matchedFile = files.find((currentFile) => currentFile.fileName === fileName);
