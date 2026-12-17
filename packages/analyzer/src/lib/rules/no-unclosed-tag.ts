@@ -1,3 +1,4 @@
+import type { HtmlNode } from '../analyze/types/html-node/html-node-types.js';
 import type { RuleModule } from '../analyze/types/rule/rule-module.js';
 
 import { isCustomElementTagName } from '../analyze/util/is-valid-name.js';
@@ -26,9 +27,39 @@ const VOID_ELEMENTS = new Set([
 	'wbr',
 ]);
 
-/**
- * This rule validates that all tags are closed properly.
- */
+function hasSelfClosingSyntax(node: HtmlNode): boolean {
+	const { end } = node.location.startTag;
+	// A trailing slash can belong to an unquoted attribute value, as in <p data-path=/docs/>.
+	return (
+		node.document.virtualDocument.text.endsWith('/>', end) &&
+		node.attributes.at(-1)?.location.end !== end - 1
+	);
+}
+
+function implicitCloseTrigger(node: HtmlNode): string | undefined {
+	const { startTag, end } = node.location;
+	if (
+		end < startTag.end ||
+		node.document.virtualDocument.text[end] !== '<' ||
+		hasSelfClosingSyntax(node)
+	) {
+		return;
+	}
+
+	// parse5 can close several elements at the same token. Only trust a matching
+	// sibling or enclosing end tag, since incomplete templates can end at a child token.
+	let parent = node.parent;
+	while (parent?.location.end === end) {
+		parent = parent.parent;
+	}
+	if (parent?.location.endTag?.start === end) {
+		return `</${parent.tagName}>`;
+	}
+	const siblings = parent?.children ?? node.document.rootNodes;
+	const next = siblings.find((sibling) => sibling.location.startTag.start === end);
+	return next && `<${next.tagName}>`;
+}
+
 const rule: RuleModule = {
 	id: 'no-unclosed-tag',
 	meta: {
@@ -39,13 +70,14 @@ const rule: RuleModule = {
 			return;
 		}
 
-		// Report specifically that a custom element cannot be self closing
-		//   if the user is trying to close a custom element.
-		const isCustomElement = isCustomElementTagName(htmlNode.tagName);
+		const { tagName } = htmlNode;
+		const trigger = implicitCloseTrigger(htmlNode);
 
 		context.report({
 			location: rangeFromHtmlNode(htmlNode),
-			message: `This tag isn't closed.${isCustomElement ? ' Custom elements cannot be self closing.' : ''}`,
+			message: trigger
+				? `${trigger} implicitly closes <${tagName}>. Place </${tagName}> before ${trigger}.`
+				: `This tag isn't closed.${isCustomElementTagName(tagName) ? ' Custom elements cannot be self closing.' : ''}`,
 		});
 	},
 };

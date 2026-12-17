@@ -87,6 +87,8 @@ html`<my-element></my-element>`;
 
 #### no-unclosed-tag
 
+LitLupe expects explicit end tags even when HTML allows them to be omitted. When the parser identifies the tag that implicitly closed an element, the diagnostic names both tags and highlights the opening tag name. For example, in `<ul><li>One<li>Two</ul>`, the second `<li>` closes the first item and `</ul>` closes the second.
+
 For compatibility with clone-template helpers, a template used directly as an argument of a call whose callee text is exactly `createElement` can recover an explicit matching custom-element end tag when an attributed opening tag is missing `>`. For example, ``createElement(html`<my-element value="x" </my-element>`)`` recovers the end-tag location and suppresses attributes created by parse5 from that closing tag.
 
 This is recovery for malformed input; it does not make the HTML valid. It preserves useful analysis for existing helper templates and avoids cascading diagnostics from the consumed closing tag. Plain templates, parenthesized template arguments, qualified calls such as `document.createElement(...)`, aliases of the helper, missing or mismatched end tags, and genuinely self-closing custom elements do not receive this recovery. Matching tag names are case-insensitive. HTML whitespace is allowed before the closing `>`, but not between `</` and the tag name. Real attributes preceding the closing tag remain available for analysis, even when their name matches the element.

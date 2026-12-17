@@ -1,3 +1,5 @@
+import { expect } from 'vitest';
+
 import { getDiagnostics } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
 import { tsTest } from '../helpers/ts-test.js';
@@ -7,6 +9,15 @@ tsTest('Report unclosed tags', () => {
 		rules: { 'no-unclosed-tag': true },
 	});
 	hasDiagnostic(diagnostics, 'no-unclosed-tag');
+	expect(diagnostics[0].message).toBe("This tag isn't closed.");
+});
+
+tsTest("Don't blame a child tag when an unfinished template reaches end of input", () => {
+	const { diagnostics } = getDiagnostics('html`<template><p>Text</p>`', {
+		rules: { 'no-unclosed-tag': true },
+	});
+	hasDiagnostic(diagnostics, 'no-unclosed-tag');
+	expect(diagnostics[0].message).toBe("This tag isn't closed.");
 });
 
 tsTest("Don't report void elements", () => {
@@ -19,34 +30,39 @@ tsTest("Don't report void elements with self closing syntax", () => {
 	hasNoDiagnostics(diagnostics);
 });
 
-// The `<p>` tag will be closed automatically if immediately followed by a lot of other elements,
-// including `<div>`.
-// Ref: https://html.spec.whatwg.org/multipage/grouping-content.html#the-p-element
-tsTest("Report unclosed 'p' tag that was implicitly closed via tag omission", () => {
-	const { diagnostics } = getDiagnostics('html`<p><div></div></p>`', {
-		rules: { 'no-unclosed-tag': true },
-	});
-	hasDiagnostic(diagnostics, 'no-unclosed-tag');
-});
-
-tsTest(
-	"Report unclosed 'p' tag that is implicitly closed via tag omission containing text content",
-	() => {
-		const { diagnostics } = getDiagnostics('html`<p>Unclosed Content<div></div></p>`', {
-			rules: { 'no-unclosed-tag': true },
-		});
+for (const [template, tag, trigger] of [
+	['<p><div></div></p>', 'p', '<div>'],
+	['<p>Unclosed Content<div></div></p>', 'p', '<div>'],
+	// Regression for https://github.com/runem/lit-analyzer/issues/283
+	['<p> <div></div></p>', 'p', '<div>'],
+	['<p data-path=/docs/>Text<div></div>', 'p', '<div>'],
+	['<p>Before<ul><li>Item</li></ul>After</p>', 'p', '<ul>'],
+	['${intro}<p>${text} <!-- <div> -->\n <ul class="items"></ul>', 'p', '<ul>'],
+	['<ul><li>One<li>Two</li></ul>', 'li', '<li>'],
+	['<dl><dt>Term<dd>Definition</dd></dl>', 'dt', '<dd>'],
+	['<table><tr><td>One<td>Two</td></tr></table>', 'td', '<td>'],
+	['<ul><li>Last ${text} <!-- </li> -->\n </ul>', 'li', '</ul>'],
+] as const) {
+	tsTest(`Explain how ${trigger} implicitly closes <${tag}> in ${template}`, () => {
+		const source = 'html`' + template + '`';
+		const { diagnostics } = getDiagnostics(source, { rules: { 'no-unclosed-tag': true } });
 		hasDiagnostic(diagnostics, 'no-unclosed-tag');
-	},
-);
+		const start = source.indexOf(`<${tag}`) + 1;
+		expect(diagnostics[0].location).toEqual({ start, end: start + tag.length });
+		expect(diagnostics[0].message).toBe(
+			`${trigger} implicitly closes <${tag}>. Place </${tag}> before ${trigger}.`,
+		);
+	});
+}
 
-// Regression test for https://github.com/runem/lit-analyzer/issues/283
-tsTest("Report 'p' tag that is implicitly closed via tag omission containing a space", () => {
-	// Note, the browser will parse this case into: `<p> </p><div></div><p></p>` which can be
-	// unexpected, but technically means the first `<p>` tag is not explicitly closed.
-	const { diagnostics } = getDiagnostics('html`<p> <div></div></p>`', {
+tsTest('Explain when </table> closes both the row and its cell', () => {
+	const { diagnostics } = getDiagnostics('html`<table><tr><td>One</table>`', {
 		rules: { 'no-unclosed-tag': true },
 	});
-	hasDiagnostic(diagnostics, 'no-unclosed-tag');
+	expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+		'</table> implicitly closes <tr>. Place </tr> before </table>.',
+		'</table> implicitly closes <td>. Place </td> before </table>.',
+	]);
 });
 
 // Self-closing tags do not exist in HTML. They are only valid in SVG and MathML.
@@ -220,10 +236,13 @@ html\`<legend-group .map=\${map}
 });
 
 tsTest('Report genuinely self-closing custom-element input', () => {
-	const { diagnostics } = getDiagnostics('html`<legend-group />`', {
+	const { diagnostics } = getDiagnostics('html`<div><legend-group /></div>`', {
 		rules: { 'no-unclosed-tag': true },
 	});
 	hasDiagnostic(diagnostics, 'no-unclosed-tag');
+	expect(diagnostics[0].message).toBe(
+		"This tag isn't closed. Custom elements cannot be self closing.",
+	);
 });
 
 for (const [name, wrap] of [
