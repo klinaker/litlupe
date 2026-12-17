@@ -93,6 +93,18 @@ export function getBuiltInHtmlCollection(context: LitLupeContext): HtmlDataColle
 	);
 
 	// Add missing global attributes
+	for (const name of [
+		'aria-description',
+		'aria-braillelabel',
+		'aria-brailleroledescription',
+		'aria-colindextext',
+		'aria-rowindextext',
+	]) {
+		if (!globalAttributes.some((attr) => attr.name === name)) {
+			globalAttributes.push({ name });
+		}
+	}
+
 	globalAttributes.push(
 		// Combine data with extra html5 events because vscode-html-language-service hasn't included all events yet.
 		...EXTRA_HTML5_EVENTS.filter((evt) =>
