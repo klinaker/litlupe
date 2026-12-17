@@ -4,7 +4,7 @@ Confirm clean HEAD matches remote `main` and the approved manifest. Recheck publ
 
 ## GitHub Actions
 
-Verify the `npm` environment restricts deployment to `main` and required reviewers are available. Confirm `id-token: write`, provenance and stage-only [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for every planned package from `klinaker/litlupe`, workflow `release_npm.yml`, environment `npm`. Require 2FA, disallow tokens and leave direct publishing and dist-tag management disabled. Fix gaps if authorized or stop and report.
+Use `gh api` to confirm that the GitHub environment `npm` restricts deployment to `main` and required reviewers are available. Confirm `release_npm.yml` uses `id-token: write` and stages packages with provenance. Fix gaps if authorized or stop and report.
 
 Dispatch once. Confirm the new run's `headSha` against the plan before environment approval. Monitor through completion and inspect logs. Download the summary by run ID and attempt into a fresh directory, even after failure.
 
@@ -30,15 +30,11 @@ node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
 
 The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
 
-Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
+Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run using `npm stage view <id> --json` and the workflow logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
 
-Approval publishes immediately. Ask the owner to approve only the current step with 2FA on npm. Wait for confirmation and use [partial public verification](#partial-approval) on the cumulative published IDs after each of the first two steps. Stop until each dependency is publicly downloadable at the exact version and hash in the manifest.
+Each approval publishes immediately. Ask the owner once to approve all four verified IDs on npm with 2FA in one session. Do not pause for confirmation or public checks between packages.
 
-1. Approve `@litlupe/web-component-analyzer`.
-2. Approve `@litlupe/analyzer`.
-3. Approve `@litlupe/language-server` and `@litlupe/ts-plugin` in either order.
-
-After all four approvals, run [full public verification](../SKILL.md#public-verification).
+After the owner confirms all four approvals, run [full public verification](../SKILL.md#public-verification). If approvals were interrupted, follow [partial approval recovery](#partial-approval).
 
 ## Interrupted uploads
 
@@ -70,7 +66,7 @@ When recovering from an interruption, save only the remaining pending summary en
 node scripts/verify-staged.mjs "$out/release-manifest.json" --partial "$pending"
 ```
 
-Require the accepted and pending sets together to cover the plan exactly. Resume in [dependency order](#review-and-approval), skipping verified public IDs. Verify public dependencies before requesting each remaining approval. Never resubmit accepted versions. A bad public version needs a corrective release.
+Require the accepted and pending sets together to cover the plan exactly. Ask the owner once to approve all remaining verified IDs with 2FA in one session. Never resubmit accepted versions. A bad public version needs a corrective release.
 
 After approval, update each accepted file from its raw summary. Run [full verification](../SKILL.md#public-verification) with the original manifest and all accepted files, **without** `--partial`. Every planned version must occur exactly once. Require fresh consumer tests before tagging.
 
@@ -92,4 +88,4 @@ echo "Checking published manifest"
 gh release download "$tag" -p release-manifest.json -O - | cmp - "$out/release-manifest.json"
 ```
 
-Verify public visibility, latest status, package links and tagged changelog. Report the release URL and remaining work. Discard temporary files only after verification and handoff.
+Confirm the public latest release via `gh api repos/klinaker/litlupe/releases/latest`. Check the package links against registry metadata and the tagged changelog with `git show "$tag:CHANGELOG.md"`. Report the release URL and remaining work. Discard temporary files only after verification and handoff.
