@@ -15,7 +15,7 @@ import com.intellij.psi.PsiLiteralValue
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.util.PsiTreeUtil
 
-class LitEventInspectionSuppressor : InspectionSuppressor {
+class LitBindingInspectionSuppressor : InspectionSuppressor {
     override fun isSuppressedFor(
         element: PsiElement,
         toolId: String,
@@ -24,7 +24,7 @@ class LitEventInspectionSuppressor : InspectionSuppressor {
         // The inspection reports the name token. Use platform PSI across the XML plugin split in 2026.3.
         val attribute = element.parent as? PsiNamedElement ?: return false
         val name = attribute.name ?: return false
-        if (!name.startsWith('@') || name.length < 2 || !element.textMatches(name)) return false
+        if (name.length < 2 || name[0] !in "@?." || !element.textMatches(name)) return false
         val value = attribute.lastChild ?: return false
         if (value !is PsiLiteralValue) return false
         val manager = InjectedLanguageManager.getInstance(element.project)

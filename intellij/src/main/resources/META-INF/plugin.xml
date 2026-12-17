@@ -18,7 +18,7 @@
         <gotoDeclarationHandler order="first" implementation="io.github.litlupe.LitTagDeclarationHandler"/>
         <renameHandler implementation="io.github.litlupe.LitTagRenameHandler"/>
         <multiHostInjector implementation="io.github.litlupe.LitTemplateInjector"/>
-        <lang.inspectionSuppressor language="HTML" implementationClass="io.github.litlupe.LitEventInspectionSuppressor"/>
+        <lang.inspectionSuppressor language="HTML" implementationClass="io.github.litlupe.LitBindingInspectionSuppressor"/>
         <notificationGroup id="LitLupe" displayType="BALLOON" isLogByDefault="true"/>
         <projectConfigurable
             parentId="language"
