@@ -44,15 +44,12 @@
 		"watch": "tsc --watch --pretty"
 	},
 	"dependencies": {
-		"ts-simple-type": "catalog:"
+		"ts-simple-type": "catalog:",
+		"typescript": "catalog:"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
-		"typescript": "catalog:",
 		"vitest": "catalog:"
-	},
-	"peerDependencies": {
-		"typescript": ">=6.0.0 <7"
 	},
 	"engines": {
 		"node": "^24 || ^26"

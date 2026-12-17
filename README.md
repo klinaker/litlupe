@@ -76,7 +76,7 @@ The nearest `.litluperc.json` overrides `tsconfig.json` plugin settings; explici
 
 ## Migrating from lit-analyzer
 
-Use TypeScript 6.x for `@litlupe/analyzer` (with optional TypeScript 7.1 for the CLI) and `@litlupe/ts-plugin`; `@litlupe/language-server` supports both TypeScript 6 and TypeScript 7 projects. Replace the packages you use and update imports and lockfiles:
+Both analyzers install their own TypeScript 6 compiler. You can keep your project's TypeScript version when using the CLI or language server. Only `@litlupe/ts-plugin` requires a TypeScript 6.x `tsserver` host. Replace the packages you use and update imports and lockfiles:
 
 | Previous package                              | LitLupe package                   |
 | --------------------------------------------- | --------------------------------- |

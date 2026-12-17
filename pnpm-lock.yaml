@@ -289,6 +289,9 @@ importers:
       ts-simple-type:
         specifier: 'catalog:'
         version: 2.0.0-next.0(typescript@6.0.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
       vscode-css-languageservice:
         specifier: 'catalog:'
         version: 6.3.10
@@ -299,9 +302,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
       typescript-7.1:
         specifier: 'catalog:'
         version: typescript@7.1.1-rc
@@ -364,13 +364,13 @@ importers:
       ts-simple-type:
         specifier: 'catalog:'
         version: 2.0.0-next.0(typescript@6.0.3)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12))
