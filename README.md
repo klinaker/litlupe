@@ -28,7 +28,7 @@ Open a trusted project containing `tsconfig.json` or `jsconfig.json` and a JS or
 
 npm, pnpm, and Yarn with `node_modules` are supported. Use a configured local Node interpreter or a compatible Node on `PATH`. Configure automatic startup, template injection, restart, and workspace-local overrides under **Languages & Frameworks → LitLupe**.
 
-The plugin follows Lit imports, including aliases, and suppresses IntelliJ's **Unknown attribute** warning for single-expression listeners such as `@change=${handler}` in HTML injected into Lit `html` and `svg` templates. Ordinary HTML attribute checks stay enabled.
+The plugin follows Lit imports, including aliases, and suppresses IntelliJ's **Unknown attribute** warning for single-expression bindings such as `@change=${handler}`, `?disabled=${busy}` and `.value=${query}` in HTML injected into Lit `html` and `svg` templates. Ordinary HTML attribute checks stay enabled.
 
 The analyzer checks handlers in templates named `html` and `raw` by default. For aliases, configure [`htmlTemplateTags`](./docs/rules.md#no-unknown-event). To catch misspelled event names, set [`no-unknown-event`](./docs/rules.md#no-unknown-event) to **warn** under **Rule severities** or in `.litluperc.json`.
 

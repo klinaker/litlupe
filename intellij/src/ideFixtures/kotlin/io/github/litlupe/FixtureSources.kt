@@ -70,7 +70,11 @@ enum class Fixture {
                 file.appendText(
                     $$"""
                 const handler = () => {};
-                const events = html`<input @change=${(e: Event) => {}} badattr />
+                const events = html`
+                    <section ?data-expanded=${true}>
+                        <input @change=${(e: Event) => {}} ?disabled="${false}" .value=${'query'} badattr />
+                        <input ?disabled=${'wrong'} .valeu="${'typo'}" />
+                    </section>
                     <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
                     """.trimIndent() + "\n",
                 )
