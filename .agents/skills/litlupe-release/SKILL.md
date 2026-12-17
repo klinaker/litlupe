@@ -14,7 +14,7 @@ Work from the repo root. Use a temporary directory (`$out`) for intermediate fil
 On resume, recover the approved manifest from the conversation or verified release asset into a fresh `out=$(mktemp -d)` if needed. Reconcile with Actions, npm and GitHub. Stop if the original plan is missing. Never derive it from published hashes. For [interrupted uploads](references/publish.md#interrupted-uploads), retry only verification until the outcome is known.
 
 1. **Prepare** using [preflight](references/preflight.md). For readiness or dry runs, report available checks, blockers and next action, then stop.
-2. **Stage once** via [GitHub Actions](references/publish.md). Verify staged downloads against the original plan. Pause for owner approval with 2FA at each [dependency step](references/publish.md#review-and-approval). Verify public dependencies before requesting approval of dependents. Never approve on their behalf.
+2. **Stage once** via [GitHub Actions](references/publish.md). Verify all four staged downloads against the original plan, then [ask the owner once](references/publish.md#review-and-approval) to approve all four with 2FA in one session. Never approve on their behalf.
 3. **After approval**, verify the full original plan using the checks below. Stop on discrepancies or failed tests.
 4. **Tag and announce** only after verification passes. Follow [GitHub release](references/publish.md#github-release) using the approved SHA even if `main` advanced.
 

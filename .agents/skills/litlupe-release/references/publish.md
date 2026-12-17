@@ -32,13 +32,9 @@ The verifier requires npm status `staged` for every ID. If npm reports `validati
 
 Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
 
-Approval publishes immediately. Ask the owner to approve only the current step with 2FA on npm. Wait for confirmation and use [partial public verification](#partial-approval) on the cumulative published IDs after each of the first two steps. Stop until each dependency is publicly downloadable at the exact version and hash in the manifest.
+Each approval publishes immediately. Ask the owner once to approve all four verified IDs on npm with 2FA in one session. Do not pause for confirmation or public checks between packages.
 
-1. Approve `@litlupe/web-component-analyzer`.
-2. Approve `@litlupe/analyzer`.
-3. Approve `@litlupe/language-server` and `@litlupe/ts-plugin` in either order.
-
-After all four approvals, run [full public verification](../SKILL.md#public-verification).
+After the owner confirms all four approvals, run [full public verification](../SKILL.md#public-verification). If approvals were interrupted, follow [partial approval recovery](#partial-approval).
 
 ## Interrupted uploads
 
@@ -70,7 +66,7 @@ When recovering from an interruption, save only the remaining pending summary en
 node scripts/verify-staged.mjs "$out/release-manifest.json" --partial "$pending"
 ```
 
-Require the accepted and pending sets together to cover the plan exactly. Resume in [dependency order](#review-and-approval), skipping verified public IDs. Verify public dependencies before requesting each remaining approval. Never resubmit accepted versions. A bad public version needs a corrective release.
+Require the accepted and pending sets together to cover the plan exactly. Ask the owner once to approve all remaining verified IDs with 2FA in one session. Never resubmit accepted versions. A bad public version needs a corrective release.
 
 After approval, update each accepted file from its raw summary. Run [full verification](../SKILL.md#public-verification) with the original manifest and all accepted files, **without** `--partial`. Every planned version must occur exactly once. Require fresh consumer tests before tagging.
 

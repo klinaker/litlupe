@@ -160,10 +160,10 @@ Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) f
 1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, all four packages at the shared version and their SHA-512 hashes against the locally packed archives.
 2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
 3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires npm status `staged` for every package and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
-4. Verify the publisher and all four IDs before the first approval. With [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and 2FA, approve `@litlupe/web-component-analyzer` first, then `@litlupe/analyzer`, then the language server and TypeScript plugin. Before approving dependents, confirm each exact dependency version is publicly downloadable and matches the reviewed hash.
+4. Verify the publisher and all four IDs. Ask the owner once to approve all four verified packages in one session using [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and 2FA. Each approval publishes immediately. No intermediate checks are needed.
 5. Verify public downloads, tags, provenance and fresh installs for the whole suite before creating one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
 
-If interrupted, reconcile pending and public versions against the complete manifest before resuming in the same dependency order. Stop if any package is missing or mismatched.
+If interrupted, verify public and pending packages against the original manifest. Stop if any package is missing or mismatched. Ask the owner to approve only the remaining verified packages together, then repeat the full release verification.
 
 ## License
 
