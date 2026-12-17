@@ -4,7 +4,7 @@ Confirm clean HEAD matches remote `main` and the approved manifest. Recheck publ
 
 ## GitHub Actions
 
-Verify that the GitHub environment `npm` restricts deployment to `main` and required reviewers are available. Confirm `release_npm.yml` uses `id-token: write` and stages packages with provenance. Fix gaps if authorized or stop and report.
+Use `gh api` to confirm that the GitHub environment `npm` restricts deployment to `main` and required reviewers are available. Confirm `release_npm.yml` uses `id-token: write` and stages packages with provenance. Fix gaps if authorized or stop and report.
 
 Dispatch once. Confirm the new run's `headSha` against the plan before environment approval. Monitor through completion and inspect logs. Download the summary by run ID and attempt into a fresh directory, even after failure.
 
@@ -30,7 +30,7 @@ node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
 
 The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
 
-Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run with npm and the logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
+Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run using `npm stage view <id> --json` and the workflow logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
 
 Each approval publishes immediately. Ask the owner once to approve all four verified IDs on npm with 2FA in one session. Do not pause for confirmation or public checks between packages.
 
@@ -88,4 +88,4 @@ echo "Checking published manifest"
 gh release download "$tag" -p release-manifest.json -O - | cmp - "$out/release-manifest.json"
 ```
 
-Verify public visibility, latest status, package links and tagged changelog. Report the release URL and remaining work. Discard temporary files only after verification and handoff.
+Confirm the public latest release via `gh api repos/klinaker/litlupe/releases/latest`. Check the package links against registry metadata and the tagged changelog with `git show "$tag:CHANGELOG.md"`. Report the release URL and remaining work. Discard temporary files only after verification and handoff.

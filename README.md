@@ -161,7 +161,7 @@ Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) f
 2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
 3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires npm status `staged` for every package and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
 4. Verify the publisher and all four IDs. Ask the owner once to approve all four verified packages in one session using [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and 2FA. Each approval publishes immediately. No intermediate checks are needed.
-5. Verify public downloads, tags, provenance and fresh installs for the whole suite before creating one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
+5. Verify public downloads, tags and fresh installs for the whole suite. Compare the registry’s provenance metadata with the release repository, workflow and commit. Skip signature audits. Then create one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
 
 If interrupted, verify public and pending packages against the original manifest. Stop if any package is missing or mismatched. Ask the owner to approve only the remaining verified packages together, then repeat the full release verification.
 
