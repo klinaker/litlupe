@@ -4,7 +4,7 @@ Confirm clean HEAD matches remote `main` and the approved manifest. Recheck publ
 
 ## GitHub Actions
 
-Verify the `npm` environment restricts deployment to `main` and required reviewers are available. Confirm `id-token: write`, provenance and stage-only [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for every planned package from `klinaker/litlupe`, workflow `release_npm.yml`, environment `npm`. Require 2FA, disallow tokens and leave direct publishing and dist-tag management disabled. Fix gaps if authorized or stop and report.
+Verify that the GitHub environment `npm` restricts deployment to `main` and required reviewers are available. Confirm `release_npm.yml` uses `id-token: write` and stages packages with provenance. Fix gaps if authorized or stop and report.
 
 Dispatch once. Confirm the new run's `headSha` against the plan before environment approval. Monitor through completion and inspect logs. Download the summary by run ID and attempt into a fresh directory, even after failure.
 

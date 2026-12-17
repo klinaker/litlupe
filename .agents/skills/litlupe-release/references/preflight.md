@@ -1,6 +1,6 @@
 # Prepare the candidate
 
-Read `AGENTS.md`, [Releasing](../../../../README.md#releasing), `scripts/check-release.mjs` and `.github/workflows/release_npm.yml`.
+Read `AGENTS.md`, `scripts/check-release.mjs` and `.github/workflows/release_npm.yml`.
 
 - Review changes since the previous npm tag against root and package changelogs, READMEs, migration and editor guidance, `docs/` examples and release notes. Check links and anchors. Resolve feedback before the final dry run.
 - Preview with `pnpm version -r --dry-run` before applying pending intents. The fixed group must move together from the highest current version by the largest requested bump, including packages without changes. Apply with `pnpm version -r` only when preparing the bump. Check `pnpm change check` after applying it. Review manifests, generated package changelogs, ledger and lockfile. Replace empty package entries with a brief alignment note and format the ledger with `pnpm exec oxfmt --write .changeset/ledger.yaml`. Write one root changelog entry grouped by affected component and include it in the same PR. Replace the Unreleased marker with the release date when finalizing the candidate.
@@ -9,7 +9,7 @@ Read `AGENTS.md`, [Releasing](../../../../README.md#releasing), `scripts/check-r
 
 ## Final dry run
 
-Use the repo's Node and pinned pnpm. Stop unless `pnpm config get @litlupe:registry` returns unset or `https://registry.npmjs.org/`. Keep Git checks enabled.
+Use the repo's Node and pinned pnpm. Keep Git checks enabled.
 
 ```sh
 set -e
