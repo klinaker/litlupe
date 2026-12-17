@@ -119,7 +119,7 @@ function ruleFixActionConverter(
 			return [
 				{
 					range: makeSourceFileRange({ start: offset, end: offset }),
-					newText: `${prefix}import "${action.path}";${newline}`,
+					newText: `${prefix}import ${JSON.stringify(action.path)};${newline}`,
 				},
 			];
 		}

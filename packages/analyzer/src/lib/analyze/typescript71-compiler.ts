@@ -3,6 +3,7 @@ import type * as Sync from 'typescript-7.1/sync';
 
 import { findNodeAtLocation } from '@litlupe/web-component-analyzer';
 import { createRequire } from 'module';
+import { dirname, join } from 'node:path';
 
 import type {
 	LitCompiler,
@@ -23,6 +24,7 @@ import type {
 
 import { GenericTypeViews } from './generic-type.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
+import { importSpecifier } from './util/import-specifier.js';
 
 type VirtualType =
 	| { kind: CompilerPrimitive | 'object' }
@@ -240,6 +242,41 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 
 	usesExplicitImportExtensions(): boolean {
 		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.sync);
+	}
+
+	importSpecifier(from: string, to: string): string | undefined {
+		const options = this.program.getCompilerOptions();
+		const explicit = this.usesExplicitImportExtensions();
+		const { ModuleKind } = this.sync;
+		const source = this.program.getSourceFileMetadata(from);
+		const mode =
+			explicit && source?.impliedNodeFormat !== ModuleKind.ESNext
+				? ModuleKind.CommonJS
+				: ModuleKind.ESNext;
+		const dirs = [
+			source?.packageJsonDirectory,
+			this.program.getSourceFileMetadata(to)?.packageJsonDirectory,
+		];
+		const rootFiles = dirs.flatMap((dir) => (dir ? [join(dir, 'package.json')] : []));
+		// Read manifests in a disposable child snapshot so virtual files match module resolution.
+		using manifests = rootFiles.length
+			? this.snapshot.update({
+					createPrograms: [
+						{ rootFiles, compilerOptions: { resolveJsonModule: true, noLib: true, types: [] } },
+					],
+				})
+			: undefined;
+		using resolver = this.api.createModuleResolver(options);
+		return importSpecifier(
+			from,
+			to,
+			options,
+			explicit,
+			(specifier) =>
+				resolver.resolveModuleName(specifier, dirname(from), mode, { snapshot: this.snapshot })
+					.resolvedModule?.resolvedFileName,
+			(name) => manifests?.operation.createdPrograms[0].getSourceFile(name)?.text,
+		);
 	}
 
 	substitute(

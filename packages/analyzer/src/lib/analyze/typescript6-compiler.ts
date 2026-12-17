@@ -37,6 +37,7 @@ import type * as AnalyzerContextTypes from './litlupe-context.js';
 import { GenericTypeViews } from './generic-type.js';
 import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
+import { importSpecifier } from './util/import-specifier.js';
 
 const primitiveKinds: Record<CompilerPrimitive, SimpleTypeKind> = {
 	any: 'ANY',
@@ -106,6 +107,25 @@ export class TypeScript6CompilerOperation
 
 	usesExplicitImportExtensions(): boolean {
 		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.ts);
+	}
+
+	importSpecifier(from: string, to: string): string | undefined {
+		const program = this.program as Program &
+			tsModule.ModuleResolutionHost & {
+				getDefaultResolutionModeForFile(file: tsModule.SourceFile): tsModule.ResolutionMode;
+			};
+		const options = program.getCompilerOptions();
+		const mode = program.getDefaultResolutionModeForFile(program.getSourceFile(from)!);
+		return importSpecifier(
+			from,
+			to,
+			options,
+			this.usesExplicitImportExtensions(),
+			(specifier) =>
+				this.ts.resolveModuleName(specifier, from, options, program, undefined, undefined, mode)
+					.resolvedModule?.resolvedFileName,
+			program.readFile,
+		);
 	}
 
 	substitute(

@@ -40,6 +40,8 @@ export interface LitCompilerOperation extends CompilerOperation {
 	sourceFileNames?(): readonly string[];
 	/** Whether relative ESM imports require explicit JS file extensions (e.g. Node16/NodeNext). */
 	usesExplicitImportExtensions?(): boolean;
+	/** A specifier verified to resolve to the requested file from the importer. */
+	importSpecifier?(from: string, to: string): string | undefined;
 	resolveName?(
 		name: string,
 		location: CompilerNode,
