@@ -1,4 +1,6 @@
-import { getDiagnostics } from '../helpers/analyze.js';
+import { expect } from 'vitest';
+
+import { getDiagnostics, prepareAnalyzer } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
 import { tsTest } from '../helpers/ts-test.js';
 
@@ -21,6 +23,51 @@ tsTest("Don't report unknown attributes", () => {
 		rules: { 'no-unknown-attribute': true },
 	});
 	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Accept static and bound ARIA text and offer each attribute once in completions', () => {
+	const { analyzer, sourceFile } = prepareAnalyzer(
+		`declare const text: string, expanded: boolean;
+		html\`
+			<button ></button>
+			<button aria-description="Saves a copy" aria-braillelabel="Save"
+				aria-brailleroledescription="Button">Save</button>
+			<button aria-description=\${text} aria-braillelabel=\${text}
+				aria-brailleroledescription=\${text} aria-expanded=\${expanded}></button>
+			<table><tr>
+				<td aria-colindextext="A" aria-rowindextext="First"></td>
+				<td aria-colindextext=\${text} aria-rowindextext=\${text}></td>
+			</tr></table>
+		\`;`,
+		{ strict: true },
+	);
+	hasNoDiagnostics(analyzer.getDiagnosticsInFile(sourceFile.fileName));
+
+	const completions = analyzer.getCompletionsAtPosition(
+		sourceFile.fileName,
+		sourceFile.text.indexOf('>'),
+	);
+	for (const name of [
+		'aria-description',
+		'aria-braillelabel',
+		'aria-brailleroledescription',
+		'aria-colindextext',
+		'aria-rowindextext',
+	]) {
+		const matches = completions?.filter((entry) => entry.name === name);
+		expect(matches, name).toHaveLength(1);
+	}
+});
+
+tsTest('Report misspelled ARIA attributes and invalid enumerated values', () => {
+	const { diagnostics } = getDiagnostics(
+		'html`<button aria-expaned="true" aria-expanded="oops"></button>`',
+		{ strict: true },
+	);
+	expect(diagnostics.map((diagnostic) => diagnostic.source)).toEqual([
+		'no-unknown-attribute',
+		'no-incompatible-type-binding',
+	]);
 });
 
 tsTest("Don't report unknown attributes on unknown element", () => {
