@@ -57,6 +57,8 @@ export function prepareAnalyzer(
 			allowJs: true,
 			module: 'esnext',
 			moduleResolution: 'bundler',
+			rootDir: compilerOptions.rootDir,
+			outDir: compilerOptions.outDir,
 			target:
 				compilerOptions.target == null
 					? 'esnext'

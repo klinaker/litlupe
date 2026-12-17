@@ -1,5 +1,3 @@
-import { basename, dirname, posix } from 'path';
-
 import type { RuleModule } from '../analyze/types/rule/rule-module.js';
 
 import { isCustomElementTagName } from '../analyze/util/is-valid-name.js';
@@ -49,7 +47,6 @@ const rule: RuleModule = {
 
 		// Report diagnostic if the html tag hasn't been imported.
 		if (!isDefinitionImported) {
-			const explicitExtensions = context.operation.usesExplicitImportExtensions?.() ?? false;
 			context.report({
 				location: rangeFromHtmlNode(htmlNode),
 				message: `Missing import for <${htmlNode.tagName}>`,
@@ -57,11 +54,13 @@ const rule: RuleModule = {
 					? undefined
 					: `You can disable this check by disabling the 'no-missing-import' rule.`,
 				fix: () => {
-					const importPath = getRelativePathForImport(
+					const importPath = context.operation.importSpecifier?.(
 						file.fileName,
 						definition.sourceFile.fileName,
-						explicitExtensions,
 					);
+					if (importPath == null) {
+						return [];
+					}
 
 					return {
 						message: `Import <${definition.tagName}> from module "${importPath}"`,
@@ -80,36 +79,3 @@ const rule: RuleModule = {
 };
 
 export default rule;
-
-/**
- * Returns a relative path from a file path to another file path.
- * This path can be used in an import statement.
- * @param fromFileName
- * @param toFileName
- * @param explicitExtensions
- */
-function getRelativePathForImport(
-	fromFileName: string,
-	toFileName: string,
-	explicitExtensions = false,
-): string {
-	const relativeDir = posix.relative(dirname(fromFileName), dirname(toFileName));
-	const base = basename(toFileName);
-	const filenameWithoutExt = base.replace(/(?:\.d)?\.[^/.]+$/, '');
-	const prefix = relativeDir.startsWith('../') ? '' : './';
-	const rawPath = `${prefix}${relativeDir ? `${relativeDir}/` : ''}${filenameWithoutExt}`;
-	if (rawPath.includes('node_modules/')) {
-		return rawPath.replace(/^.*node_modules\//, '').replace(/\/index$/, '');
-	}
-	return explicitExtensions ? `${rawPath}${jsExtensionFor(base)}` : rawPath.replace(/\/index$/, '');
-}
-
-function jsExtensionFor(fileName: string): string {
-	if (/\.(?:(?:d\.)?mts|mjs)$/i.test(fileName)) {
-		return '.mjs';
-	}
-	if (/\.(?:(?:d\.)?cts|cjs)$/i.test(fileName)) {
-		return '.cjs';
-	}
-	return '.js';
-}

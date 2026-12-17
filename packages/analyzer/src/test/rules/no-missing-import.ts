@@ -1,12 +1,20 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { ModuleKind, ModuleResolutionKind } from 'typescript';
-import { expect } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 
 import type { TestFile } from '../helpers/compile-files.js';
 
+import { DefaultLitLupeContext } from '../../lib/analyze/default-litlupe-context.js';
+import { makeConfig } from '../../lib/analyze/litlupe-config.js';
+import { LitLupe } from '../../lib/analyze/litlupe.js';
+import { compileCliFiles } from '../../lib/analyze/typescript6-compiler.js';
+import { TypeScript71Project } from '../../lib/analyze/typescript71-project.js';
 import { getDiagnostics, getCodeFixesAtRange } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
 import { makeElement } from '../helpers/generate-test-file.js';
-import { tsTest } from '../helpers/ts-test.js';
+import { getCurrentCompilerBackend, tsTest } from '../helpers/ts-test.js';
 
 tsTest('Report missing imports of custom elements', () => {
 	const { diagnostics } = getDiagnostics([makeElement({}), 'html`<my-element></my-element>`'], {
@@ -221,3 +229,129 @@ for (const [name, header, newline] of [
 		);
 	});
 }
+
+tsTest('resolves package imports mapped to emitted files in the virtual project', () => {
+	const text = 'html`<x-badge></x-badge>`';
+	const { codeFixes } = getCodeFixesAtRange(
+		[
+			{ fileName: '/package.json', text: '{"imports":{"#ui/*":"./dist/*.js"}}' },
+			{
+				fileName: '/src/badge.ts',
+				text: 'customElements.define("x-badge", class extends HTMLElement {});',
+			},
+			{ fileName: '/src/view.ts', text, entry: true },
+		],
+		{ start: 6, end: 13 },
+		{ rules: { 'no-missing-import': true } },
+		{ moduleResolution: ModuleResolutionKind.Bundler, rootDir: '/src', outDir: '/dist' },
+	);
+	expect(codeFixes[0]?.actions[0].newText).toBe('import "#ui/badge";\n');
+});
+
+tsTest('keeps the emitted extension for NodeNext package subpaths without exports', () => {
+	const { codeFixes } = getCodeFixesAtRange(
+		[
+			{
+				fileName: '/node_modules/pkg/src/badge.mts',
+				text: 'customElements.define("x-badge", class extends HTMLElement {});',
+			},
+			{ fileName: '/view.mts', text: 'html`<x-badge></x-badge>`', entry: true },
+		],
+		{ start: 6, end: 13 },
+		{ rules: { 'no-missing-import': true } },
+		{ module: ModuleKind.NodeNext, moduleResolution: ModuleResolutionKind.NodeNext },
+	);
+	expect(codeFixes[0]?.actions[0].newText).toBe('import "pkg/src/badge.mjs";\n');
+});
+
+tsTest('applies verified workspace exports, package imports, paths and relative fallbacks', () => {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), 'lit-import-')));
+	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+	const write = (name: string, text: string) => {
+		const file = join(root, name);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, text);
+	};
+	const config = join(root, 'tsconfig.json');
+	const entry = join(root, 'apps/demo/src/view.ts');
+	const cases = [
+		['x-badge', 'packages/elements/src/badge/register.ts', '@example/elements/badge'],
+		['x-local', 'apps/demo/src/internal/local.ts', '#ui/local'],
+		['x-card', 'packages/elements/src/card/register.ts', '@example/elements/components/card'],
+		['x-grid', 'packages/elements/src/grid/grid.ts', '@example/elements/widgets/grid'],
+		['x-native', 'packages/elements/src/button.native.ts', '@example/elements/button'],
+		['x-icon', 'apps/demo/src/ui/icon.ts', 'ui/icon'],
+		['x-other', 'apps/demo/src/ui/other.ts', './ui/other'],
+		['x-hidden', 'node_modules/hidden/private.ts', undefined],
+	] as const;
+	const files = [entry, ...cases.map(([, file]) => join(root, file))];
+	for (const [tag, name] of cases) {
+		write(name, `customElements.define("${tag}", class extends HTMLElement {});`);
+	}
+	const compilerOptions = {
+		module: 'esnext',
+		moduleResolution: 'bundler',
+		preserveSymlinks: true,
+		moduleSuffixes: ['.native', ''],
+		paths: {
+			'ui/*': ['./apps/demo/shadow/*', './apps/demo/src/ui/*'],
+			'lib/*': ['./packages/elements/src/*'],
+		},
+	};
+	write('tsconfig.json', JSON.stringify({ compilerOptions, files }));
+	write(
+		'packages/elements/package.json',
+		JSON.stringify({
+			name: '@example/elements',
+			exports: {
+				'./badge': './src/badge/register.ts',
+				'./components/*': { import: './src/*/register.js', require: './src/other.js' },
+				'./widgets/*': './src/*/*.ts',
+				'./button': './src/button.js',
+			},
+		}),
+	);
+	mkdirSync(join(root, 'node_modules/@example'));
+	symlinkSync(join(root, 'packages/elements'), join(root, 'node_modules/@example/elements'));
+	write('apps/demo/package.json', '{"imports":{"#ui/*":"./src/internal/*.ts"}}');
+	write('apps/demo/shadow/other.ts', 'export {};');
+	write('node_modules/hidden/package.json', '{"name":"hidden","exports":{}}');
+
+	function analyze(text: string, expected: readonly (typeof cases)[number][]) {
+		writeFileSync(entry, text);
+		const project =
+			getCurrentCompilerBackend() === 'typescript71' ? new TypeScript71Project(config) : undefined;
+		try {
+			const compiler = project?.compiler ?? compileCliFiles(files, config).compiler;
+			const context = new DefaultLitLupeContext({ compiler });
+			context.updateConfig(makeConfig({ rules: { 'no-missing-import': true } }));
+			const analyzer = new LitLupe(context);
+			const missing = analyzer
+				.getDiagnosticsInFile(entry)
+				.filter((d) => d.source === 'no-missing-import');
+			expect(missing.map((d) => d.message)).toEqual(
+				expected.map(([tag]) => `Missing import for <${tag}>`),
+			);
+			for (const [i, [, , specifier]] of expected.entries()) {
+				const fixes = analyzer.getCodeFixesAtPositionRange(entry, missing[i].location);
+				if (!specifier) {
+					expect(fixes).toEqual([]);
+					continue;
+				}
+				const [{ range, newText }] = fixes[0].actions;
+				expect(newText).toBe(`import "${specifier}";\n`);
+				text = text.slice(0, range.start) + newText + text.slice(range.end);
+			}
+			return text;
+		} finally {
+			project?.dispose();
+		}
+	}
+
+	const text = 'html`' + cases.map(([tag]) => `<${tag}></${tag}>`).join('') + '`';
+	const edited = analyze(text, cases);
+	analyze(
+		edited,
+		cases.filter(([, , specifier]) => !specifier),
+	);
+});

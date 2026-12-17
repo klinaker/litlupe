@@ -78,7 +78,7 @@ declare global {
 
 #### no-missing-import
 
-This rule warns when a custom element's registration is missing from the file's direct or indirect imports. Use the **Import** quick fix to add the missing module.
+This rule warns when a custom element's registration is missing from the file's direct or indirect imports. The **Import** quick fix prefers public package exports across packages and checks package-local `imports` and TypeScript `paths` before falling back to a relative path. If TypeScript cannot resolve a candidate to the registration file from the importing file, LitLupe keeps the warning and offers no edit.
 
 ```js
 import './my-element.js';
