@@ -1,6 +1,6 @@
 {
 	"name": "@litlupe/language-server",
-	"version": "1.0.2",
+	"version": "1.0.3",
 	"description": "Language intelligence for Lit templates and Web Components.",
 	"keywords": [
 		"language-server",

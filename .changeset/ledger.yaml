@@ -6,6 +6,13 @@
   dir: packages/analyzer
   intents:
     - coupled-releases
+'@litlupe/analyzer@1.0.3':
+  dir: packages/analyzer
+  intents:
+    - aria-attributes
+    - missing-import-specifiers
+    - neat-peaches-open
+    - young-olives-explain
 '@litlupe/language-server@1.0.2':
   dir: packages/language-server
   intents:
@@ -14,3 +21,7 @@
   dir: packages/ts-plugin
   intents:
     - coupled-releases
+'@litlupe/web-component-analyzer@1.0.3':
+  dir: packages/web-component-analyzer
+  intents:
+    - young-olives-explain

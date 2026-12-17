@@ -264,7 +264,7 @@ html`<input ?disabled="${isDisabled}" />`;
 
 #### no-expressionless-property-binding
 
-Because of how `lit-html` [parses bindings internally](https://github.com/Polymer/lit-html/issues/843) you cannot use the property binding without an expression.
+Because of how `lit-html` [parses bindings internally](https://github.com/lit/lit/issues/843) you cannot use the property binding without an expression.
 
 The following example is considered a warning:
 
