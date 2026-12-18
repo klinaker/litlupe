@@ -26,6 +26,17 @@ it('publishes schema fields and rule names matching makeConfig', () => {
 	);
 	expect(schema.properties.rules.propertyNames.enum).toEqual(ALL_RULE_IDS);
 });
+
+it('marks the legacy boolean binding rule as deprecated and still validates its severity', () => {
+	const { write, root } = fixture();
+	const rule = 'no-invalid-boolean-binding';
+	expect(schema.properties.rules.properties?.[rule]?.deprecated).toBe(true);
+	write({ rules: { [rule]: ['off'] } });
+	expect(readConfig(root).rules).toEqual({ [rule]: ['off'] });
+	write({ rules: { [rule]: 'fatal' } });
+	expect(() => readConfig(root)).toThrow(rule);
+});
+
 it('reads one file within the boundary, resolves paths and preserves explicit false and off', () => {
 	const { write, nested, root } = fixture();
 	write({

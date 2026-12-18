@@ -1,3 +1,5 @@
+import { expect } from 'vitest';
+
 import { getDiagnostics } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
 import { makeElement } from '../helpers/generate-test-file.js';
@@ -211,6 +213,26 @@ tsTest(
 		hasNoDiagnostics(diagnostics);
 	},
 );
+
+tsTest('Boolean binding: names the non-boolean attribute and suggests a regular binding', () => {
+	const { diagnostics } = getDiagnostics('html`<input ?type="${true}" />`');
+	hasDiagnostic(diagnostics, 'no-incompatible-type-binding');
+	expect(diagnostics[0].message).toBe(
+		"Attribute 'type' does not accept a boolean binding. Use a regular attribute binding instead.",
+	);
+});
+
+tsTest('Boolean binding: allows a non-boolean target when type checking is off', () => {
+	const { diagnostics } = getDiagnostics('html`<input ?type="${true}" />`', {
+		rules: { 'no-incompatible-type-binding': 'off' },
+	});
+	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Boolean binding: accepts a boolean on disabled', () => {
+	const { diagnostics } = getDiagnostics('html`<input ?disabled="${true}" />`');
+	hasNoDiagnostics(diagnostics);
+});
 
 tsTest(
 	'Boolean binding: Empty string literal is not assignable in a boolean attribute binding',

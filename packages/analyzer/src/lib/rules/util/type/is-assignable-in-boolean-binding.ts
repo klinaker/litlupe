@@ -10,7 +10,7 @@ export function isAssignableInBooleanBinding(
 	{ typeA, typeB }: { typeA: CompilerType; typeB: CompilerType },
 	context: RuleModuleContext,
 ): boolean | undefined {
-	// Test if the user is trying to use ? modifier on a non-boolean type.
+	// Check the value bound to the attribute.
 	if (
 		!isAssignableToType(
 			{
@@ -31,7 +31,7 @@ export function isAssignableInBooleanBinding(
 		return false;
 	}
 
-	// Test if the user is trying to use the ? modifier on a non-boolean type.
+	// Check whether the target attribute accepts a boolean.
 	if (
 		!isAssignableToType(
 			{ typeA, typeB: context.operation.typeFromSpec({ kind: 'boolean' }) },
@@ -40,7 +40,7 @@ export function isAssignableInBooleanBinding(
 	) {
 		context.report({
 			location: rangeFromHtmlNodeAttr(htmlAttr),
-			message: `You are using a boolean binding on a non boolean type '${context.operation.typeText(typeA)}'`,
+			message: `Attribute '${htmlAttr.name}' does not accept a boolean binding. Use a regular attribute binding instead.`,
 			fix: () => {
 				const htmlAttrTarget = context.htmlStore.getHtmlAttrTarget(htmlAttr);
 				const newModifier = htmlAttrTarget == null ? '.' : '';
