@@ -186,6 +186,7 @@ internal class IdeSession : AutoCloseable {
                 val result = timed("Suite", "Shutdown") { closeSession() } ?: return
                 result.failureError?.let { throw it }
                 (logs / "idea.log").toFile().forEachLine {
+                    if ("FileBasedIndexTumbler - Index rescanning" in it) println(it)
                     if (" SEVERE - " in it || " ERROR - " in it || "UI was frozen" in it) failures.add(it)
                 }
                 check(result.exitCode == 0) { "IDE exited with ${result.exitCode}" }
@@ -328,6 +329,8 @@ private fun IDETestContext.configureIde(): DriverOptions {
         options.systemProperties.forEach { (key, value) -> addSystemProperty(key, value) }
         addSystemProperty("idea.trust.all.projects", true)
         addSystemProperty("ide.show.tips.on.startup.default.value", false)
+        // Only rescan on index changes. A forced scan during activation races the next plugin reload.
+        addSystemProperty("run.index.rescanning.on.plugin.load.unload", false)
     }
     return options
 }
