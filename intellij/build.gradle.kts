@@ -187,7 +187,7 @@ val prepareIdeFixture =
         finalizedBy(cleanIdeFixture)
     }
 intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
-    version = uiIdeVersion
+    // Use the build SDK for the harness. Starter downloads the IDE selected below.
     task {
         dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
         if (releaseZip != null) {
