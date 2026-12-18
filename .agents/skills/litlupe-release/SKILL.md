@@ -1,33 +1,35 @@
 ---
 name: litlupe-release
-description: Prepare, dry-run, stage, resume or verify stable LitLupe npm and GitHub releases. Excludes JetBrains Marketplace.
+description: Prepare, dry-run, stage, resume or verify stable LitLupe npm and GitHub releases.
 ---
 
-# Release LitLupe
+# Release LitLupe on npm
 
-Follow only the requested phases. Get user authorization for external changes, including stage rejections, merges, workflow dispatches, uploads, tag pushes and GitHub releases. Honor approval already given for this plan. Keep IntelliJ packaging and signing separate.
+A full release covers the release PR, merge after CI passes, staging, public verification, annotated tag and GitHub release. Honor narrower requests and existing authorization. Ask before rejecting stages or repeating an upload.
 
-Release all four public npm packages together at one stable version, with exact internal pins, one reviewed manifest, one Git tag and one GitHub release. The root changelog is the unified release history. For historical releases through 1.0.1, use the tagged plan and tooling for their original package sets.
+For combined releases, include the independent IntelliJ plugin version and change notes in the release PR before staging. After the npm and GitHub release, pass the approved commit and verified public server version to [`$litlupe-intellij-release`](../litlupe-intellij-release/SKILL.md).
 
-Work from the repo root using CLI tools and APIs only. Never open a browser. If authentication is missing, ask the owner to sign in separately. Use a temporary directory (`$out`) for intermediate files. Never store tokens, 2FA codes or approval links.
+Use CLI tools and APIs from the repo root. Keep intermediates in `$out` from `mktemp -d`. Have the owner sign in separately if needed. Never open a browser or store tokens, 2FA codes or approval links.
 
-On resume, recover the approved manifest from the conversation or verified release asset into a fresh `out=$(mktemp -d)` if needed. Reconcile with Actions, npm and GitHub. Stop if the original plan is missing. Never derive it from published hashes. For [interrupted uploads](references/publish.md#interrupted-uploads), retry only verification until the outcome is known.
+## Release steps
 
-1. **Prepare** using [preflight](references/preflight.md). For readiness or dry runs, report available checks, blockers and next action, then stop.
-2. **Stage once** via [GitHub Actions](references/publish.md). Verify all four staged downloads against the original plan, then [ask the owner once](references/publish.md#review-and-approval) to approve all four with 2FA in one session. Never approve on their behalf.
-3. **After approval**, verify the full original plan using the checks below. Stop on discrepancies or failed tests.
-4. **Tag and announce** only after verification passes. Follow [GitHub release](references/publish.md#github-release) using the approved SHA even if `main` advanced.
+1. [Prepare](references/preflight.md) all four packages at one stable version with exact internal pins and one manifest. For versions through 1.0.1 use the tagged plan and tooling. For dry runs, report checks, blockers and next steps, then stop.
+2. [Stage once](references/publish.md) via GitHub Actions. Verify all four downloads against the original manifest. [Ask the owner once](references/publish.md#review-and-approval) to approve all four with 2FA in one session. Never approve for them.
+3. After owner confirmation, [verify publication](#public-verification). Stop on discrepancies or failed tests.
+4. [Tag and publish on GitHub](references/publish.md#github-release) using the approved SHA even if `main` advanced.
+
+**Resuming** — Recover the original manifest from the conversation or verified release asset if needed. Stop if missing. Never derive it from published hashes. Reconcile Actions, npm and GitHub. For [interrupted uploads](references/publish.md#interrupted-uploads), retry only verification until the outcome is known.
 
 ## Public verification
 
-Run [the verifier](scripts/verify-public.mjs) from a clean checkout of the recorded commit with frozen dependencies installed. Use its absolute path if the checkout predates the skill. Use the verified staging summary from the [attempt directory](references/publish.md#github-actions). For multiple attempts pass all disjoint accepted summaries as separate arguments. Staging records uploads only. Confirm approval and public availability separately.
+From a clean checkout of the approved SHA with frozen dependencies installed, run [the verifier](scripts/verify-public.mjs) with the verified staging summary. Use the script’s absolute path for older checkouts. Pass disjoint accepted summaries as separate arguments for multiple attempts.
 
 ```sh
 node .agents/skills/litlupe-release/scripts/verify-public.mjs "$out/release-manifest.json" "$summary"
 ```
 
-Skip signature audits, including `npm audit signatures`. For CI releases, fetch the URL in each version’s registry metadata (`dist.attestations.url`). Select the SLSA provenance entry in `attestations` and base64-decode `bundle.dsseEnvelope.payload`. Compare the reported repository, workflow and commit with the approved release.
+It polls metadata, `latest` and downloads for up to 15 minutes, verifies SHA-512 and [tests fresh installs](scripts/smoke.mjs) of all exact versions and the unpinned server. Test additional release-note quick starts in a fresh project.
 
-For an already public release missing its summary, reconcile the run SHA, logs and registry with the original plan before using `--actions`. Never use it for staging review.
+For CI releases, fetch each version’s `dist.attestations.url`. Base64-decode the SLSA attestation’s `bundle.dsseEnvelope.payload` and match repository, workflow and commit. Skip signature audits, including `npm audit signatures`.
 
-The verifier polls public metadata, `latest` and downloads with backoff for up to 15 minutes. It checks metadata and archive SHA-512 against the plan, then [tests fresh installs](scripts/smoke.mjs) of all four exact versions and the unpinned standalone server. Test additional release-note quick starts in a fresh project.
+Use `--actions` only for an already public release missing its summary, after reconciling the run SHA, logs and registry with the original plan. Never use it for staging review.
