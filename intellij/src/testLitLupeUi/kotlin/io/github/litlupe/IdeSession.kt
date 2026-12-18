@@ -244,13 +244,17 @@ private fun createContext(
             }
             bindSingleton<GlobalPaths>(overrides = true) { object : GlobalPaths(build) {} }
         }
-    return Starter.newContext(
-        report.name,
-        TestCase(
-            IdeProductProvider.IU,
-            LocalProjectInfo(project),
-        ).withVersion(System.getProperty("litlupe.ide.version")),
-    )
+    val version = System.getProperty("litlupe.ide.version")
+    val test = TestCase(IdeProductProvider.IU, LocalProjectInfo(project))
+    // Starter's withBuildNumber clears the channel and omits RC builds from its search.
+    val target =
+        when (val channel = System.getProperty("litlupe.ide.channel")) {
+            "release" -> test.useRelease(version)
+            "eap" -> test.useEAP(version)
+            "rc" -> test.useRC().let { it.onIDE(it.ideInfo.copy(buildNumber = version)) }
+            else -> error("Unknown IDEA channel: $channel")
+        }
+    return Starter.newContext(report.name, target)
 }
 
 internal val pluginArchive: Path =
@@ -287,9 +291,9 @@ private fun sourcesInPlugin(root: Path) =
         .toSet()
 
 private fun IDETestContext.configureIde(): DriverOptions {
-    // Avoid Toolbox reconnects at shutdown and inline ML settings writes.
+    // Avoid Toolbox reconnects, inline ML settings writes and Kubernetes RPC errors during activation.
     PluginConfigurator(this)
-        .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line")
+        .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line", "com.intellij.kubernetes")
         .installPluginFromPath(pluginArchive)
     if (System.getProperty("litlupe.release.zip") != null) verifyRelease()
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()

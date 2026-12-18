@@ -18,7 +18,7 @@ A pnpm workspace with four ESM-only npm packages plus an IntelliJ plugin:
 
 ### IntelliJ IDEA Ultimate & WebStorm
 
-Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2026.3, then add the language server to each project:
+Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2027.1, then add the language server to each project. Support for 2027.1 is provisional until a preview build is available for testing.
 
 ```sh
 npm install -D @litlupe/language-server

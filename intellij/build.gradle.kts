@@ -56,7 +56,7 @@ intellijPlatform {
     pluginConfiguration {
         ideaVersion {
             sinceBuild = "261.26222"
-            untilBuild = "263.*"
+            untilBuild = providers.gradleProperty("maxIdeBranch").map { "$it.*" }
         }
         changeNotes =
             """
@@ -150,7 +150,8 @@ val uiProbeJar =
         archiveClassifier.set("ui-probe")
     }
 
-val uiIdeVersion = "2026.3.1"
+val uiIdePreview = providers.gradleProperty("uiIdePreview").orNull?.takeIf { it.isNotBlank() }
+val uiIdeVersion = uiIdePreview?.substringAfter('-') ?: "2026.3.2"
 // Keep the opened project outside the checkout, including its node_modules and VCS roots.
 val fixtureDir = File(System.getProperty("java.io.tmpdir"), "litlupe-ide-${UUID.randomUUID()}")
 val cleanIdeFixture =
@@ -179,6 +180,7 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
             systemProperty("litlupe.release.zip", fixtureDir.resolve("release.zip"))
         }
         systemProperty("litlupe.ide.version", uiIdeVersion)
+        systemProperty("litlupe.ide.channel", uiIdePreview?.substringBefore('-') ?: "release")
         systemProperty("litlupe.fixture", fixtureDir.resolve("project"))
         systemProperty(
             "litlupe.probe",
