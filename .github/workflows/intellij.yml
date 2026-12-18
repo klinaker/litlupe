@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 -m unittest discover -s scripts -p test_idea_preview.py
+      - run: python3 -m unittest discover -s scripts -p 'test_ide*.py'
       - id: preview
         name: Find a newer IDEA EAP or RC
         shell: bash
@@ -98,39 +98,13 @@ jobs:
         run: xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
       - name: Require all editor tests
         if: always()
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-
-          expected = {
-              ("io.github.litlupe.StartupTest", "automaticStartup()"),
-              ("io.github.litlupe.BindingDeclarationTest", "declareAcrossFiles()"),
-              ("io.github.litlupe.CompletionTest", "completeProperty()"),
-              ("io.github.litlupe.EventListenerTest", "correctListener()"),
-              ("io.github.litlupe.MissingImportTest", "importElement()"),
-              ("io.github.litlupe.NavigationTest", "declarations()"),
-              ("io.github.litlupe.QuickFixTest", "correctProperty()"),
-              ("io.github.litlupe.RenameTest", "projectRename()"),
-          }
-          reports = Path("intellij/build/test-results/testLitLupeUi").glob("TEST-*.xml")
-          suites = [ET.parse(report).getroot() for report in reports]
-          cases = [case for suite in suites for case in suite.iter("testcase")]
-          passed = {(case.attrib["classname"], case.attrib["name"]) for case in cases
-                    if not any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))}
-          failed = [suite.get("name") for suite in suites
-                    if any(int(suite.get(key, 0)) for key in ("failures", "errors", "skipped"))]
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              print(f"### IDE E2E ({os.environ['IDEA_TARGET']}, advisory)", file=summary)
-              for cls, method in sorted(expected):
-                  status = "passed" if (cls, method) in passed else "failed, skipped or missing"
-                  print(f"- {cls.rsplit('.', 1)[-1]}.{method} — {status}", file=summary)
-              if failed:
-                  print(f"Suites with failures, errors or skips — {failed}", file=summary)
-          if failed or len(cases) != len(expected) or passed != expected:
-              raise SystemExit(f"Expected all {len(expected)} IDE tests to pass, got {len(cases)} cases, missing {sorted(expected - passed)}, failing suites {failed}")
-          PY
+        run: python3 scripts/ide_e2e_summary.py >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ide-e2e-timings-${{ matrix.target }}
+          path: intellij/build/ide-e2e-timings.tsv
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

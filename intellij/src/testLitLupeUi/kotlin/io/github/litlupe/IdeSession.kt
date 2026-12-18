@@ -86,7 +86,7 @@ internal class IdeExtension : BeforeEachCallback {
 
 internal class IdeSession : AutoCloseable {
     val root: Path = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
-    val fixtures = FixtureSources(root)
+    val fixtures = timed("Suite", "Prepare scenarios") { FixtureSources(root) }
     private val processes = ServerProcesses(Fixture.entries.map { root / it.path })
     private val failures = ConcurrentLinkedQueue<String>()
     private val report = Path.of("build/ide-e2e-results/IDEA-${UUID.randomUUID()}").createDirectories()
@@ -101,38 +101,43 @@ internal class IdeSession : AutoCloseable {
         reserveDisplay().use {
             // Starter otherwise cancels the IDE process at the end of the first JUnit class.
             CommonScope.perSuiteScopeForIdeActivities()
-            val ide = createContext(root, report, failures)
+            val ide = timed("Suite", "Prepare IDEA") { createContext(root, report, failures) }
             context = ide
-            val options = ide.configureIde()
-            val launched = CompletableDeferred<IDEHandle>()
-            EventsBus.subscribeOnce(launched) { event: IdeLaunchEvent -> launched.complete(event.ideProcess) }
-            val driver = Driver.create(JmxHost(address = options.address))
-            val run = CommonScope.testSuiteSupervisorScope.async { ide.runIdeSuspending(runTimeout = 30.minutes) }
-            run.invokeOnCompletion { error ->
-                launched.completeExceptionally(error ?: IllegalStateException("IDE exited before launch"))
-            }
-            val handle =
-                runBlocking {
-                    try {
-                        withTimeout(5.minutes) { launched.await() }
-                    } catch (failure: Throwable) {
-                        run.cancelAndJoin()
-                        throw failure
-                    }
-                }
-            val session = BackgroundRun(run, driver, handle)
+            val session = timed("Suite", "Launch IDEA") { launch(ide) }
             background = session
             session.driver.withContext {
                 // Activation reloads plugins and can invalidate an already open TypeScript file.
-                waitFor("IDEA Ultimate plugin loaded", 2.minutes, pollInterval) {
-                    isPluginLoaded("com.intellij.modules.ultimate")
+                timed("Suite", "Activation wait") {
+                    waitFor("IDEA Ultimate plugin loaded", 2.minutes, pollInterval) {
+                        isPluginLoaded("com.intellij.modules.ultimate")
+                    }
                 }
-                // The default adds ten idle seconds. Also check indexing and analysis with
-                // the actual file selected, both before and after the backend comes up.
-                waitForIndicators(5.minutes, false)
+                // Skip the default ten idle seconds. Editor readiness is checked again after backend startup.
+                timed("Suite", "Initial indexing wait") { waitForIndicators(5.minutes, false) }
             }
             session
         }
+
+    private fun launch(ide: IDETestContext): BackgroundRun {
+        val options = ide.configureIde()
+        val launched = CompletableDeferred<IDEHandle>()
+        EventsBus.subscribeOnce(launched) { event: IdeLaunchEvent -> launched.complete(event.ideProcess) }
+        val driver = Driver.create(JmxHost(address = options.address))
+        val run = CommonScope.testSuiteSupervisorScope.async { ide.runIdeSuspending(runTimeout = 30.minutes) }
+        run.invokeOnCompletion { error ->
+            launched.completeExceptionally(error ?: IllegalStateException("IDE exited before launch"))
+        }
+        val handle =
+            runBlocking {
+                try {
+                    withTimeout(5.minutes) { launched.await() }
+                } catch (failure: Throwable) {
+                    run.cancelAndJoin()
+                    throw failure
+                }
+            }
+        return BackgroundRun(run, driver, handle)
+    }
 
     fun runScenario(
         project: Path,
@@ -178,7 +183,7 @@ internal class IdeSession : AutoCloseable {
         val logs = home / "log"
         AutoCloseable { check(home.toFile().deleteRecursively()) { "Could not remove $home" } }.use { _ ->
             try {
-                val result = closeSession() ?: return
+                val result = timed("Suite", "Shutdown") { closeSession() } ?: return
                 result.failureError?.let { throw it }
                 (logs / "idea.log").toFile().forEachLine {
                     if (" SEVERE - " in it || " ERROR - " in it || "UI was frozen" in it) failures.add(it)
