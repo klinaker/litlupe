@@ -209,7 +209,7 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                     "\t\tthis.#numItems = value;",
                     "\t}",
                 ).joinToString("\n")
-            val implemented = original + ("button.ts" to button.replaceFirst("{\n", "{\n$accessors\n\n"))
+            val implemented = original + ("button.ts" to button.replaceFirst("{", "{\n$accessors\n"))
             val doc = "changes.\n * @prop {Number} numItems\n */"
             val documented = original + ("button.ts" to button.replaceFirst("changes. */", doc))
             val both =
