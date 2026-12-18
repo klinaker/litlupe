@@ -33,6 +33,7 @@ import type {
 } from './compiler-interface.js';
 import type * as AnalyzerContextTypes from './litlupe-context.js';
 
+import { tupleRestShape } from './compare-signatures.js';
 import { GenericTypeViews } from './generic-type.js';
 import { readLitLupeConfigFromCompilerOptions } from './litlupe-config.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
@@ -166,6 +167,13 @@ export class TypeScript6CompilerOperation
 				: native.flags & this.ts.TypeFlags.Object
 					? 'object'
 					: 'leaf';
+	}
+
+	tupleRestShape(type: CompilerType) {
+		const native = this.nativeType(type);
+		return native && this.checker.isTupleType(native)
+			? tupleRestShape((native as tsModule.TupleTypeReference).target, this.ts.ElementFlags)
+			: undefined;
 	}
 
 	isReadonlyArray(type: CompilerType): boolean {

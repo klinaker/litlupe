@@ -11,13 +11,44 @@ interface SignatureShape {
 	result: CompilerType;
 }
 
+export function tupleRestShape(
+	{ fixedLength, elementFlags }: { fixedLength: number; elementFlags: readonly number[] },
+	flags: { Required: number; Rest: number },
+) {
+	// A middle rest or an uninstantiated variadic tuple cannot be flattened this way.
+	if (
+		elementFlags.length > fixedLength &&
+		(elementFlags.length !== fixedLength + 1 || elementFlags[fixedLength] !== flags.Rest)
+	) {
+		return undefined;
+	}
+	return { fixedLength, minimum: elementFlags.filter((flag) => flag === flags.Required).length };
+}
+
+function appendRest(op: LitCompilerOperation, type: CompilerType, list: SignatureShape) {
+	if (op.genericShape(type) === 'array') {
+		list.rest = op.typeArguments(type, 'elements')[0];
+		return list.rest != null;
+	}
+	const tuple = op.tupleRestShape?.(type);
+	if (!tuple) {
+		return false;
+	}
+	const elements = op.typeArguments(type, 'elements');
+	if (tuple.minimum) {
+		list.minimum = list.fixed.length + tuple.minimum;
+	}
+	list.fixed.push(...elements.slice(0, tuple.fixedLength));
+	list.rest = elements[tuple.fixedLength];
+	return true;
+}
+
 function parameters(
 	op: LitCompilerOperation,
 	signature: CompilerSignature,
 ): SignatureShape | 'unsupported' {
 	const info = op.signatureInfo(signature);
-	// A generic callback needs its own inference. Tuple rests can carry optional
-	// and variadic elements that an array element type cannot represent.
+	// A generic callback needs its own inference.
 	if (info.typeParameters.length) {
 		return 'unsupported';
 	}
@@ -29,14 +60,7 @@ function parameters(
 		}
 		const type = op.typeOfSymbol(symbol, declaration);
 		if (op.node(declaration, 'dotDotDotToken')) {
-			if (op.genericShape(type) !== 'array') {
-				return 'unsupported';
-			}
-			list.rest = op.typeArguments(type, 'elements')[0];
-			if (!list.rest) {
-				return 'unsupported';
-			}
-			break;
+			return appendRest(op, type, list) ? list : 'unsupported';
 		}
 		list.fixed.push(type);
 		if (!op.node(declaration, 'questionToken') && !op.node(declaration, 'initializer')) {

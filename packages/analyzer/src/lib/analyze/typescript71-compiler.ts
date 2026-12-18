@@ -22,6 +22,7 @@ import type {
 	BindingComparisonOptions,
 } from './compiler-interface.js';
 
+import { tupleRestShape } from './compare-signatures.js';
 import { compareConstituents, compareObjects, compareArrays } from './compare-structure.js';
 import { GenericTypeViews } from './generic-type.js';
 import { decoratorSettings, usesExplicitImportExtensions } from './util/compiler-options-util.js';
@@ -724,6 +725,13 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 				: value.isObjectType()
 					? 'object'
 					: 'leaf';
+	}
+
+	tupleRestShape(type: CompilerType) {
+		const value = this.operand(this._genericViews?.get(type)?.type ?? type);
+		return 'flags' in value && value.isTupleType()
+			? tupleRestShape(value.getTarget(), this.sync.ElementFlags)
+			: undefined;
 	}
 
 	isReadonlyArray(type: CompilerType): boolean {

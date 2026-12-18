@@ -53,6 +53,8 @@ export interface LitCompilerOperation extends CompilerOperation {
 	genericShape(type: CompilerType): 'array' | 'tuple' | 'object' | 'unsupported' | 'leaf';
 	/** Arrays and tuples can have alias arguments unrelated to their actual elements. */
 	typeArguments(type: CompilerType, mode?: 'elements'): readonly CompilerType[];
+	/** Fixed parameters, optionally followed by one repeating rest element. */
+	tupleRestShape?(type: CompilerType): { fixedLength: number; minimum: number } | undefined;
 	/** Readonly arrays and tuples cannot flow into mutable binding targets. */
 	isReadonlyArray?(type: CompilerType): boolean;
 	substitute(

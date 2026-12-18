@@ -43,6 +43,12 @@ for (const strictFunctionTypes of [true, false]) {
 				['bothRest', 'group', '...values: string[]', true],
 				['wrongBothRest', 'group', '...values: number[]', false],
 				['tupleRest', 'callback', '...args: [string, number?]', true],
+				['wrongTupleRest', 'callback', '...args: [number, number?]', false],
+				['requiredTupleRest', 'callback', '...args: [string, number]', false],
+				['tupleRestTail', 'pair', '...args: [string, ...string[]]', true],
+				['wrongTupleRestTail', 'pair', '...args: [string, ...number[]]', false],
+				['tupleRestTarget', 'args', 'value: string, index?: number', true],
+				['wrongTupleRestTarget', 'args', 'value: number', false],
 				['restTarget', 'group', 'v: string, next: string', true],
 				['wrongRestTarget', 'group', 'v: string, next: number', false],
 			] as const;
@@ -71,6 +77,7 @@ class Picker<T> extends HTMLElement {
 	pairAlias!: (pair: Pair<T>) => void;
 	transform!: (v: T) => T;
 	callback!: (v: T) => void;
+	args!: (...args: [T, number?]) => void;
 	indexed!: (v: T, index?: number) => void;
 	pair!: (first: T, second: T) => void;
 	group!: (...values: T[]) => void;
