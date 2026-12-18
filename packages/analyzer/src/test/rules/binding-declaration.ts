@@ -10,7 +10,7 @@ import { tsTest } from '../helpers/ts-test.js';
 const plain = 'class Widget extends HTMLElement {}\ncustomElements.define("x-widget", Widget);\n';
 const template = (binding: string) => 'html`<x-widget ' + binding + '></x-widget>`;';
 const config = { rules: { 'no-unknown-property': true, 'no-unknown-attribute': true } };
-const declares = /^(Document (property|attribute)|Add reactive property) /;
+const declares = /^(Document (property|attribute)|Add reactive property|Add getter and setter) /;
 
 function setup(
 	text: string,
@@ -44,21 +44,120 @@ tsTest('keeps typo and data actions first and preserves property casing in same-
 		"Change attribute to 'title'",
 		"Document attribute 'titel: string' on Widget",
 	]);
-	expect(actions('numItems')).toEqual([
+	const [accessors, doc] = actions('numItems');
+	const start = plain.indexOf('{}') + 1;
+	expect(accessors).toEqual({
+		message: "Add getter and setter 'numItems: number' to Widget",
+		name: '',
+		actions: [
+			{
+				fileName: '/app.ts',
+				range: { start, end: start },
+				newText: `
+  #numItems: number | undefined;
+
+  get numItems() {
+    return this.#numItems;
+  }
+
+  set numItems(value: number | undefined) {
+    this.#numItems = value;
+  }
+`,
+			},
+		],
+	});
+	expect(doc).toEqual({
+		message: "Document property 'numItems: number' on Widget",
+		name: '',
+		actions: [
+			{
+				fileName: '/app.ts',
+				range: { start: 0, end: 0 },
+				newText: '/**\n * @prop {Number} numItems\n */\n',
+			},
+		],
+	});
+	for (const edit of [accessors.actions[0], doc.actions[0]]) {
+		const result = text.slice(0, edit.range.start) + edit.newText + text.slice(edit.range.end);
+		expect(setup(result).diagnostics.map((d) => d.source)).toEqual(['no-unknown-attribute']);
+	}
+});
+
+tsTest(
+	'inserts accessors before existing fields with matching line endings and indentation',
+	() => {
+		const source = plain.replace('{}', '{\r\n\t#field = 1; // keep\r\n\r\n\trender() {}\r\n}');
+		const text = source + template('.test=${"hello"}');
+		const edit = setup(text).actions('test=')[0].actions[0];
+		const start = source.indexOf('\r\n');
+		expect(edit.range).toEqual({ start, end: start });
+		expect(edit.newText).toContain(
+			'\r\n\t#test: string | undefined;\r\n\r\n\tget test() {\r\n\t\treturn this.#test;',
+		);
+	},
+);
+
+tsTest('only documents custom element lifecycle callbacks', () => {
+	const callbacks = [
+		'connectedCallback',
+		'disconnectedCallback',
+		'connectedMoveCallback',
+		'adoptedCallback',
+		'attributeChangedCallback',
+		'formAssociatedCallback',
+		'formDisabledCallback',
+		'formResetCallback',
+		'formStateRestoreCallback',
+	];
+	const { actions } = setup(
+		plain + template(callbacks.map((name) => '.' + name + '=${1}').join(' ')),
+	);
+	for (const name of callbacks) {
+		expect(actions(name + '=').map((a) => a.message)).toEqual([
+			`Document property '${name}: number' on Widget`,
+		]);
+	}
+});
+
+tsTest('only documents properties a base class can access during construction', () => {
+	for (const body of [
+		'constructor() { super(); Object.assign(this, {test: 1}); }',
+		'initial = Object.assign(this, {test: 1});',
+	]) {
+		const base = `class Base extends HTMLElement { ${body} }\nclass Middle extends Base {}\n`;
+		const { actions } = setup(
+			base + plain.replace('HTMLElement', 'Middle') + template('.test=${1}'),
+		);
+		expect(actions('test=').map((a) => a.message)).toEqual([
+			"Document property 'test: number' on Widget",
+		]);
+	}
+});
+
+tsTest('only documents fields already declared by a subclass, including across imports', () => {
+	const { actions } = setup('export ' + plain + template('.test=${1} .count=${1} .other=${1}'), [
 		{
-			message: "Document property 'numItems: number' on Widget",
-			name: '',
-			actions: [
-				{
-					fileName: '/app.ts',
-					range: { start: 0, end: 0 },
-					newText: '/**\n * @prop {Number} numItems\n */\n',
-				},
-			],
+			fileName: '/child.ts',
+			text: `import { Widget as Parent } from "./app.js";
+				class Child extends Parent { test = 3; static other = 1; }
+				customElements.define('x-child', Child);
+				class Grandchild extends Child { count = 4; }
+				class Unrelated extends HTMLElement { other = 1; }`,
 		},
 	]);
-	const result = actions('numItems')[0].actions[0].newText + text;
-	expect(setup(result).diagnostics.map((d) => d.source)).toEqual(['no-unknown-attribute']);
+	for (const name of ['test', 'count']) {
+		expect(actions(name + '=').map((a) => a.message)).toEqual([
+			`Document property '${name}: number' on Widget`,
+		]);
+	}
+	expect(actions('other=')[0].message).toContain('Add getter and setter');
+});
+
+tsTest('keeps accessors available when a base only uses this in ordinary methods', () => {
+	const base = 'class Base extends HTMLElement { log() { console.log(this); } }\n';
+	const { actions } = setup(base + plain.replace('HTMLElement', 'Base') + template('.test=${1}'));
+	expect(actions('test=')[0].message).toBe("Add getter and setter 'test: number' to Widget");
 });
 
 tsTest(
@@ -79,8 +178,10 @@ tsTest(
 			text: 'string',
 			label: 'string',
 		})) {
+			const attr = ['count', 'is-busy', 'label'].includes(name);
 			expect(actions(name).map((a) => a.message)).toEqual([
-				`Document ${['count', 'is-busy', 'label'].includes(name) ? 'attribute' : 'property'} '${name}: ${type}' on Widget`,
+				...(attr ? [] : [`Add getter and setter '${name}: ${type}' to Widget`]),
+				`Document ${attr ? 'attribute' : 'property'} '${name}: ${type}' on Widget`,
 			]);
 		}
 	},
@@ -118,6 +219,15 @@ tsTest('never creates members on conflicting registrations or unresolved constru
 			expect(actions('new-label')).toEqual([]);
 			expect(fixes('new-label')[0].message).toContain('data-new-label');
 		}
+	}
+});
+
+tsTest('does not create accessors over existing private fields or decorated members', () => {
+	for (const body of ['#numItems = 0;', '@other() unrelated = 0;']) {
+		const text = plain.replace('{}', `{ ${body} }`) + template('.numItems=${1}');
+		const { actions, diagnostics } = setup(text);
+		expect(diagnostics.map((d) => d.source)).toContain('no-unknown-property');
+		expect(actions('numItems=')).toEqual([]);
 	}
 });
 
@@ -517,7 +627,7 @@ tsTest('preserves component contracts alongside a license in the same comment', 
 tsTest('attaches new JSDoc to a class after a statement on the same line', () => {
 	const body = 'export ' + plain + template('.numItems=${1}');
 	const text = 'const before = 1; ' + body;
-	const edit = setup(text).actions('numItems')[0].actions[0];
+	const edit = setup(text).actions('numItems').at(-1)!.actions[0];
 	const result = text.slice(0, edit.range.start) + edit.newText + text.slice(edit.range.end);
 	expect(result).toBe('const before = 1;\n/**\n * @prop {Number} numItems\n */\n' + body);
 	expect(setup(result).diagnostics).toEqual([]);

@@ -37,7 +37,27 @@ html`<my-element label="Hello" ?is-busy=${true} .numItems=${count}></my-element>
 
 ### Plain HTMLElement
 
-Choose **Document property 'numItems: number' on MyElement** when the component already implements that property. Each action adds one tag to the class comment in JavaScript or TypeScript. Applying all three actions gives the following documentation.
+For a new `.numItems` binding, choose **Add getter and setter 'numItems: number' to MyElement**. Lit assigns the value through the setter. The getter returns `undefined` until the first assignment. In TypeScript the action adds these members.
+
+```ts
+class MyElement extends HTMLElement {
+	#numItems: number | undefined;
+
+	get numItems() {
+		return this.#numItems;
+	}
+
+	set numItems(value: number | undefined) {
+		this.#numItems = value;
+	}
+}
+```
+
+In JavaScript, the private field gets a JSDoc `@type` annotation. The setter only stores the value. Add any rendering or other side effects your component needs.
+
+LitLupe inserts the private field first so existing field initializers can use the property. It skips accessor generation for custom element lifecycle callbacks, matching instance fields in project subclasses, and components whose base class uses `this` in a constructor or instance field initializer.
+
+Choose **Document property 'numItems: number' on MyElement** when the component already implements that property. Each documentation action adds one tag to the class comment in JavaScript or TypeScript. Applying all three documentation actions gives the following result.
 
 ```js
 /**

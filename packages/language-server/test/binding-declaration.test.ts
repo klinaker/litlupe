@@ -21,7 +21,8 @@ const modules = resolve(import.meta.dirname, '../node_modules');
 const description = '/** A widget.\n * @slot right\n * @fires ready\n * @attr {String} previous\n';
 const imports =
 	"import { LitElement } from 'lit';\nimport { customElement } from 'lit/decorators.js';\n@customElement('x-widget')\n";
-const plainClass = 'export class Widget extends HTMLElement {}\n';
+const plainClass =
+	"export class Widget extends HTMLElement {\n  initial = Reflect.get(this, 'numItems') ?? 0;\n}\n";
 const litClass =
 	'export class Widget extends LitElement {\n  // Keep the method comment.\n  render() { return null; }\n}\n';
 const template =
@@ -46,6 +47,7 @@ function fixture(t: TestContext, style: Style) {
 		JSON.stringify({
 			compilerOptions: {
 				strict: true,
+				exactOptionalPropertyTypes: true,
 				allowJs: true,
 				checkJs: true,
 				skipLibCheck: true,
@@ -102,21 +104,34 @@ function expected(style: Style) {
 	);
 }
 
-function compileAndRun(dir: string, plain: boolean, backend: string) {
+function compile(dir: string, backend: string) {
 	const compiler = backend === 'automatic' ? 'typescript-7.1' : 'typescript';
 	execFileSync(process.execPath, [join(modules, compiler, 'bin/tsc'), '-p', 'tsconfig.json'], {
 		cwd: dir,
 	});
-	if (plain) {
-		return;
-	}
+}
+
+function checkRuntime(dir: string, plain: boolean) {
 	// A new process gives each generated class its own Lit custom element registry.
 	execFileSync(
 		process.execPath,
 		[
 			'--input-type=module',
 			'--eval',
-			`
+			plain
+				? `
+		import assert from 'node:assert/strict';
+		globalThis.HTMLElement = class {};
+		const { Widget } = await import('./out/element.js');
+		const el = new Widget();
+		assert.equal(el.initial, 0);
+		assert.equal(el.numItems, undefined);
+		el.numItems = 4;
+		assert.equal(el.numItems, 4);
+		assert.equal(Object.hasOwn(el, 'numItems'), false);
+		assert.equal(new Widget().numItems, undefined);
+	`
+				: `
 		import assert from 'node:assert/strict';
 		import {Widget} from './out/element.js';
 		assert.deepEqual(Widget.observedAttributes.sort(),['is-busy','item-id']);
@@ -209,7 +224,21 @@ for (const backend of ['typescript6', 'automatic'] as const) {
 				element.version++;
 				assert.deepEqual(diagnostics(), before);
 				writeFileSync(path(name), result);
-				compileAndRun(dir, plain, backend);
+				compile(dir, backend);
+				if (plain) {
+					const fix = actions(before[2]).find(
+						(a) => a.title === "Add getter and setter 'numItems: number' to Widget",
+					);
+					assert.ok(fix);
+					apply(element, fix.edit!.changes![element.uri]);
+					assert.deepEqual(diagnostics(), before.slice(0, 2));
+					app.text = view.replace('${n}', '${"wrong"}');
+					app.version++;
+					assert.match(diagnostics().at(-1)!.source!, /no-incompatible-type-binding/);
+					writeFileSync(path(name), element.text);
+					compile(dir, backend);
+				}
+				checkRuntime(dir, plain);
 			},
 		);
 	}

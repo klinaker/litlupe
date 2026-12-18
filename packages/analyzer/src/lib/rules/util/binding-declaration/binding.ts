@@ -124,8 +124,7 @@ function conflicts(other: HtmlNodeAttr, binding: Binding, context: RuleModuleCon
 	);
 }
 
-function* uses(tag: string, context: RuleModuleContext) {
-	const { operation, documentStore, config } = context;
+export function* projectFiles(operation: LitCompilerOperation) {
 	const files =
 		operation.sourceFileNames?.() ??
 		operation.sourceFiles().map((source) => operation.fileInfo(source).fileName);
@@ -138,20 +137,27 @@ function* uses(tag: string, context: RuleModuleContext) {
 			continue;
 		}
 		const file = operation.fileInfo(source);
-		if (!projectSource(file) || !file.text.toLowerCase().includes('<' + tag)) {
-			continue;
-		}
-		for (const document of documentStore.getDocumentsInFile(fileName, config, operation)) {
-			if (document instanceof HtmlDocument) {
-				yield { file, document };
-			}
+		if (projectSource(file)) {
+			yield file;
 		}
 	}
 }
 
-export function conflictingUse(tag: string, binding: Binding, context: RuleModuleContext): boolean {
-	for (const { file, document } of uses(tag, context)) {
-		const local = { ...context, file };
+export function conflictingUse(
+	tag: string,
+	binding: Binding,
+	file: CompilerFileInfo,
+	context: RuleModuleContext,
+): boolean {
+	const { operation, documentStore, config } = context;
+	if (!file.text.toLowerCase().includes('<' + tag)) {
+		return false;
+	}
+	const local = { ...context, file };
+	for (const document of documentStore.getDocumentsInFile(file.fileName, config, operation)) {
+		if (!(document instanceof HtmlDocument)) {
+			continue;
+		}
 		for (const node of document.nodes()) {
 			if (
 				node.tagName === tag &&

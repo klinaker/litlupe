@@ -10,6 +10,7 @@ import type {
 import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-context.js';
 import type { Binding } from './binding.js';
 
+import { findChild } from '../../../analyze/util/ast-util.js';
 import { projectSource } from './binding.js';
 
 export interface Target {
@@ -17,7 +18,7 @@ export interface Target {
 	node: CompilerNode;
 	name: string;
 	declaration: ComponentDeclaration;
-	style: 'lit' | 'plain';
+	style: 'lit' | 'plain' | 'document';
 	operation: LitCompilerOperation;
 }
 
@@ -134,6 +135,47 @@ function baseClass(op: LitCompilerOperation, node: CompilerNode) {
 	return;
 }
 
+// A base constructor or initializer can call the accessor before the derived private field exists.
+function initializesWithThis(node: CompilerNode, op: LitCompilerOperation): boolean {
+	return op.nodes(node, 'members').some((item) => {
+		const code = op.is(item, 'ConstructorDeclaration')
+			? op.node(item, 'body')
+			: op.is(item, 'PropertyDeclaration') && !op.modifiers(item).includes('Static')
+				? op.node(item, 'initializer')
+				: undefined;
+		return findChild(code, (n) => op.is(n, 'ThisKeyword'), op) != null;
+	});
+}
+
+function* classChain(node: CompilerNode, op: LitCompilerOperation) {
+	const seen = new Set<CompilerNode>();
+	let current: CompilerNode | undefined = node;
+	while (current && !seen.has(current)) {
+		seen.add(current);
+		yield current;
+		current = baseClass(op, current);
+	}
+}
+
+export function hasSubclassField(file: CompilerFileInfo, member: string, target: Target) {
+	if (!file.text.includes('extends') || !file.text.includes(member)) {
+		return false;
+	}
+	const { operation: op } = target;
+	const conflicts = (node: CompilerNode) => {
+		if (!op.is(node, 'PropertyDeclaration') || op.modifiers(node).includes('Static')) {
+			return false;
+		}
+		const name = op.node(node, 'name')!;
+		const key = op.is(name, 'ComputedPropertyName') ? op.node(name, 'expression')! : name;
+		return (
+			op.value(key, 'text') === member &&
+			classChain(op.parent(node)!, op).some((base) => base === target.node)
+		);
+	};
+	return findChild(op.sourceFile(file.fileName), conflicts, op) != null;
+}
+
 function hasCollision(node: CompilerNode, member: string, op: LitCompilerOperation): boolean {
 	return op.nodes(node, 'members').some((item) => {
 		const id = op.node(item, 'name');
@@ -175,18 +217,17 @@ function classStyle(
 	member: string,
 	op: LitCompilerOperation,
 ): Target['style'] | undefined {
-	const seen = new Set<CompilerNode>();
-	let current: CompilerNode | undefined = node;
-	while (current && !seen.has(current)) {
-		seen.add(current);
+	let earlyAccess = false;
+	for (const current of classChain(node, op)) {
 		const file = op.fileInfo(op.file(current));
 		if (!projectSource(file)) {
-			return current === node ? undefined : baseStyle(current, file, op);
+			const style = current === node ? undefined : baseStyle(current, file, op);
+			return style === 'plain' && earlyAccess ? 'document' : style;
 		}
 		if (!op.is(current, 'ClassDeclaration') || hasCollision(current, member, op)) {
 			return;
 		}
-		current = baseClass(op, current);
+		earlyAccess ||= current !== node && initializesWithThis(current, op);
 	}
 	return;
 }
