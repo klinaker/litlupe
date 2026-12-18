@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import type * as FileSystem from 'typescript-7.1/fs' with { 'resolution-mode': 'import' };
 import type * as Sync from 'typescript-7.1/sync' with { 'resolution-mode': 'import' };
 
+import { accessSync, constants, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -18,10 +19,13 @@ const require = createRequire(import.meta.url);
 
 /** Resolve the executable relative to the optional TypeScript 7.1 package. */
 export function typescript71Executable(): string {
-	const bundledRequire = createRequire(import.meta.resolve('typescript-7.1/package.json'));
-	const platformPackage = bundledRequire.resolve(
-		`@typescript/typescript-${process.platform}-${process.arch}/package.json`,
-	);
+	const client = import.meta.resolve('typescript-7.1/package.json');
+	const bundledRequire = createRequire(client);
+	// IntelliJ selects the native package by IDE architecture. Node may run under Rosetta.
+	const platform = existsSync(new URL('litlupe-platform.json', client))
+		? `../${bundledRequire('./litlupe-platform.json').name}`
+		: `@typescript/typescript-${process.platform}-${process.arch}`;
+	const platformPackage = bundledRequire.resolve(`${platform}/package.json`);
 	return path.join(path.dirname(platformPackage), 'lib', 'tsc');
 }
 
@@ -52,6 +56,8 @@ export class TypeScript71Project {
 		const configFile = typeof config === 'string' ? config : config.fileName;
 		this.configFile = configFile;
 		const executable = typescript71Executable();
+		// Fail synchronously so a missing or non-executable compiler reaches the TS6 fallback.
+		accessSync(executable, constants.X_OK);
 
 		this.api = createAPI({ tsserverPath: executable, cwd: path.dirname(configFile) });
 		this.channel = nativeChannel(this.api);

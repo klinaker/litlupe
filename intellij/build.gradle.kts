@@ -1,4 +1,7 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginTask
+import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import java.util.UUID
 import java.util.zip.ZipFile
 import kotlin.time.TimeMark
@@ -12,7 +15,7 @@ plugins {
 }
 
 group = "io.github.litlupe"
-version = "1.0.1"
+version = "1.1.0"
 
 kotlin {
     jvmToolchain(21)
@@ -62,6 +65,11 @@ intellijPlatform {
         }
         changeNotes =
             """
+            <h3>1.1.0</h3>
+            <ul>
+                <li>Start the bundled LitLupe language server in trusted TypeScript and JavaScript projects. No project installation is required.</li>
+                <li>Keep using the nearest declared <code>@litlupe/language-server</code> when a project specifies one.</li>
+            </ul>
             <h3>1.0.1</h3>
             <ul>
                 <li>Prevent false "Unknown HTML attribute" warnings for Lit event bindings such as <code>@click=${'$'}{handler}</code> in HTML and SVG templates.</li>
@@ -93,31 +101,164 @@ intellijPlatform {
     }
 }
 
-tasks.named<JavaExec>("verifyPlugin") {
-    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
-}
-
 // The platform plugin otherwise falls back to the unsigned ZIP when signing is skipped.
 tasks.named("publishPlugin") {
     doFirst { error("Upload the independently verified signed ZIP manually. See intellij/README.md.") }
 }
 
+val buildServer =
+    tasks.register<Exec>("buildServer") {
+        workingDir = rootDir.parentFile
+        commandLine("pnpm", "--filter", "@litlupe/language-server...", "run", "build")
+    }
+
+val serverStage = layout.buildDirectory.dir("server-stage")
+val installServer =
+    tasks.register<Exec>("installServer") {
+        workingDir = rootDir.parentFile
+        commandLine("bash", "scripts/bundle-server.sh", serverStage.get().asFile)
+        inputs.files("../package.json", "../pnpm-lock.yaml", "../pnpm-workspace.yaml", "../scripts/bundle-server.sh")
+        inputs.files(fileTree("../packages") { include("*/package.json") })
+        outputs.dir(serverStage)
+    }
+
+tasks.withType<PrepareSandboxTask>().configureEach {
+    if (name != "prepareSandbox" && name != "prepareSandbox_runIde") return@configureEach
+    dependsOn(buildServer, installServer)
+    into("litlupe/server") {
+        from("../LICENSE.md")
+        from(serverStage.map { it.dir("node_modules") }) {
+            into("node_modules")
+            exclude("@litlupe/**", "@typescript/typescript-*/**", "**/.*", "**/*.map", "**/test/**", "**/tests/**")
+            exclude("typescript/lib/_tsc.js", "typescript/lib/*/diagnosticMessages.generated.json")
+        }
+        for (pkg in listOf("language-server", "analyzer", "web-component-analyzer")) {
+            from("../packages/$pkg") {
+                into("node_modules/@litlupe/$pkg")
+                include("package.json", "lib/**/*.js", "lib/**/*.json")
+            }
+        }
+        includeEmptyDirs = false
+    }
+}
+
+val platforms =
+    mapOf(
+        "mac_arm64" to "darwin-arm64",
+        "mac_x86_64" to "darwin-x64",
+        "linux_arm64" to "linux-arm64",
+        "linux_x86_64" to "linux-x64",
+    )
+
+intellijPlatform.nativeVariants {
+    enabled = true
+    for ((target, platform) in platforms) {
+        val pkg = "node_modules/@typescript/typescript-$platform"
+        val stage =
+            tasks.register<Sync>("stageCompiler_$target") {
+                dependsOn(installServer)
+                into(layout.buildDirectory.dir("native/$target"))
+                from(serverStage.map { it.dir(pkg) }) { into("server/$pkg") }
+                from(serverStage.map { it.file("$pkg/package.json") }) {
+                    into("server/node_modules/typescript-7.1")
+                    rename { "litlupe-platform.json" }
+                }
+            }
+        val os = if (target.startsWith("mac_")) mac else linux
+        val files = if (target.endsWith("_arm64")) os.arm64 else os.x86_64
+        files.from(stage)
+    }
+}
+
+tasks.withType<BuildPluginTask>().configureEach {
+    // Keep the base ZIP and the plugin's implicit Windows targets out of distributions.
+    if (name.removePrefix("buildPluginVariants_") !in platforms) {
+        destinationDirectory.set(layout.buildDirectory.dir("intermediates/unsupported"))
+    }
+    filesMatching("**/@typescript/*/lib/tsc") {
+        permissions { unix("755") }
+    }
+}
+
+val archives =
+    platforms.keys.associateWith { target ->
+        tasks.named<Zip>("buildPluginVariants_$target").flatMap { it.archiveFile }
+    }
+
+val hostOs = if (System.getProperty("os.name").startsWith("Mac")) "mac" else "linux"
+val hostArch = if (System.getProperty("os.arch") in listOf("arm64", "aarch64")) "arm64" else "x86_64"
+val host = "${hostOs}_$hostArch"
+
+tasks.withType<VerifyPluginTask>().configureEach {
+    // The verification SDK lacks Marketplace's OS and CPU modules. Check them in inspectZip.
+    dependsOn("inspectZip")
+    freeArgs.add("-ignore-os-arch")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+}
+val otherVerifiers =
+    (archives - host).map { (target, archive) ->
+        tasks.register<VerifyPluginTask>("verifyPlugin_$target") {
+            archiveFile.set(archive)
+            verificationReportsDirectory.set(layout.buildDirectory.dir("reports/verifier/$target"))
+        }
+    }
+tasks.named<VerifyPluginTask>("verifyPlugin") {
+    archiveFile.set(archives.getValue(host))
+    dependsOn(otherVerifiers)
+}
+
+fun inspectJar(
+    file: File,
+    variant: String,
+) {
+    ZipFile(file).use { jar ->
+        check(
+            jar.entries().asSequence().none {
+                it.name.endsWith("/EditorProbe.class") || "node_modules/" in it.name || "server/" in it.name ||
+                    it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
+            },
+        ) { "Unexpected server or UI test files in $file" }
+        if (file.name.endsWith("-searchableOptions.jar")) return
+        val descriptor = checkNotNull(jar.getEntry("META-INF/plugin.xml")) { "Missing plugin.xml in $file" }
+        val xml = jar.getInputStream(descriptor).bufferedReader().use { it.readText() }
+        check("<id>io.github.litlupe</id>" in xml && "<version>$version-$variant</version>" in xml)
+        val dependencies = Regex("""<depends>com\.intellij\.modules\.((?:os|arch)\.[^<]+)</depends>""")
+        val expected = setOf("os.${variant.substringBefore('-')}", "arch.${variant.substringAfter('-')}")
+        check(dependencies.findAll(xml).map { it.groupValues[1] }.toSet() == expected) { "Wrong target in $file" }
+    }
+}
+
 tasks.register("inspectZip") {
-    dependsOn("buildPlugin")
-    val zip = layout.buildDirectory.file("distributions/litlupe-${project.version}.zip")
+    dependsOn(archives.values)
+    val pluginName = "litlupe-${project.version}"
     doLast {
-        val files = zipTree(zip).files
-        check(files.isNotEmpty())
-        check(files.all { it.name.startsWith("litlupe") && it.extension == "jar" }) { "Unexpected ZIP entries: $files" }
-        files.forEach { jar ->
-            ZipFile(jar).use { archive ->
-                check(
-                    archive.entries().asSequence().none {
-                        it.name.endsWith("/EditorProbe.class") || it.name.contains("node_modules/") ||
-                            it.name.contains("server/") ||
-                            it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
-                    },
-                )
+        val modules = "litlupe/server/node_modules"
+        for ((target, archive) in archives) {
+            val variant = target.replaceFirst('_', '-')
+            val native = "$modules/@typescript/typescript-${platforms.getValue(target)}"
+            val files = mutableSetOf<String>()
+            zipTree(archive).visit {
+                if (!isDirectory) {
+                    check(files.add(path)) { "Duplicate $path" }
+                    if (path == "$native/lib/tsc") check(permissions.toUnixNumeric() == "755".toInt(8))
+                    if (!path.startsWith("litlupe/server/")) {
+                        check(
+                            path == "litlupe/lib/$pluginName.jar" ||
+                                path == "litlupe/lib/$pluginName-searchableOptions.jar",
+                        )
+                        inspectJar(file, variant)
+                    }
+                }
+            }
+            check("litlupe/lib/$pluginName.jar" in files)
+            check(files.none { "/." in it || "/@litlupe/ts-plugin/" in it })
+            check("$modules/@litlupe/language-server/lib/cli.js" in files)
+            check("$modules/typescript/lib/typescript.js" in files)
+            check("$modules/typescript-7.1/dist/api/sync/api.js" in files)
+            check("$modules/typescript-7.1/litlupe-platform.json" in files)
+            check(files.filter { "/@typescript/typescript-" in it }.all { it.startsWith("$native/") })
+            for (file in listOf("package.json", "NOTICE.txt", "LICENSE", "lib/lib.d.ts", "lib/tsc")) {
+                check("$native/$file" in files) { "Missing $file for $target" }
             }
         }
     }
@@ -168,6 +309,7 @@ require((releaseZip == null) == (serverVersion == null)) { "Supply both -Preleas
 val uiTimings = file("build/ide-e2e-timings.tsv")
 val prepareIdeFixture =
     tasks.register<Exec>("prepareIdeFixture") {
+        dependsOn(buildServer)
         workingDir = rootDir.parentFile
         commandLine("bash", "scripts/prepare-ide-fixture.sh", fixtureDir)
         if (releaseZip != null) {
@@ -193,6 +335,7 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
         if (releaseZip != null) {
             systemProperty("litlupe.release.zip", fixtureDir.resolve("release.zip"))
         }
+        systemProperty("litlupe.build.zip", archives.getValue(host).get().asFile)
         systemProperty("litlupe.ide.version", uiIdeVersion)
         systemProperty("litlupe.ide.channel", uiIdePreview?.substringBefore('-') ?: "release")
         systemProperty("litlupe.fixture", fixtureDir.resolve("project"))

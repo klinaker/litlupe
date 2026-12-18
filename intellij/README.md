@@ -1,12 +1,12 @@
 # LitLupe for IntelliJ
 
-LitLupe connects IntelliJ IDEA Ultimate and WebStorm to the project-local `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. The plugin declares compatibility from 2026.1.4 through 2027.1 (`271.*`). Support for 2027.1 is provisional. See the [setup and configuration guide](../README.md#editor-setup).
+LitLupe connects IntelliJ IDEA Ultimate and WebStorm to `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. The plugin declares compatibility from 2026.1.4 through 2027.1 (`271.*`). Support for 2027.1 is provisional. See the [setup and configuration guide](../README.md#editor-setup).
 
-The plugin is versioned independently from the npm packages. Its ZIP contains only the Kotlin bridge and IDE resources; each project supplies `@litlupe/language-server` and Node.js 24 or 26 on Linux or macOS.
+The plugin is versioned independently from the npm packages. Starting with plugin 1.1.0, Marketplace selects the build for the IDE’s OS and CPU. Each ZIP includes the server, its runtime dependencies, the TypeScript 6 fallback and one native TypeScript 7.1 compiler. This works offline even when the local Node interpreter uses a different CPU architecture, such as x64 Node under Rosetta on Apple Silicon. Node.js 24 or 26 must be available locally. Trusted projects with a `tsconfig.json` or `jsconfig.json` use the bundle unless a package explicitly declares `@litlupe/language-server`. The nearest declaration wins, including in monorepos. A missing or mismatched installation produces a warning and keeps the pin in effect.
 
 ## Development
 
-Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation toolchain and the 2026.1.4 SDK):
+Run `pnpm install --frozen-lockfile` at the repository root first. Gradle builds the workspace server and stages a separate production install from the lockfile for the supported platforms. Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation toolchain and the 2026.1.4 SDK):
 
 ```sh
 ./gradlew check inspectZip
@@ -16,13 +16,22 @@ Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation to
 
 `./gradlew check` runs unit tests, ktlint and Detekt. Kotlin compilation treats warnings as errors. Both tools check the editor test sources without starting the IDE. Run `./gradlew ktlintFormat` to format Kotlin sources and Gradle scripts with four spaces per indentation level.
 
-`current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets.
+`current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets. Plugin Verifier checks all four ZIPs with [`-ignore-os-arch`](https://github.com/JetBrains/intellij-plugin-verifier#available-options) because the SDK can lack the Marketplace platform modules. `inspectZip` checks the OS and architecture dependencies, version suffix, native package, executable permissions and server layout separately.
 
 On pull requests and pushes to `main`, [IntelliJ CI](../.github/workflows/intellij.yml) runs Kotlin checks and unit tests, verifies the plugin against the latest supported versions of IDEA and WebStorm and runs advisory editor tests on IDEA. For the full compatibility matrix, select **Actions → LitLupe IntelliJ → Run workflow** on GitHub.
 
 From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:packed` to verify Kotlin server discovery against fresh npm and pnpm consumer installations.
 
-`./gradlew buildPlugin` writes the unsigned ZIP to `build/distributions/`, which can be installed in an isolated IDE profile via **Install Plugin from Disk**.
+`./gradlew inspectZip` builds and checks these four unsigned archives under `build/distributions/`. For **Install Plugin from Disk**, choose the row matching the IDE.
+
+| IDE         | Gradle task for a single build     | ZIP for 1.1.0                    |
+| ----------- | ---------------------------------- | -------------------------------- |
+| macOS ARM64 | `buildPluginVariants_mac_arm64`    | `litlupe-1.1.0-mac-arm64.zip`    |
+| macOS x64   | `buildPluginVariants_mac_x86_64`   | `litlupe-1.1.0-mac-x86_64.zip`   |
+| Linux ARM64 | `buildPluginVariants_linux_arm64`  | `litlupe-1.1.0-linux-arm64.zip`  |
+| Linux x64   | `buildPluginVariants_linux_x86_64` | `litlupe-1.1.0-linux-x86_64.zip` |
+
+Only these four builds are release candidates. The Gradle plugin’s aggregate `buildPluginVariants` also creates unsupported Windows builds and `buildPlugin` produces a base archive without a native compiler.
 
 ### Protocol extensions
 
@@ -54,7 +63,7 @@ To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `Qu
 ./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
-By default the suite builds the unsigned plugin ZIP, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the fresh npm consumer at the project root. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
+By default the suite installs the unsigned variant matching the Gradle JVM’s OS and architecture, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the bundled server at the project root, even though the fixture has an undeclared server in `node_modules`. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
 
 The harness waits for edited documents before saving and checks every scenario's source tree at each save and at scenario boundaries. If an edit fails, the report records the differing files under the affected fixture's name. Later scenarios still catch new writes to that fixture. Each scenario must start with its own original files.
 
@@ -72,20 +81,20 @@ Use separate checkouts for concurrent runs. Tests that interact with popups brin
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).
 
-Gradle publishing is blocked because it can fall back to an unsigned build. Upload the exact tested ZIP manually.
+Gradle publishing is blocked because it can fall back to an unsigned build. Manually upload each verified, signed variant under the same plugin ID, `io.github.litlupe`.
 
-### Sign a reviewed build on macOS
+### Build on each target and sign on macOS
 
-Use a clean checkout of the intended release commit. Update the independent version and change notes in `build.gradle.kts` before committing. From this directory, set `JAVA_HOME` to JDK 25 and use OpenSSL 3 or later.
+Use a clean checkout of the intended release commit. Update the independent version and change notes in `build.gradle.kts` before committing. Set `JAVA_HOME` to JDK 25. For signed editor tests, build each variant on its test host because the JAR records the build OS, CPU and JDK. From this directory, select the host ZIP as in this Apple Silicon example.
 
 ```sh
 git rev-parse HEAD
 ./gradlew check inspectZip
-unsigned=build/distributions/litlupe-1.0.1.zip
+unsigned=build/distributions/litlupe-1.1.0-mac-arm64.zip
 shasum -a 256 "$unsigned"
 ```
 
-Review the archive and record its SHA-256 with the commit. Pass that digest explicitly to the standalone signer, replacing the example placeholder.
+Review each archive and record its own SHA-256 with the commit. Transfer the reviewed ZIPs to the signing Mac with OpenSSL 3 or later. Set `unsigned` to the corresponding file and pass its recorded digest explicitly to the standalone signer, replacing the example placeholder.
 
 ```sh
 ./release.sh sign "$unsigned" "REVIEWED_SHA256"
@@ -95,12 +104,12 @@ The signer checks the SHA-256 of the certificate, the input archive and JetBrain
 
 ### Test a signed ZIP with a public npm release
 
-Use the [editor test prerequisites](#editor-end-to-end-tests) and the original build environment, including OS and JDK patch version. JAR manifests contain these values. Verification requires only the public certificate, which can also be supplied via `LITLUPE_CERTIFICATE`. The script downloads the signer from Maven Central unless `LITLUPE_ZIP_SIGNER` points to a local copy. The same pinned hashes apply in both cases.
+Return each signed ZIP to its original build host with the [editor test prerequisites](#editor-end-to-end-tests). Verification requires only the public certificate, which can also be supplied via `LITLUPE_CERTIFICATE`. The script downloads the signer from Maven Central unless `LITLUPE_ZIP_SIGNER` points to a local copy. The same pinned hashes apply in both cases.
 
 ```sh
-signed=build/distributions/litlupe-1.0.1-signed.zip
-./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.3
+signed=build/distributions/litlupe-1.1.0-mac-arm64-signed.zip
+./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.4
 ./release.sh verify "$signed"
 ```
 
-Supply both properties together. The startup test checks the implicit closure diagnostic introduced in 1.0.3. The runner verifies a copy of the signed ZIP, installs it in an isolated IDEA profile, compares its installed files with the checkout build and runs the same editor scenarios against the exact published server version. Each scenario records the archive digest, npm sources and package integrity in `versions.txt`. Compare the final verified digest with that record before uploading. The harness uses JetBrains Starter and does not exercise the plugin manager trust dialog.
+Supply both properties together and test each signed ZIP on its matching platform. Use server 1.0.4 or later for the getter and setter quick fix checked by `BindingDeclarationTest`. The runner verifies a copy of the signed ZIP, installs it in an isolated IDEA profile, compares its installed files byte for byte with the corresponding unsigned variant from the checkout and runs startup against the bundle and the remaining scenarios against the exact published server version. Each scenario records the archive digest, npm sources and package integrity in `versions.txt`. Compare the final verified digest with that record before uploading. The harness uses JetBrains Starter and does not exercise the plugin manager trust dialog.

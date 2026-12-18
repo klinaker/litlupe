@@ -18,15 +18,13 @@ A pnpm workspace with four ESM-only npm packages plus an IntelliJ plugin:
 
 ### IntelliJ IDEA Ultimate & WebStorm
 
-Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2027.1, then add the language server to each project. Support for 2027.1 is provisional until a preview build is available for testing.
-
-```sh
-npm install -D @litlupe/language-server
-```
+Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2027.1. Starting with plugin 1.1.0, the language server is included. Support for 2027.1 is provisional until a preview build is available for testing.
 
 Open a trusted project containing `tsconfig.json` or `jsconfig.json` and a JS or TS file. LitLupe supplies template diagnostics, completions, hover, definitions, rename, and quick fixes, including missing imports. Keep the IDE's TypeScript service enabled for ordinary code, signature help, highlighting, and formatting. No `tsconfig.json` plugin entry or compiler change is required.
 
-npm, pnpm, and Yarn with `node_modules` are supported. Use a configured local Node interpreter or a compatible Node on `PATH`. Configure automatic startup, template injection, restart, and workspace-local overrides under **Languages & Frameworks → LitLupe**.
+Use a configured local Node interpreter or Node.js 24 or 26 on `PATH`. Configure automatic startup, template injection, restart, and workspace-local overrides under **Languages & Frameworks → LitLupe**.
+
+To pin the server version for a team, run `npm install -D --save-exact @litlupe/language-server` or the equivalent with pnpm or Yarn using `node_modules`. The nearest package declaring the server takes priority. If the declared version is missing or incompatible, LitLupe reports the installation problem. To return to the bundle, remove the dependency from the project.
 
 The plugin follows Lit imports, including aliases, and suppresses IntelliJ's **Unknown attribute** warning for single-expression bindings such as `@change=${handler}`, `?disabled=${busy}` and `.value=${query}` in HTML injected into Lit `html` and `svg` templates. Ordinary HTML attribute checks stay enabled.
 
