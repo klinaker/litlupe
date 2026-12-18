@@ -2,7 +2,7 @@
 
 CLI and programmatic analyzer that type checks bindings in lit-html templates.
 
-Requires Node.js `^24 || ^26` on Linux or macOS. The analyzer installs its own TypeScript 6 compiler for the default API and CLI fallback. Your project can keep its own TypeScript version.
+Requires Node.js `^24 || ^26` on Linux or macOS (Apple Silicon). The analyzer installs its own TypeScript 6 compiler for the default API and CLI fallback. Your project can keep its own TypeScript version.
 
 ## Installation
 

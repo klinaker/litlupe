@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 export function typescript71Executable(): string {
 	const client = import.meta.resolve('typescript-7.1/package.json');
 	const bundledRequire = createRequire(client);
-	// IntelliJ selects the native package by IDE architecture. Node may run under Rosetta.
+	// The IntelliJ bundle identifies its native compiler by IDE architecture.
 	const platform = existsSync(new URL('litlupe-platform.json', client))
 		? `../${bundledRequire('./litlupe-platform.json').name}`
 		: `@typescript/typescript-${process.platform}-${process.arch}`;

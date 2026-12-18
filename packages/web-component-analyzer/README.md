@@ -2,7 +2,7 @@
 
 Analysis engine for web components: given a TypeScript program (via `CompilerOperation`), it finds component declarations (custom elements, LitElement, LWC, JSDoc-annotated classes, JSX) and extracts their members, events, slots, CSS parts, and CSS properties.
 
-Requires Node.js `^24 || ^26` on Linux or macOS. The analyzer installs its own TypeScript 6 compiler for standalone text analysis. Your project can keep its own TypeScript version.
+Requires Node.js `^24 || ^26` on Linux or macOS (Apple Silicon). The analyzer installs its own TypeScript 6 compiler for standalone text analysis. Your project can keep its own TypeScript version.
 
 This package is a **maintained fork of the abandoned [`runem/web-component-analyzer`](https://github.com/runem/web-component-analyzer)**, maintained in the [klinaker/litlupe](https://github.com/klinaker/litlupe) monorepo and published as an ESM-only package on npm.
 

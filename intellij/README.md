@@ -2,7 +2,11 @@
 
 LitLupe connects IntelliJ IDEA Ultimate and WebStorm to `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. The plugin declares compatibility from 2026.1.4 through 2027.1 (`271.*`). Support for 2027.1 is provisional. See the [setup and configuration guide](../README.md#editor-setup).
 
-The plugin is versioned independently from the npm packages. Starting with plugin 1.1.0, Marketplace selects the build for the IDE’s OS and CPU. Each ZIP includes the server, its runtime dependencies, the TypeScript 6 fallback and one native TypeScript 7.1 compiler. This works offline even when the local Node interpreter uses a different CPU architecture, such as x64 Node under Rosetta on Apple Silicon. Node.js 24 or 26 must be available locally. Trusted projects with a `tsconfig.json` or `jsconfig.json` use the bundle unless a package explicitly declares `@litlupe/language-server`. The nearest declaration wins, including in monorepos. A missing or mismatched installation produces a warning and keeps the pin in effect.
+The plugin supports **macOS ARM64 (Apple Silicon), Linux ARM64 and Linux x64**. It requires a local Node.js 24 or 26 installation.
+
+The plugin is versioned independently from the npm packages. Starting with plugin 1.1.0, Marketplace selects the build for the IDE’s OS and CPU. Each ZIP includes the server, its runtime dependencies, the TypeScript 6 fallback and one native TypeScript 7.1 compiler.
+
+Trusted projects with a `tsconfig.json` or `jsconfig.json` use the bundle unless a package explicitly declares `@litlupe/language-server`. The nearest declaration wins, including in monorepos. A missing or mismatched installation produces a warning and keeps the pin in effect.
 
 ## Development
 
@@ -16,22 +20,21 @@ Run `pnpm install --frozen-lockfile` at the repository root first. Gradle builds
 
 `./gradlew check` runs unit tests, ktlint and Detekt. Kotlin compilation treats warnings as errors. Both tools check the editor test sources without starting the IDE. Run `./gradlew ktlintFormat` to format Kotlin sources and Gradle scripts with four spaces per indentation level.
 
-`current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets. Plugin Verifier checks all four ZIPs with [`-ignore-os-arch`](https://github.com/JetBrains/intellij-plugin-verifier#available-options) because the SDK can lack the Marketplace platform modules. `inspectZip` checks the OS and architecture dependencies, version suffix, native package, executable permissions and server layout separately.
+`current` selects the build SDK (IDEA 2026.1.4). Pass a comma-separated list to `-PverifyIde` to verify additional IDE targets. Plugin Verifier checks the generated ZIPs with [`-ignore-os-arch`](https://github.com/JetBrains/intellij-plugin-verifier#available-options) because the SDK can lack the Marketplace platform modules. `inspectZip` checks the OS and architecture dependencies, version suffix, native package, executable permissions and server layout separately.
 
 On pull requests and pushes to `main`, [IntelliJ CI](../.github/workflows/intellij.yml) runs Kotlin checks and unit tests, verifies the plugin against the latest supported versions of IDEA and WebStorm and runs advisory editor tests on IDEA. For the full compatibility matrix, select **Actions → LitLupe IntelliJ → Run workflow** on GitHub.
 
 From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:packed` to verify Kotlin server discovery against fresh npm and pnpm consumer installations.
 
-`./gradlew inspectZip` builds and checks these four unsigned archives under `build/distributions/`. For **Install Plugin from Disk**, choose the row matching the IDE.
+`./gradlew inspectZip` builds and checks unsigned archives under `build/distributions/`. For **Install Plugin from Disk**, choose the supported build matching the IDE.
 
 | IDE         | Gradle task for a single build     | ZIP for 1.1.0                    |
 | ----------- | ---------------------------------- | -------------------------------- |
 | macOS ARM64 | `buildPluginVariants_mac_arm64`    | `litlupe-1.1.0-mac-arm64.zip`    |
-| macOS x64   | `buildPluginVariants_mac_x86_64`   | `litlupe-1.1.0-mac-x86_64.zip`   |
 | Linux ARM64 | `buildPluginVariants_linux_arm64`  | `litlupe-1.1.0-linux-arm64.zip`  |
 | Linux x64   | `buildPluginVariants_linux_x86_64` | `litlupe-1.1.0-linux-x86_64.zip` |
 
-Only these four builds are release candidates. The Gradle plugin’s aggregate `buildPluginVariants` also creates unsupported Windows builds and `buildPlugin` produces a base archive without a native compiler.
+Only the three builds listed above are release candidates. Use `buildPluginVariants` to build all three. The base `buildPlugin` archive lacks a native compiler.
 
 ### Protocol extensions
 
@@ -39,7 +42,7 @@ The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/proj
 
 ### Editor end-to-end tests
 
-Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install` first.
+Requires a [supported platform](#development) with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install` first.
 
 From the repository root, run all editor scenarios on IDEA 2026.3.2 (separate from `pnpm check` and `./gradlew test`):
 
@@ -81,7 +84,7 @@ Use separate checkouts for concurrent runs. Tests that interact with popups brin
 
 Derived from the archived `lit-intellij` project (including the Gradle wrapper and its original notices).
 
-Gradle publishing is blocked because it can fall back to an unsigned build. Manually upload each verified, signed variant under the same plugin ID, `io.github.litlupe`.
+Gradle publishing is blocked because it can fall back to an unsigned build. Manually upload each of the three verified, signed ZIPs as a separate update under the same plugin ID, `io.github.litlupe`.
 
 ### Build on each target and sign on macOS
 
