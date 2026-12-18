@@ -1,6 +1,6 @@
 # LitLupe for IntelliJ
 
-LitLupe connects IntelliJ IDEA Ultimate and WebStorm (2026.1.4–2026.3) to the project-local `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. See the [setup and configuration guide](../README.md#editor-setup).
+LitLupe connects IntelliJ IDEA Ultimate and WebStorm to the project-local `@litlupe/language-server` over LSP for Lit template diagnostics, completion, navigation, rename and quick fixes. The plugin declares compatibility from 2026.1.4 through 2027.1 (`271.*`). Support for 2027.1 is provisional. See the [setup and configuration guide](../README.md#editor-setup).
 
 The plugin is versioned independently from the npm packages. Its ZIP contains only the Kotlin bridge and IDE resources; each project supplies `@litlupe/language-server` and Node.js 24 or 26 on Linux or macOS.
 
@@ -32,11 +32,15 @@ The bridge advertises `experimental.litlupe = 1`. Servers may send `litlupe/proj
 
 Requires macOS or Linux with a graphical session, JDK 25, the [workspace toolchain](../README.md#development), and disk space for the downloaded IDEA distribution (several GB on the first run). Run `pnpm install` first.
 
-From the repository root, run all editor scenarios (separate from `pnpm check` and `./gradlew test`):
+From the repository root, run all editor scenarios on IDEA 2026.3.2 (separate from `pnpm check` and `./gradlew test`):
 
 ```sh
 pnpm test:ide
 ```
+
+On each IntelliJ workflow run, CI also checks JetBrains' release feed for the newest Linux EAP or RC build ahead of the latest stable IDEA release. Both the plugin and the preview selector use `maxIdeBranch` in [gradle.properties](./gradle.properties) as the upper compatibility limit. When a matching preview is available, CI runs the same advisory suite in a separate job. If the lookup fails, CI warns and runs only the pinned stable target.
+
+To reproduce a preview run from this directory, pass the target shown in the job name to `./gradlew testLitLupeUi -PuiIdePreview=<channel>-<build>`, using `eap` or `rc` and the full numeric build number.
 
 On headless Linux:
 
