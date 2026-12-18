@@ -50,6 +50,16 @@ class StartupTest : EditorTest(Fixture.STARTUP) {
     fun automaticStartup() =
         scenario {
             checkFiles(original)
+            val message = "<ul> implicitly closes <p>. Place </p> before <ul>."
+            awaitDiagnostics { message in it }
+            at("<p>Items", 1)
+            withFocusedEditor {
+                action("ShowErrorDescription")
+                waitFor("literal HTML tags in the diagnostic tooltip", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<DiagnosticProbe>().showsTooltip(message) }
+                }
+                actions.appendText("Verified tooltip: $message\n")
+            }
         }
 }
 

@@ -55,6 +55,7 @@ enum class Fixture {
 
             STARTUP, QUICK_FIX -> {
                 file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
+                if (this == STARTUP) file.appendText("const list = html`<p>Items<ul></ul></p>`;\n")
             }
 
             MISSING_IMPORT -> {

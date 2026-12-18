@@ -29,6 +29,13 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 @Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
+interface DiagnosticProbe {
+    fun diagnostics(editor: Editor): String
+
+    fun showsTooltip(message: String): Boolean
+}
+
+@Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
 interface Probe {
     fun backend(
         editor: Editor,
@@ -38,8 +45,6 @@ interface Probe {
     fun content(editor: Editor): Component?
 
     fun documentText(path: String): String?
-
-    fun diagnostics(editor: Editor): String
 
     fun choose(label: String): String?
 
@@ -222,7 +227,7 @@ sealed class EditorTest(
                 description,
                 operationTimeout,
                 pollInterval,
-                getter = { driver.withReadAction(EDT) { utility<Probe>().diagnostics(app) } },
+                getter = { driver.withReadAction(EDT) { utility<DiagnosticProbe>().diagnostics(app) } },
                 checker = accepts,
             )
         println("Verified diagnostics: $messages")
