@@ -2,7 +2,7 @@ import type { TestContext } from 'vitest';
 import type { TextDocumentEdit, WorkspaceEdit } from 'vscode-languageserver/node';
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,7 +17,12 @@ const widget =
 	'export class Widget extends HTMLElement {} customElements.define("x-\\u0077idget", Widget);';
 const unsaved = '// ' + 'UNRELATED '.repeat(10) + '\n' + widget + '\nhtml`<x-__0_></x-__0_>`;';
 
-async function fixture(t: TestContext, compilerBackend: string, legacy = false) {
+async function fixture(
+	t: TestContext,
+	compilerBackend: string,
+	legacy = false,
+	initial: 'normal' | 'missing' | 'alias' | 'switch' = 'normal',
+) {
 	const root = mkdtempSync(path.join(tmpdir(), 'lit-rename-'));
 	const stdio = startStdioClient();
 	t.onTestFinished(async () => {
@@ -36,7 +41,16 @@ async function fixture(t: TestContext, compilerBackend: string, legacy = false) 
 	);
 	file('nested/tsconfig.json', '{}');
 	const uri = file('app.ts', app);
-	const target = file('nested/widget.ts', widget);
+	const target =
+		initial === 'missing'
+			? pathToFileURL(path.join(root, 'nested/widget.ts')).href
+			: file('nested/widget.ts', widget);
+	if (initial === 'alias' || initial === 'switch') {
+		symlinkSync(path.join(root, 'nested/widget.ts'), path.join(root, 'linked.ts'));
+		if (initial === 'alias') {
+			file('tsconfig.json', '{"files":["app.ts","linked.ts"]}');
+		}
+	}
 	const backends = new Set<string>();
 	client.onNotification('litlupe/project', ({ backend }) => backends.add(backend));
 	await client.sendRequest('initialize', {
@@ -58,7 +72,10 @@ async function fixture(t: TestContext, compilerBackend: string, legacy = false) 
 		await ready;
 	}
 
-	await open(uri, app);
+	await open(
+		uri,
+		initial === 'alias' ? app.replace('"./nested/widget"', '"./linked"       ') : app,
+	);
 	assert.ok(backends.has(compilerBackend === 'automatic' ? 'typescript71' : 'typescript6'));
 	const rename = (name: string) =>
 		client.sendRequest<WorkspaceEdit | null>('textDocument/rename', {
@@ -66,7 +83,7 @@ async function fixture(t: TestContext, compilerBackend: string, legacy = false) 
 			position: { line: 0, character: app.indexOf(name) + 1 },
 			newName: 'x-new',
 		});
-	return { uri, target, open, rename, ...stdio };
+	return { root, uri, target, open, rename, ...stdio };
 }
 
 function apply(edit: WorkspaceEdit, files: [string, number | null, string, string][]) {
@@ -99,23 +116,165 @@ for (const backend of ['automatic', 'typescript6']) {
 		});
 		await ready;
 		const edit = await f.rename('x-widget');
-		if (edit) {
-			assert.ok(!edit.changes, JSON.stringify(edit));
-			apply(edit, [
-				[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
-				[f.target, 8, unsaved, unsaved.replace('x-\\u0077idget', 'x-new')],
-			]);
-		}
+		assert.ok(edit);
+		assert.ok(!edit.changes, JSON.stringify(edit));
+		apply(edit, [
+			[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
+			[f.target, 8, unsaved, unsaved.replace('x-\\u0077idget', 'x-new')],
+		]);
 		// The disk copy contains no mention of this name. A template-only edit would be partial.
 		const added = await f.rename('x-__0_');
-		if (added) {
-			apply(added, [
-				[f.uri, 7, app, app.replaceAll('x-__0_', 'x-new')],
-				[f.target, 8, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
-			]);
-		}
+		assert.ok(added);
+		apply(added, [
+			[f.uri, 7, app, app.replaceAll('x-__0_', 'x-new')],
+			[f.target, 8, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
+		]);
+		writeFileSync(new URL(f.target), unsaved);
+		await f.client.sendNotification('textDocument/didSave', { textDocument: { uri: f.target } });
+		const saved = f.nextDiagnostics(f.target);
+		await f.client.sendNotification('textDocument/didChange', {
+			textDocument: { uri: f.target, version: 9 },
+			contentChanges: [{ text: widget }],
+		});
+		await saved;
+		apply((await f.rename('x-widget'))!, [
+			[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
+			[f.target, 9, widget, widget.replace('x-\\u0077idget', 'x-new')],
+		]);
 		await f.shutdown();
 	});
+	test(
+		`stdio ${backend} discovers open imports, replays them on restart and restores disk on close`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend);
+			const change = (text: string, version: number) =>
+				f.client.sendNotification('textDocument/didChange', {
+					textDocument: { uri: f.uri, version },
+					contentChanges: [{ text }],
+				});
+			const without = app.replace(
+				'import "./nested/widget";',
+				' '.repeat('import "./nested/widget";'.length),
+			);
+			await change(without, 8);
+			apply((await f.rename('x-widget'))!, [
+				[f.uri, 8, without, without.replaceAll('x-widget', 'x-new')],
+			]);
+			await f.open(f.target, unsaved);
+			await change(app, 9);
+			const check = async () =>
+				apply((await f.rename('x-widget'))!, [
+					[f.uri, 9, app, app.replaceAll('x-widget', 'x-new')],
+					[f.target, 7, unsaved, unsaved.replace('x-\\u0077idget', 'x-new')],
+				]);
+			await check();
+			await f.client.sendNotification('workspace/didChangeConfiguration', {
+				settings: { compilerBackend: backend === 'automatic' ? 'typescript6' : 'automatic' },
+			});
+			await check();
+			await f.client.sendNotification('textDocument/didClose', { textDocument: { uri: f.target } });
+			apply((await f.rename('x-widget'))!, [
+				[f.uri, 9, app, app.replaceAll('x-widget', 'x-new')],
+				[f.target, null, widget, widget.replace('x-\\u0077idget', 'x-new')],
+			]);
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} follows an open source through a linked project input`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend, false, 'alias');
+			await f.open(f.target, unsaved);
+			const linked = app.replace('"./nested/widget"', '"./linked"       ');
+			apply((await f.rename('x-__0_'))!, [
+				[f.uri, 7, linked, linked.replaceAll('x-__0_', 'x-new')],
+				[f.target, 7, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
+			]);
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} switches the import of an open buffer to its symlink`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend, false, 'switch');
+			await f.open(f.target, unsaved);
+			const linked = app.replace('"./nested/widget"', '"./linked"       ');
+			for (const [text, version] of [
+				[app, 7],
+				[linked, 8],
+				[app, 9],
+			] as const) {
+				if (version > 7) {
+					await f.client.sendNotification('textDocument/didChange', {
+						textDocument: { uri: f.uri, version },
+						contentChanges: [{ text }],
+					});
+				}
+				const edit = await f.rename('x-__0_');
+				assert.ok(edit);
+				apply(edit, [
+					[f.uri, version, text, text.replaceAll('x-__0_', 'x-new')],
+					[f.target, 7, unsaved, unsaved.replaceAll('x-__0_', 'x-new')],
+				]);
+			}
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} republishes current unsaved content under a nearer config without typing`,
+		{ timeout: 15000 },
+		async (t) => {
+			const f = await fixture(t, backend);
+			const config = path.join(f.root, 'nested/tsconfig.json');
+			rmSync(config);
+			await f.open(f.target, widget + '\nhtml`<x-missing></x-missing>`;');
+			const ready = f.nextDiagnostics(f.target);
+			writeFileSync(
+				config,
+				JSON.stringify({
+					compilerOptions: { plugins: [{ name: '@litlupe/ts-plugin', strict: true }] },
+				}),
+			);
+			const result = await ready;
+			assert.equal(result.version, 7);
+			assert.ok(
+				result.diagnostics.some((d) => d.source?.includes('no-unknown-tag-name')),
+				JSON.stringify(result),
+			);
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} reassigns an unsaved file on the first request after a config change`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend);
+			const config = path.join(f.root, 'nested/tsconfig.json');
+			const text = unsaved + '\nhtml`<x-widget></x-widget>`;';
+			await f.open(f.target, text);
+			const rename = () =>
+				f.client.sendRequest<WorkspaceEdit | null>('textDocument/rename', {
+					textDocument: { uri: f.target },
+					position: { line: 3, character: 7 },
+					newName: 'x-new',
+				});
+			const expected: [string, number, string, string] = [
+				f.target,
+				7,
+				text,
+				text.replace('x-\\u0077idget', 'x-new').replaceAll('x-widget', 'x-new'),
+			];
+			apply((await rename())!, [expected]);
+			rmSync(config);
+			apply((await rename())!, [expected, [f.uri, 7, app, app.replaceAll('x-widget', 'x-new')]]);
+			writeFileSync(config, '{}');
+			apply((await rename())!, [expected]);
+			await f.shutdown();
+		},
+	);
 	test(
 		`stdio ${backend} rejects dynamic names and preserves expressions during literal rename`,
 		{ timeout: 30000 },
@@ -132,6 +291,31 @@ for (const backend of ['automatic', 'typescript6']) {
 	);
 }
 
+for (const notified of [false, true]) {
+	test(
+		`stdio resolves a newly created nested import (client notification: ${notified})`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, 'automatic', false, 'missing');
+			writeFileSync(new URL(f.target), widget);
+			if (notified) {
+				await f.client.sendNotification('workspace/didChangeWatchedFiles', {
+					changes: [{ uri: f.target, type: 1 }],
+				});
+				apply((await f.rename('x-widget'))!, [
+					[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
+					[f.target, null, widget, widget.replace('x-\\u0077idget', 'x-new')],
+				]);
+			}
+			await f.open(f.target, unsaved);
+			apply((await f.rename('x-widget'))!, [
+				[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
+				[f.target, 7, unsaved, unsaved.replace('x-\\u0077idget', 'x-new')],
+			]);
+			await f.shutdown();
+		},
+	);
+}
 test('published IntelliJ bridge still receives changes', { timeout: 30000 }, async (t) => {
 	const f = await fixture(t, 'typescript6', true);
 	const edit = await f.rename('x-widget');

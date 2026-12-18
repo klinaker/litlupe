@@ -81,7 +81,7 @@ export class TypeScript6CompilerOperation
 	private _genericViews: GenericTypeViews | undefined;
 
 	private get genericViews(): GenericTypeViews {
-		this._genericViews ??= new GenericTypeViews(this);
+		this._genericViews ??= new GenericTypeViews(this, this.program.getCompilerOptions());
 		return this._genericViews;
 	}
 
@@ -235,11 +235,22 @@ export class TypeScript6CompilerOperation
 			: (this.unions.get(type) ?? super.constituents(type));
 	}
 
-	override typeArguments(type: CompilerType): readonly CompilerType[] {
+	override typeArguments(type: CompilerType, mode?: 'elements'): readonly CompilerType[] {
 		const view = this._genericViews?.get(type);
-		return view
-			? this.typeArguments(view.type).map((child) => this.genericViews.create(child, view.bindings))
-			: super.typeArguments(type);
+		if (view) {
+			return this.typeArguments(view.type, mode).map((child) =>
+				this.genericViews.create(child, view.bindings),
+			);
+		}
+		if (mode === 'elements') {
+			const native = this.nativeType(type);
+			if (native) {
+				return this.checker
+					.getTypeArguments(native as TypeReference)
+					.map((child) => this.importType(child));
+			}
+		}
+		return super.typeArguments(type);
 	}
 
 	override properties(type: CompilerType): readonly CompilerSymbol[] {

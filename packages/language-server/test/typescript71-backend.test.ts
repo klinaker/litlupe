@@ -668,3 +668,66 @@ test(
 		assert.equal(failures.length, 1);
 	},
 );
+
+for (const setting of ['automatic', 'typescript6'] as const) {
+	test(`incremental overlays survive cancellation and are removed by replacement on ${setting}`, (t) => {
+		const p = project(t, { strict: true });
+		const peer = path.join(p.root, 'peer.ts');
+		const define = (type: string) =>
+			`class Peer extends HTMLElement { value!: ${type}; } customElements.define('x-peer',Peer);`;
+		writeFileSync(peer, define('number'));
+		const reasons: string[] = [];
+		const engine = new AnalysisEngine(
+			p.config,
+			() => {},
+			setting,
+			(reason) => reasons.push(reason),
+		);
+		t.onTestFinished(() => engine.dispose());
+		const uri = pathToFileURL(p.file).href;
+		const app = {
+			uri,
+			languageId: 'typescript',
+			version: 1,
+			text: "import './peer'; html`<div .keepme=${true}></div><x-peer .value=${'hello'}></x-peer>`;",
+		};
+		const widget = { ...app, uri: pathToFileURL(peer).href, text: define('number') };
+		const run = (
+			docs: (typeof app)[],
+			incremental: boolean,
+			cancel = false,
+			changes: { uri: string; type: 2 }[] = [],
+		) =>
+			engine.run(
+				'diagnostics',
+				{ uri },
+				docs,
+				{ strict: true, logging: 'off' },
+				() => cancel,
+				changes,
+				incremental,
+			) as { source?: string; message: string }[];
+		const mismatch = (docs: (typeof app)[]) =>
+			run(docs, false).some((d) => d.source?.includes('no-incompatible-type-binding'));
+		assert.ok(mismatch([app, widget]));
+		assert.throws(() => run([{ ...widget, text: define('string'), version: 2 }], true, true));
+		const retained = run([], true);
+		assert.ok(retained.some((d) => d.message.includes('keepme')));
+		assert.ok(!retained.some((d) => d.source?.includes('no-incompatible-type-binding')));
+		assert.ok(mismatch([app]));
+		assert.deepEqual(reasons, []);
+		if (setting === 'automatic') {
+			assert.equal(engine.backendKind, 'typescript71');
+			assert.equal(mismatch([app, { ...widget, text: define('string'), version: 3 }]), false);
+			writeFileSync(
+				p.config,
+				JSON.stringify({ compilerOptions: { target: 'es5', strict: true }, include: ['*.ts'] }),
+			);
+			const fallback = run([], true, false, [{ uri: pathToFileURL(p.config).href, type: 2 }]);
+			assert.equal(engine.backendKind, 'typescript6');
+			assert.match(reasons[0], /target/);
+			assert.ok(fallback.some((d) => d.message.includes('keepme')));
+			assert.ok(!fallback.some((d) => d.source?.includes('no-incompatible-type-binding')));
+		}
+	});
+}

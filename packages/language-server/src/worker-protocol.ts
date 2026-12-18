@@ -28,6 +28,8 @@ export interface Work {
 	revision: number;
 	operation: Operation;
 	params: unknown;
+	/** Replace the open set on membership changes, otherwise patch only these entries. */
+	incremental: boolean;
 	documents: DocumentSnapshot[];
 	config: ProjectOptions;
 	fileChanges?: FileEvent[];
@@ -36,8 +38,8 @@ export interface Work {
 
 export type WorkerEvent =
 	| { type: 'ready'; backend?: 'typescript6' | 'typescript71' }
-	| { type: 'changed'; configChanged?: boolean }
-	| { type: 'inputs'; files: readonly string[] }
+	| { type: 'changed'; file?: string }
+	| { type: 'inputs'; files: Map<string, string> }
 	| { type: 'fallback'; reason: string }
 	| { type: 'backendFailure'; reason: string }
 	| {

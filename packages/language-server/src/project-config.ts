@@ -73,15 +73,17 @@ export function filePathFromUri(uri: string): string | undefined {
  * Nearest project config. `tsconfig.json` wins when both files sit in the same directory.
  * A closer `jsconfig.json` wins over a `tsconfig.json` further up, matching a JavaScript project root.
  */
-export function findProjectConfig(fileName: string): string | undefined {
+export function findProjectConfig(fileName: string, candidates?: string[]): string | undefined {
 	let dir = path.dirname(path.resolve(fileName));
 	const root = path.parse(dir).root;
 	while (true) {
 		const tsconfig = path.join(dir, 'tsconfig.json');
+		candidates?.push(tsconfig);
 		if (existsSync(tsconfig)) {
 			return tsconfig;
 		}
 		const jsconfig = path.join(dir, 'jsconfig.json');
+		candidates?.push(jsconfig);
 		if (existsSync(jsconfig)) {
 			return jsconfig;
 		}

@@ -50,7 +50,11 @@ export function analyzeComponentDeclaration(
 	// Expand all heritage clauses with the component declaration
 	for (const heritageClause of heritageClauses) {
 		// Only resolve declarations we haven't yet seen and shouldn't be excluded
-		const declarations = resolveDeclarations(heritageClause.identifier, baseContext).filter(
+		const resolved = resolveDeclarations(heritageClause.identifier, baseContext);
+		if (!resolved.length) {
+			baseContext.cache.hasUnresolvedDefinitions = true;
+		}
+		const declarations = resolved.filter(
 			(n) => !options.visitedNodes?.has(n) && !shouldExcludeNode(n, baseContext),
 		);
 

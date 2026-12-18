@@ -7,10 +7,10 @@ import { test } from 'vitest';
 
 import { startStdioClient } from './stdio-client.js';
 
-test(
-	'real worker tracks disk declarations, global elements, config changes and unsaved overlays',
+test.each(['typescript6', 'automatic'])(
+	'real worker tracks disk declarations, global elements, config changes and unsaved overlays (%s)',
 	{ timeout: 30_000 },
-	async () => {
+	async (compilerBackend) => {
 		const directory = mkdtempSync(path.join(tmpdir(), 'lit-worker-watch-'));
 		const element = path.join(directory, 'element.ts');
 		const config = path.join(directory, 'tsconfig.json');
@@ -39,7 +39,7 @@ test(
 				rootUri: pathToFileURL(directory).href,
 				capabilities: {},
 				initializationOptions: {
-					compilerBackend: 'typescript6',
+					compilerBackend,
 					strict: true,
 					rules: { 'no-missing-import': 'off' },
 				},
@@ -75,12 +75,20 @@ test(
 			published = next();
 			await client.sendNotification('workspace/didChangeConfiguration', {
 				settings: {
+					compilerBackend,
 					strict: true,
 					globalTags: ['x-global'],
 					rules: { 'no-unknown-property': 'off', 'no-missing-import': 'off' },
 				},
 			});
 			assert.deepEqual((await published).diagnostics, []);
+			published = next();
+			await client.sendNotification('workspace/didChangeConfiguration', {
+				settings: { compilerBackend, strict: true, rules: { 'no-missing-import': 'off' } },
+			});
+			assert.ok(
+				(await published).diagnostics.some((d) => d.source?.includes('no-unknown-tag-name')),
+			);
 			await stdio.shutdown();
 		} finally {
 			await stdio.dispose();

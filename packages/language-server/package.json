@@ -45,7 +45,6 @@
 	},
 	"dependencies": {
 		"@litlupe/analyzer": "workspace:*",
-		"jsonc-parser": "catalog:",
 		"typescript": "catalog:",
 		"typescript-7.1": "catalog:",
 		"vscode-languageserver": "catalog:",

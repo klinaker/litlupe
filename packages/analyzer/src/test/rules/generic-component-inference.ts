@@ -5,6 +5,22 @@ import { tsTest } from '../helpers/ts-test.js';
 
 const cases = [
 	[
+		'alias pattern infers from row members',
+		'<T>',
+		'items!: Rows<T>; selected!: T;',
+		'type Rows<U> = Array<{value: U}>; declare const items: {value:string}[];',
+		'.items=${items} .selected=${"ok"}',
+		0,
+	],
+	[
+		'alias source infers the full element',
+		'<T>',
+		'items!: T[]; selected!: T;',
+		'type Rows<U> = Array<{value: U}>; declare const items: Rows<string>; declare const selected:{value:string};',
+		'.items=${items} .selected=${selected}',
+		0,
+	],
+	[
 		'sibling items selects string',
 		'<T>',
 		'items!: T[]; selected!: T;',

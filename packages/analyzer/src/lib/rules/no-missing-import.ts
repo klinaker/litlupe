@@ -34,7 +34,9 @@ const rule: RuleModule = {
 
 		// Don't continue if this tag name doesn't have a definition.
 		// If the html tag doesn't have a definition we won't know how to import it.
-		const definition = definitionStore.getDefinitionForTagName(htmlNode.tagName);
+		// A map can describe the class even when the runtime constructor comes from a factory.
+		const definitions = definitionStore.getDefinitionsForTagName(htmlNode.tagName);
+		const definition = definitions.findLast((d) => d.hasRegistration) ?? definitions.at(-1);
 		if (definition == null) {
 			return;
 		}
@@ -43,6 +45,7 @@ const rule: RuleModule = {
 		const isDefinitionImported = dependencyStore.hasTagNameBeenImported(
 			file.fileName,
 			htmlNode.tagName,
+			definition.hasRegistration,
 		);
 
 		// Report diagnostic if the html tag hasn't been imported.

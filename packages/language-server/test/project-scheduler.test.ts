@@ -6,7 +6,13 @@ import { test, vi } from 'vitest';
 import type { CompilerBackendSetting } from '../lib/compiler-backend.js';
 import type { Work, WorkerEvent, DocumentSnapshot } from '../lib/worker-protocol.js';
 
-import { ProjectScheduler, AnalysisCancelled } from '../lib/project-scheduler.js';
+import { CompilerBackendFailure } from '../lib/compiler-backend.js';
+import {
+	ProjectScheduler,
+	AnalysisCancelled,
+	type Transport,
+	type TransportFactory,
+} from '../lib/project-scheduler.js';
 
 const document = (uri = 'file:///app.ts', version = 1): DocumentSnapshot => ({
 	uri,
@@ -15,7 +21,11 @@ const document = (uri = 'file:///app.ts', version = 1): DocumentSnapshot => ({
 	text: `version ${version}`,
 });
 
-function fixture(t: TestContext) {
+function fixture(
+	t: TestContext,
+	imports?: () => DocumentSnapshot[],
+	startup?: (attempt: number, transport: Transport, ...args: Parameters<TransportFactory>) => void,
+) {
 	vi.useFakeTimers();
 	t.onTestFinished(() => {
 		vi.useRealTimers();
@@ -36,14 +46,17 @@ function fixture(t: TestContext) {
 		(receive, fail, backend) => {
 			const worker = { receive, fail, jobs: [] as Work[], disposed: false, backend };
 			workers.push(worker);
-			return {
+			const transport: Transport = {
 				post: (work) => worker.jobs.push(work),
 				dispose: () => {
 					worker.disposed = true;
 				},
 			};
+			startup?.(workers.length, transport, receive, fail, backend);
+			return transport;
 		},
 		{
+			imports,
 			diagnostics: (doc, result) => publications.push({ document: doc, result }),
 			log: () => {},
 			error: (error) => errors.push(error),
@@ -483,4 +496,238 @@ test('TypeScript 7.1 crash budget resets after the sliding window', (t) => {
 	f.workers.at(-1)!.receive({ type: 'backendFailure', reason: 'new crash 2' });
 	assert.equal(f.workers.at(-1)!.backend, 'typescript6');
 	assert.equal(f.fallbacks.length, 1);
+});
+
+test('new imported buffers replay the current request without becoming diagnostic owners', async (t) => {
+	let imports: DocumentSnapshot[] = [];
+	const f = fixture(t, () => imports);
+	const doc = document();
+	const widget = document('file:///nested/widget.ts', 8);
+	f.scheduler.update(doc);
+	f.ready();
+	const request = f.scheduler.request('definition', doc.uri, {});
+	const jobs = f.workers[0].jobs;
+	imports = [widget];
+	f.scheduler.discoveredImport();
+	f.finish(jobs[0], 'disk');
+	assert.deepEqual(jobs[1].documents, [doc, widget]);
+	f.finish(jobs[1], 'unsaved');
+	assert.equal(await request.promise, 'unsaved');
+	f.tick(500);
+	imports = [document(widget.uri, 9)];
+	f.scheduler.importChanged();
+	f.finish(jobs[2], 'stale');
+	assert.equal(f.publications.length, 0);
+	f.tick(500);
+	f.finish(jobs[3], 'current');
+	assert.deepEqual(f.publications, [{ document: doc, result: 'current' }]);
+	f.workers[0].receive({ type: 'backendFailure', reason: 'failed' });
+	f.ready();
+	f.tick(500);
+	assert.deepEqual(f.workers[1].jobs[0].documents, [doc, ...imports]);
+	f.workers[1].receive({ type: 'backendFailure', reason: 'failed again' });
+	f.ready();
+	f.tick(500);
+	assert.deepEqual(f.workers[2].jobs[0].documents, [doc, ...imports]);
+	f.finish(f.workers[2].jobs[0]);
+	f.tick(1000);
+	assert.equal(f.workers[2].jobs.length, 1);
+});
+
+test('startup retries a throwing factory without waiting for another request', async (t) => {
+	const f = fixture(t, undefined, (attempt) => {
+		if (attempt === 1) {
+			throw new Error('could not start worker');
+		}
+	});
+	f.scheduler.update(document());
+	assert.equal(f.workers.length, 2);
+	const task = f.scheduler.request('hover', document().uri, {});
+	f.workers[0].fail(new Error('late failure'));
+	f.ready();
+	const work = f.workers[1].jobs[0];
+	assert.deepEqual(work.documents, [document()]);
+	f.finish(work, 'hover');
+	assert.equal(await task.promise, 'hover');
+	assert.equal(f.errors.length, 1);
+});
+
+test('startup settles queued work when the replacement factory throws and resumes after the pause', async (t) => {
+	const f = fixture(t, undefined, (attempt) => {
+		if (attempt === 2) {
+			throw new Error('factory unavailable');
+		}
+	});
+	f.scheduler.update(document());
+	const requests = ['hover', 'definition'] as const;
+	const rejected = requests.map((op) =>
+		assert.rejects(f.scheduler.request(op, document().uri, {}).promise, /factory unavailable/),
+	);
+	f.workers[0].fail(new Error('startup failed'));
+	await Promise.all(rejected);
+	assert.equal(f.pauses.length, 1);
+	assert.equal(f.workers.length, 2);
+	assert.deepEqual(f.fallbacks, []);
+	assert.equal(vi.getTimerCount(), 0);
+	await assert.rejects(f.scheduler.request('hover', document().uri, {}).promise, /paused/);
+	f.tick(120001);
+	f.scheduler.update(document(undefined, 2));
+	f.ready();
+	f.tick(150);
+	assert.deepEqual(f.workers[2].jobs[0].documents, [document(undefined, 2)]);
+});
+
+test('startup callbacks before factory return honor cancellation, stale events and shutdown', async (t) => {
+	const f = fixture(t, undefined, (attempt, _transport, _receive, fail) => {
+		if (attempt === 1) {
+			fail(new Error('startup failed'));
+		}
+	});
+	f.scheduler.update(document());
+	await Promise.resolve();
+	assert.equal(f.workers.length, 2);
+	assert.ok(f.workers[0].disposed);
+	const cancel = f.scheduler.request('hover', document().uri, {});
+	cancel.cancel();
+	await assert.rejects(cancel.promise, /cancelled/);
+	const task = f.scheduler.request('definition', document().uri, {});
+	f.workers[0].receive({ type: 'ready' });
+	assert.deepEqual(f.workers[1].jobs, []);
+	await f.scheduler.dispose();
+	await assert.rejects(task.promise, /shut down/);
+	f.ready();
+	assert.ok(f.workers[1].disposed);
+	assert.equal(vi.getTimerCount(), 0);
+});
+
+test('startup distinguishes synchronous backend failures from a persistent worker creation failure', async (t) => {
+	const f = fixture(t, undefined, (_attempt, _transport, _receive, _fail, backend) => {
+		if (backend === 'automatic') {
+			throw new CompilerBackendFailure('compiler failed');
+		}
+		throw new Error('worker creation failed');
+	});
+	f.scheduler.update(document());
+	assert.deepEqual(
+		f.workers.map((w) => w.backend),
+		['automatic', 'automatic', 'typescript6', 'typescript6'],
+	);
+	assert.equal(f.fallbacks.length, 1);
+	assert.equal(f.pauses.length, 1);
+	await assert.rejects(f.scheduler.request('rename', document().uri, {}).promise, /paused/);
+	f.tick(300000);
+	assert.equal(f.workers.length, 4);
+	assert.equal(vi.getTimerCount(), 0);
+});
+
+test('startup handles a synchronous post failure and replays disk changes', async (t) => {
+	const f = fixture(t, undefined, (attempt, transport) => {
+		if (attempt === 1) {
+			transport.post = () => {
+				throw new Error('post failed');
+			};
+		}
+	});
+	f.scheduler.update(document());
+	const changes = [{ uri: 'file:///widget.ts', type: 2 as const }];
+	f.scheduler.changedFiles(changes);
+	const task = f.scheduler.request('hover', document().uri, {});
+	f.ready();
+	await assert.rejects(task.promise, /post failed/);
+	assert.ok(f.workers[0].disposed);
+	f.ready();
+	f.tick(150);
+	assert.deepEqual(f.workers[1].jobs[0].fileChanges, changes);
+});
+
+test('startup retries only live queued requests when the replacement is immediately ready', async (t) => {
+	const f = fixture(t, undefined, (attempt, transport, receive) => {
+		if (attempt === 1) {
+			transport.dispose = () => {
+				throw new Error('dispose failed');
+			};
+		} else {
+			receive({ type: 'ready' });
+		}
+	});
+	f.scheduler.update(document());
+	const cancelled = f.scheduler.request('hover', document().uri, {});
+	const task = f.scheduler.request('definition', document().uri, {});
+	const result = task.promise.catch((error: Error) => error);
+	f.workers[0].fail(new Error('worker initialization failed'));
+	cancelled.cancel();
+	await assert.rejects(cancelled.promise, /cancelled/);
+	const jobs = f.workers[1].jobs;
+	assert.deepEqual(
+		jobs.map((job) => job.operation),
+		['definition'],
+	);
+	f.finish(jobs[0], 'definition');
+	assert.equal(await result, 'definition');
+	await f.scheduler.dispose();
+	assert.deepEqual(
+		f.errors.map((e) => e.message),
+		['worker initialization failed', 'dispose failed'],
+	);
+	assert.equal(vi.getTimerCount(), 0);
+});
+
+test('diagnostic sweeps send each overlay once, then only changed text until membership changes', (t) => {
+	const f = fixture(t);
+	const docs = Array.from({ length: 50 }, (_, i) => ({
+		...document('file:///peer-' + i + '.ts'),
+		text: 'x'.repeat(20 * 1024),
+	}));
+	for (const doc of docs) {
+		f.scheduler.update(doc);
+	}
+	f.ready();
+
+	function sweep() {
+		const jobs = f.workers.at(-1)!.jobs;
+		const start = jobs.length;
+		f.tick(500);
+		for (let i = 0; i < docs.length; i++) {
+			f.finish(jobs[start + i]);
+		}
+		const work = jobs.slice(start);
+		assert.equal(work.length, docs.length);
+		const sent = work.flatMap((job) => job.documents);
+		assert.ok(sent.length <= docs.length);
+		return sent;
+	}
+
+	assert.deepEqual(sweep(), docs);
+	f.scheduler.changedFiles([{ uri: 'file:///disk.ts', type: 2 }]);
+	assert.deepEqual(sweep(), []);
+	for (const version of [2, 3, 4]) {
+		docs[7] = document(docs[7].uri, version);
+		f.scheduler.update(docs[7]);
+	}
+	assert.deepEqual(sweep(), [docs[7]]);
+	f.scheduler.close(docs.pop()!.uri);
+	assert.deepEqual(sweep(), docs);
+	f.workers[0].fail(new Error('worker exited'));
+	f.ready();
+	assert.deepEqual(sweep(), docs);
+});
+
+test('same-version reopen with different text and preempted analysis synchronize once', async (t) => {
+	const f = fixture(t);
+	const doc = document();
+	f.scheduler.update(doc);
+	f.ready();
+	f.tick(150);
+	const jobs = f.workers[0].jobs;
+	f.scheduler.close(doc.uri);
+	const current = { ...doc, text: 'replacement' };
+	f.scheduler.update(current);
+	f.finish(jobs[0], [], true);
+	f.tick(150);
+	assert.deepEqual(jobs[1].documents, [current]);
+	const task = f.scheduler.request('hover', doc.uri, {});
+	f.finish(jobs[1], [], true);
+	f.finish(jobs[2], 'current');
+	assert.deepEqual(jobs[2].documents, []);
+	assert.equal(await task.promise, 'current');
 });
