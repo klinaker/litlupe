@@ -7,7 +7,7 @@ import type { LitLupeConfig } from '../analyze/litlupe-config.js';
 import {
 	compileCliFiles,
 	requiredCliCompilerOptions,
-	readLitLupeConfigFromTsConfig,
+	resolveCliInputs,
 } from '../analyze/typescript6-compiler.js';
 import { TypeScript71Project } from '../analyze/typescript71-project.js';
 
@@ -30,8 +30,6 @@ function nearestTsConfig() {
 }
 
 function openNativeProject(files: string[], base: string | undefined, debug?: boolean) {
-	// Inherit compiler options, but let the CLI globs determine root files, including
-	// JavaScript and files excluded by the project's own include/exclude patterns.
 	try {
 		return new TypeScript71Project({
 			fileName: join(process.cwd(), `.litlupe-${process.pid}.json`),
@@ -64,12 +62,13 @@ export function withCliProject(
 	run: (project: CliProject) => boolean,
 ): boolean {
 	const base = nearestTsConfig();
-	const project = files.length ? openNativeProject(files, base, debug) : undefined;
+	const inputs = resolveCliInputs(files, base);
+	const project = files.length ? openNativeProject(inputs.rootNames, base, debug) : undefined;
 	if (!project) {
 		if (debug) {
 			console.log('Using TypeScript 6');
 		}
-		return run(compileCliFiles(files, base));
+		return run(compileCliFiles(inputs));
 	}
 	try {
 		if (debug) {
@@ -78,9 +77,8 @@ export function withCliProject(
 		return run({
 			compiler: project.compiler,
 			files,
-			// TS7 retains only plugin names. Let the TS6 config parser resolve custom
-			// fields and extends precedence only for projects using a legacy Lit plugin.
-			config: project.hasLitLupePlugin ? readLitLupeConfigFromTsConfig(base) : undefined,
+			// TS7 retains only plugin names. Read custom fields from the parsed config.
+			config: project.hasLitLupePlugin ? inputs.config : undefined,
 		});
 	} finally {
 		project.dispose();

@@ -9,7 +9,7 @@ import {
 	TypeScript6CompilerOperation as WcaTypeScript6CompilerOperation,
 } from '@litlupe/web-component-analyzer';
 import { createRequire } from 'module';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 import {
 	toSimpleType,
 	isAssignableToSimpleTypeKind,
@@ -31,7 +31,6 @@ import type {
 	CompilerTypeInfo,
 	BindingComparisonOptions,
 } from './compiler-interface.js';
-import type { LitLupeConfig } from './litlupe-config.js';
 import type * as AnalyzerContextTypes from './litlupe-context.js';
 
 import { GenericTypeViews } from './generic-type.js';
@@ -974,10 +973,8 @@ function defaultCompilerOptions(): CompilerOptions {
 /**
  * Returns compiler options to be used
  */
-function getCompilerOptions(configFile: string | undefined): CompilerOptions {
+function getCompilerOptions(compilerOptions: CompilerOptions | undefined): CompilerOptions {
 	const { ModuleResolutionKind } = bundledTypeScript();
-	// Get compiler options from files
-	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
 
 	// If we found existing compiler options, merged "required compiler options" into it.
 	if (compilerOptions != null) {
@@ -997,39 +994,37 @@ function getCompilerOptions(configFile: string | undefined): CompilerOptions {
 	return defaultCompilerOptions();
 }
 
-/**
- * Resolves "tsconfig.json" file and returns its CompilerOptions
- */
-function resolveTsConfigCompilerOptions(
-	configFile: string | undefined,
-): CompilerOptions | undefined {
+function resolveTsConfig(configFile: string | undefined) {
 	if (!configFile) {
 		return undefined;
 	}
 	const { parseJsonConfigFileContent, sys, readConfigFile } = bundledTypeScript();
 	const { config } = readConfigFile(configFile, sys.readFile);
-	if (config) {
-		return parseJsonConfigFileContent(config, sys, dirname(configFile)).options;
-	}
-	return undefined;
+	return config ? parseJsonConfigFileContent(config, sys, dirname(configFile)) : undefined;
 }
 
-export function readLitLupeConfigFromTsConfig(
-	configFile: string | undefined,
-): Partial<LitLupeConfig> | undefined {
-	const compilerOptions = resolveTsConfigCompilerOptions(configFile);
-	return compilerOptions == null
-		? undefined
-		: readLitLupeConfigFromCompilerOptions(compilerOptions);
+export function resolveCliInputs(files: string[], configFile: string | undefined) {
+	const parsed = resolveTsConfig(configFile);
+	// Keep ambient declarations in the program without expanding the CLI's diagnostic scope.
+	const declarations =
+		parsed?.fileNames.filter((file) =>
+			file.endsWith('.ts') ? basename(file).includes('.d.') : /\.d\.[cm]ts$/.test(file),
+		) ?? [];
+	return {
+		files,
+		// Preserve overload order even when a declaration is also selected explicitly.
+		rootNames: [...new Set([...declarations, ...files])],
+		options: parsed?.options,
+		config: parsed && readLitLupeConfigFromCompilerOptions(parsed.options),
+	};
 }
 
-export function compileCliFiles(filePaths: string[], configFile: string | undefined) {
+export function compileCliFiles(inputs: ReturnType<typeof resolveCliInputs>) {
 	const ts = bundledTypeScript();
-	const options = getCompilerOptions(configFile);
-	const program = ts.createProgram(filePaths, options);
+	const program = ts.createProgram(inputs.rootNames, getCompilerOptions(inputs.options));
 	return {
 		compiler: new TypeScript6Compiler(ts, () => program),
-		config: readLitLupeConfigFromCompilerOptions(options),
-		files: filePaths.filter((file) => program.getSourceFile(file) != null),
+		config: inputs.config,
+		files: inputs.files.filter((file) => program.getSourceFile(file) != null),
 	};
 }
