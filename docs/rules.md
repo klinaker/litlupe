@@ -27,13 +27,12 @@ Each rule can have severity of `off`, `warning` or `error`. You can toggle rules
 
 | Rule                                                                      | Description                                                                                                                                                                                                                                        | Severity normal | Severity strict |
 | :------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------- |
-| [no-invalid-boolean-binding](#no-invalid-boolean-binding)                 | Disallow boolean attribute bindings on non-boolean types.                                                                                                                                                                                          | error           | error           |
 | [no-expressionless-property-binding](#no-expressionless-property-binding) | Disallow property bindings without an expression.                                                                                                                                                                                                  | error           | error           |
 | [no-noncallable-event-binding](#no-noncallable-event-binding)             | Disallow event listener bindings with a noncallable type.                                                                                                                                                                                          | error           | error           |
 | [no-boolean-in-attribute-binding](#no-boolean-in-attribute-binding)       | Disallow attribute bindings with a boolean type.                                                                                                                                                                                                   | error           | error           |
 | [no-complex-attribute-binding](#no-complex-attribute-binding)             | Disallow attribute bindings with a complex type.                                                                                                                                                                                                   | error           | error           |
 | [no-nullable-attribute-binding](#no-nullable-attribute-binding)           | Disallow attribute bindings with nullable types such as "null" or "undefined". This rule is off by default in both normal and strict configurations. It is not needed in newer versions of Lit, but can still be configured explicitly if desired. | off             | off             |
-| [no-incompatible-type-binding](#no-incompatible-type-binding)             | Disallow incompatible type in bindings.                                                                                                                                                                                                            | error           | error           |
+| [no-incompatible-type-binding](#no-incompatible-type-binding)             | Check binding types, including boolean bindings on non-boolean attributes.                                                                                                                                                                         | error           | error           |
 | [no-invalid-directive-binding](#no-invalid-directive-binding)             | Disallow using built-in directives in unsupported bindings.                                                                                                                                                                                        | error           | error           |
 | [no-unintended-mixed-binding](#no-unintended-mixed-binding)               | Disallow mixed value bindings where a character `'`, `"`, `}` or `/` is unintentionally included in the binding.                                                                                                                                   | warning         | warning         |
 
@@ -246,22 +245,6 @@ html`<input name=${val} />`;
 
 Be aware that many checks involving analyzing bindings will work better in Typescript files because we have more information about the values being bound.
 
-#### no-invalid-boolean-binding
-
-It never makes sense to use the boolean attribute binding on a non-boolean type.
-
-The following example is considered a warning:
-
-```js
-html`<input ?type="${'button'}" />`;
-```
-
-The following example is not considered a warning:
-
-```js
-html`<input ?disabled="${isDisabled}" />`;
-```
-
 #### no-expressionless-property-binding
 
 Because of how `lit-html` [parses bindings internally](https://github.com/lit/lit/issues/843) you cannot use the property binding without an expression.
@@ -359,6 +342,13 @@ html`<input value="${ifDefined(maybeNull === null ? undefined : maybeNull)}" />`
 ```
 
 #### no-incompatible-type-binding
+
+A boolean binding (`?`) toggles an attribute's presence. Use it for boolean attributes such as `disabled`. For attributes such as `type`, supply a value with a regular binding.
+
+```js
+html`<input ?type="${true}" />`; // Error. The type attribute expects an input type.
+html`<input type="${'button'}" ?disabled="${isDisabled}" />`;
+```
 
 Generic custom-element parameters are inferred from bindings on each tag and reused for related members, including setter write types and callbacks. Native TypeScript types preserve branded and structural compatibility, including merged declarations. Shared and recursive type graphs terminate during inference, and nullable source unions retain all alternatives.
 
@@ -576,3 +566,9 @@ css`
 	}
 `;
 ```
+
+### Deprecated settings
+
+#### no-invalid-boolean-binding
+
+LitLupe accepts this setting for compatibility and ignores its value. You can remove it without changing diagnostics. [no-incompatible-type-binding](#no-incompatible-type-binding) controls boolean binding checks along with other binding type checks. Disabling it turns off all of those checks.

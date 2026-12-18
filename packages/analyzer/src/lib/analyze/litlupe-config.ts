@@ -40,9 +40,14 @@ export type LitLupeRuleId =
 	| 'no-legacy-attribute'
 	| 'no-missing-element-type-definition';
 
+type RuleSetting = LitLupeRuleSeverity | [LitLupeRuleSeverity];
+
 export type LitLupeRules = Partial<
-	Record<LitLupeRuleId, LitLupeRuleSeverity | [LitLupeRuleSeverity]>
->;
+	Record<Exclude<LitLupeRuleId, 'no-invalid-boolean-binding'>, RuleSetting>
+> & {
+	/** @deprecated This setting has no effect. Use no-incompatible-type-binding for binding type checks. */
+	'no-invalid-boolean-binding'?: RuleSetting;
+};
 
 /**
  * The values of this map are tuples where 1st element is

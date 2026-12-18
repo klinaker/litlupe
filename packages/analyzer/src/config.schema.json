@@ -122,6 +122,13 @@
 					"no-unknown-tag-name"
 				]
 			},
+			"properties": {
+				"no-invalid-boolean-binding": {
+					"deprecated": true,
+					"description": "Deprecated. This setting has no effect. Use no-incompatible-type-binding for binding type checks.",
+					"allOf": [{ "$ref": "#/properties/rules/additionalProperties" }]
+				}
+			},
 			"additionalProperties": {
 				"anyOf": [
 					{

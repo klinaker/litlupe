@@ -40,6 +40,7 @@ export async function cli(): Promise<void> {
 	}, {} as LitLupeRules);
 
 	if (config.help) {
+		const activeRules = ALL_RULE_IDS.filter((id) => id !== 'no-invalid-boolean-binding');
 		console.log(`
 
   Usage
@@ -59,7 +60,7 @@ export async function cli(): Promise<void> {
     --strict              Enable strict mode. This changes the default ruleset.
     --rules.___ SEVERITY  Enable or disable a rule (example: --rules.no-unknown-tag-name off).
                           Severity can be: "off" | "warn" | "error". The possible rules are:
-                          ${ALL_RULE_IDS.map((ruleName) => `o  ${ruleName}`).join('\n                          ')}
+                          ${activeRules.map((ruleName) => `o  ${ruleName}`).join('\n                          ')}
 
   Examples
     litlupe src
