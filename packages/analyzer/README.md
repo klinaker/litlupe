@@ -50,7 +50,7 @@ Run `npx litlupe --help` for the full list of options and rules. Key CLI flags:
 Install the optional compiler under the `typescript-7.1` alias (matching `peerDependencies["typescript-7.1"]` in `package.json`):
 
 ```sh
-npm install -D @litlupe/analyzer typescript-7.1@npm:typescript@7.1.1-rc
+npm install -D @litlupe/analyzer typescript-7.1@npm:typescript@7.1.2
 ```
 
 The CLI uses `typescript-7.1` automatically when present and falls back to TypeScript 6 if it is unavailable or rejects the project configuration. Run with `--debug` to see which compiler was selected. CLI globs select input files even when a parent `tsconfig.json` excludes them.
