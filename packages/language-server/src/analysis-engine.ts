@@ -37,6 +37,7 @@ export class AnalysisEngine {
 	private context: DefaultLitLupeContext;
 	private analyzer: LitLupe;
 	private config: LitLupeConfig = makeConfig({});
+	// Key overlays by compiler input, but keep the editor URI on the document for LSP results.
 	private readonly documents = new Map<string, TextDocument>();
 	private cancelled: () => boolean = () => false;
 	private configKey = '';
@@ -99,7 +100,7 @@ export class AnalysisEngine {
 		const overlays = new Map<string, string | null>();
 		const changedFiles: string[] = [];
 		if (!incremental) {
-			const current = new Set(documents.map((document) => document.uri));
+			const current = new Set(documents.map((document) => document.inputUri ?? document.uri));
 			for (const uri of this.documents.keys()) {
 				if (!current.has(uri)) {
 					overlays.set(fileURLToPath(uri), null);
@@ -109,18 +110,19 @@ export class AnalysisEngine {
 			}
 		}
 		for (const document of documents) {
-			if (this.documents.get(document.uri)?.getText() !== document.text) {
-				changedFiles.push(fileURLToPath(document.uri));
+			const input = document.inputUri ?? document.uri;
+			if (this.documents.get(input)?.getText() !== document.text) {
+				changedFiles.push(fileURLToPath(input));
 			}
 			this.documents.set(
-				document.uri,
+				input,
 				TextDocument.create(document.uri, document.languageId, document.version, document.text),
 			);
 		}
 		// A config rejection can switch to a fresh backend during this operation.
 		// It needs the complete current set, including unchanged unsaved peers.
-		for (const document of this.documents.values()) {
-			overlays.set(fileURLToPath(document.uri), document.getText());
+		for (const [input, document] of this.documents) {
+			overlays.set(fileURLToPath(input), document.getText());
 		}
 		return { overlays, changedFiles };
 	}
@@ -217,25 +219,28 @@ export class AnalysisEngine {
 		return inProgram ? { document, fileName } : undefined;
 	}
 
-	private documentForFile(fileName: string): TextDocument | undefined {
+	private documentForFile(fileName: string, forEdit = false): TextDocument | undefined {
 		const uri = pathToFileURL(fileName).href;
 		const opened =
 			this.documents.get(uri) ??
 			Array.from(this.documents.values()).find(
 				(doc) => pathToFileURL(fileURLToPath(doc.uri)).href === uri,
 			);
-		if (opened != null) {
-			return opened;
-		}
 		const text = this.backend.compiler.withOperation((operation) => {
 			const file = operation.sourceFile(fileName);
 			return file == null ? undefined : operation.fileInfo(file).text;
 		});
-		if (text != null) {
+		if (opened != null) {
+			// A version is only meaningful for offsets computed against that exact text.
+			return opened.getText() === text ? opened : undefined;
+		}
+		if (!forEdit && text != null) {
 			return TextDocument.create(uri, 'typescript', 0, text);
 		}
 		try {
-			return TextDocument.create(uri, 'typescript', 0, readFileSync(fileName, 'utf8'));
+			// Closed targets have no LSP version and disk notifications can arrive late.
+			const disk = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
+			return forEdit && disk !== text ? undefined : TextDocument.create(uri, 'typescript', 0, disk);
 		} catch {
 			return undefined;
 		}
@@ -264,8 +269,10 @@ export class AnalysisEngine {
 		return translateCodeActions(
 			fixes,
 			opened.fileName,
-			(fileName) => this.documentForFile(fileName),
-			params.documentChanges ? (uri) => this.documents.get(uri)?.version ?? null : undefined,
+			(fileName) => this.documentForFile(fileName, true),
+			params.documentChanges
+				? (uri) => this.documents.values().find((doc) => doc.uri === uri)?.version ?? null
+				: undefined,
 		);
 	}
 

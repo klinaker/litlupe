@@ -289,7 +289,10 @@ export class ProjectScheduler {
 		const previous = this.sent;
 		this.sent = current;
 		const incremental =
-			current.length === previous.length && current.every((doc, i) => doc.uri === previous[i].uri);
+			current.length === previous.length &&
+			current.every(
+				(doc, i) => doc.uri === previous[i].uri && doc.inputUri === previous[i].inputUri,
+			);
 		const documents = incremental
 			? current.filter((doc, i) => {
 					const old = previous[i];

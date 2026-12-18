@@ -200,7 +200,9 @@ export function startLitLanguageServer(
 			const input = inputs?.get(key);
 			if (input && owner !== project) {
 				// Compilers can name the same workspace file through a symlink.
-				result.push(input === file ? snapshot : { ...snapshot, uri: pathToFileURL(input).href });
+				result.push(
+					input === file ? snapshot : { ...snapshot, inputUri: pathToFileURL(input).href },
+				);
 			}
 		}
 		return result;

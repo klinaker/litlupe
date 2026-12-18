@@ -192,7 +192,7 @@ export function translateDefinition(
 			? []
 			: [
 					{
-						uri: pathToFileURL(target.fileName).href,
+						uri: document.uri,
 						range: rangeFromOffsets(document, target.range.start, target.range.end),
 					},
 				];

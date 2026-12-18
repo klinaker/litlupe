@@ -13,6 +13,8 @@ export type Operation =
 
 export interface DocumentSnapshot {
 	uri: string;
+	/** Compiler path when the importing project uses a symlink to the editor document. */
+	inputUri?: string;
 	version: number;
 	languageId: string;
 	text: string;

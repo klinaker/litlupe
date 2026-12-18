@@ -1,9 +1,9 @@
 import type { TestContext } from 'vitest';
-import type { CodeAction, Diagnostic, TextEdit } from 'vscode-languageserver/node';
+import type { CodeAction, Diagnostic, Location, TextEdit } from 'vscode-languageserver/node';
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -243,7 +243,151 @@ for (const backend of ['typescript6', 'automatic'] as const) {
 		);
 	}
 }
+
+async function openServer(t: TestContext, dir: string, compilerBackend: string) {
+	const stdio = startStdioClient();
+	t.onTestFinished(() => stdio.dispose());
+	const { client } = stdio;
+	const backends = new Set<string>();
+	client.onNotification('litlupe/project', ({ backend }) => {
+		if (backend) {
+			backends.add(backend);
+		}
+	});
+	await client.sendRequest('initialize', {
+		processId: null,
+		rootUri: pathToFileURL(dir).href,
+		capabilities: {
+			experimental: { litlupe: 1 },
+			workspace: { workspaceEdit: { documentChanges: true } },
+		},
+		initializationOptions: { compilerBackend, strict: true },
+	});
+	await client.sendNotification('initialized', {});
+	const open = async (document: DocumentSnapshot) => {
+		const ready = stdio.nextDiagnostics(document.uri);
+		await client.sendNotification('textDocument/didOpen', { textDocument: document });
+		const { diagnostics } = await ready;
+		assert.deepEqual(
+			[...backends],
+			[compilerBackend === 'automatic' ? 'typescript71' : compilerBackend],
+		);
+		return diagnostics;
+	};
+	return { ...stdio, open };
+}
+
 for (const compilerBackend of ['typescript6', 'automatic'] as const) {
+	test(`${compilerBackend} drops edits when disk has changed ahead of the watcher`, (t) => {
+		const { config, app, element, name, path } = fixture(t, 'ts');
+		const engine = new AnalysisEngine(config, () => {}, compilerBackend);
+		t.onTestFinished(() => engine.dispose());
+		const run = (op: 'diagnostics' | 'codeAction', params: unknown) =>
+			engine.run(op, params, [app], { strict: true }, () => false);
+		const diagnostic = (run('diagnostics', { uri: app.uri }) as Diagnostic[])[2];
+		const edits = () => {
+			const fixes = run('codeAction', {
+				textDocument: { uri: app.uri },
+				range: diagnostic.range,
+				context: { diagnostics: [diagnostic] },
+			}) as CodeAction[];
+			return fixes.filter((fix) => fix.edit?.changes?.[element.uri]);
+		};
+		assert.equal(edits().length, 2);
+		writeFileSync(path(name), '// changed on disk\n' + element.text);
+		assert.deepEqual(edits(), []);
+	});
+
+	test.for(['./nested/widget', './linked'])(
+		`stdio ${compilerBackend} locates and edits an unsaved nested class imported via %s`,
+		{ timeout: 30_000 },
+		async (specifier, t) => {
+			const dir = mkdtempSync(join(tmpdir(), 'litlupe-nested-'));
+			t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+			mkdirSync(join(dir, 'nested'));
+			writeFileSync(
+				join(dir, 'tsconfig.json'),
+				'{"files":["app.ts"],"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler"}}',
+			);
+			writeFileSync(join(dir, 'nested/tsconfig.json'), '{}');
+
+			function file(name: string, text: string) {
+				const path = join(dir, name);
+				writeFileSync(path, text);
+				return { uri: pathToFileURL(path).href, languageId: 'typescript', version: 1, text };
+			}
+
+			const app = file(
+				'app.ts',
+				`import "${specifier}"; ` + 'html`<x-widget .numItems=${42}></x-widget>`;',
+			);
+			const widget = file(
+				'nested/widget.ts',
+				'export class Widget extends HTMLElement {}\ncustomElements.define("x-widget", Widget);\n',
+			);
+			if (specifier === './linked') {
+				symlinkSync(join(dir, 'nested/widget.ts'), join(dir, 'linked.ts'));
+			}
+			const { client, open, shutdown } = await openServer(t, dir, compilerBackend);
+			const [diagnostic] = await open(app);
+			assert.equal(diagnostic.source, 'litlupe(no-unknown-property)');
+			await open(widget);
+			const prefix = '// ' + 'unsaved '.repeat(12) + '\n';
+			const start = { line: 0, character: 0 };
+			const current = TextDocument.create(widget.uri, widget.languageId, 8, prefix + widget.text);
+			await client.sendNotification('textDocument/didChange', {
+				textDocument: { uri: widget.uri, version: current.version },
+				contentChanges: [{ range: { start, end: start }, text: prefix }],
+			});
+			const textDocument = { uri: app.uri };
+			const locations = await client.sendRequest<Location[]>('textDocument/definition', {
+				textDocument,
+				position: { line: 0, character: app.text.indexOf('x-widget') + 1 },
+			});
+			assert.equal(locations.length, 1);
+			assert.equal(locations[0].uri, widget.uri);
+			assert.equal(current.getText(locations[0].range), 'Widget');
+
+			const fixes = await client.sendRequest<CodeAction[]>('textDocument/codeAction', {
+				textDocument,
+				range: diagnostic.range,
+				context: { diagnostics: [diagnostic] },
+			});
+			const applied = (title: string) => {
+				const fix = fixes.find((action) => action.title === title);
+				const changes = fix?.edit?.documentChanges;
+				assert.equal(changes?.length, 1, JSON.stringify(fixes));
+				const [change] = changes;
+				assert.ok('textDocument' in change);
+				assert.deepEqual(change.textDocument, { uri: widget.uri, version: current.version });
+				return TextDocument.applyEdits(current, change.edits as TextEdit[]);
+			};
+			assert.equal(
+				applied("Add getter and setter 'numItems: number' to Widget"),
+				prefix +
+					widget.text.replace(
+						'{}',
+						`{
+  #numItems: number | undefined;
+
+  get numItems() {
+    return this.#numItems;
+  }
+
+  set numItems(value: number | undefined) {
+    this.#numItems = value;
+  }
+}`,
+					),
+			);
+			assert.equal(
+				applied("Document property 'numItems: number' on Widget"),
+				prefix + '/**\n * @prop {Number} numItems\n */\n' + widget.text,
+			);
+			await shutdown();
+		},
+	);
+
 	test(
 		`stdio ${compilerBackend} edits the versioned unsaved Lit class in one action`,
 		{ timeout: 30_000 },
@@ -252,21 +396,7 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 			element.uri = element.uri.replace('/element.ts', '/%65lement.ts');
 			element.version = 7;
 			element.text = '// unsaved\n' + element.text;
-			const stdio = startStdioClient();
-			t.onTestFinished(() => stdio.dispose());
-			const { client } = stdio;
-			await client.sendRequest('initialize', {
-				processId: null,
-				rootUri: pathToFileURL(dir).href,
-				capabilities: { workspace: { workspaceEdit: { documentChanges: true } } },
-				initializationOptions: { compilerBackend, strict: true },
-			});
-			await client.sendNotification('initialized', {});
-			const open = async (document: DocumentSnapshot) => {
-				const ready = stdio.nextDiagnostics(document.uri);
-				await client.sendNotification('textDocument/didOpen', { textDocument: document });
-				return (await ready).diagnostics;
-			};
+			const { client, open, shutdown, nextDiagnostics } = await openServer(t, dir, compilerBackend);
 			await open(element);
 			const before = await open(app);
 			assert.equal(before.length, 3);
@@ -293,14 +423,14 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 						'  @property({ attribute: false })\n  accessor numItems: number | undefined;\n  //',
 					),
 			);
-			const ready = stdio.nextDiagnostics(app.uri);
+			const ready = nextDiagnostics(app.uri);
 			await client.sendNotification('textDocument/didChange', {
 				textDocument: { uri: element.uri, version: element.version },
 				contentChanges: [{ text: element.text }],
 			});
 			assert.deepEqual((await ready).diagnostics, before.slice(0, 2));
 			assert.deepEqual(await request(), []);
-			await stdio.shutdown();
+			await shutdown();
 		},
 	);
 
