@@ -1,6 +1,6 @@
 package io.github.litlupe
 
-import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.notification.NotificationAction
@@ -11,7 +11,6 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
@@ -60,7 +59,8 @@ internal fun VFileEvent.affectsDiscovery(inScope: (String) -> Boolean): Boolean 
 internal class Projects(
     private val project: Project,
 ) : Disposable {
-    private val bundle = PluginManagerCore.getPlugin(PluginId.getId("io.github.litlupe"))?.pluginPath?.resolve("server")
+    private val bundle =
+        (javaClass.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.pluginPath?.resolve("server")
     private val cache = ConcurrentHashMap<Path, Optional<Installation>>()
     private val clients = ConcurrentHashMap<Installation, LitLspClientDescriptor>()
     private val warnings = ConcurrentHashMap.newKeySet<String>()
