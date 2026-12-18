@@ -16,12 +16,16 @@ import com.intellij.openapi.ui.popup.util.PopupUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.platform.lsp.impl.features.completion.LspCompletionObject;
 import com.intellij.refactoring.rename.Renamer;
+import com.intellij.ui.components.JBHtmlPane;
+import com.intellij.util.ui.UIUtil;
 
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
+import javax.swing.text.BadLocationException;
 import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.KeyboardFocusManager;
+import java.awt.Window;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Objects;
@@ -51,6 +55,19 @@ public final class EditorProbe {
             .filter(info -> info.getDescription() != null)
             .map(info -> info.getStartOffset() + ".." + info.getEndOffset() + " " + info.getDescription())
             .collect(Collectors.joining("\n"));
+    }
+
+    public static boolean showsTooltip(String message) throws BadLocationException {
+        for (var window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            for (var pane : UIUtil.uiTraverser(window).filter(JBHtmlPane.class)) {
+                if (!pane.isShowing()) continue;
+                // IDEA inserts zero-width spaces after slashes to allow line breaks.
+                var text = pane.getText(0, pane.getDocument().getLength()).replace("\u200B", "");
+                if (text.contains(message)) return true;
+            }
+        }
+        return false;
     }
 
     public static String documentText(String path) {

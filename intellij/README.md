@@ -93,8 +93,8 @@ Use the [editor test prerequisites](#editor-end-to-end-tests) and the original b
 
 ```sh
 signed=build/distributions/litlupe-1.0.1-signed.zip
-./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.0
+./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.3
 ./release.sh verify "$signed"
 ```
 
-Supply both properties together. The runner verifies a copy of the signed ZIP, installs it in an isolated IDEA profile, compares its installed files with the checkout build and runs the same editor scenarios against the exact published server version. Each scenario records the archive digest, npm sources and package integrity in `versions.txt`. Compare the final verified digest with that record before uploading. The harness uses JetBrains Starter and does not exercise the plugin manager trust dialog.
+Supply both properties together. The startup test checks the implicit closure diagnostic introduced in 1.0.3. The runner verifies a copy of the signed ZIP, installs it in an isolated IDEA profile, compares its installed files with the checkout build and runs the same editor scenarios against the exact published server version. Each scenario records the archive digest, npm sources and package integrity in `versions.txt`. Compare the final verified digest with that record before uploading. The harness uses JetBrains Starter and does not exercise the plugin manager trust dialog.

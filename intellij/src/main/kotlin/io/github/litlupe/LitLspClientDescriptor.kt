@@ -8,8 +8,17 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspClientDescriptor
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
+import com.intellij.platform.lsp.api.customization.LspCustomization
+import com.intellij.platform.lsp.api.customization.LspDiagnosticsSupport
+import com.intellij.xml.util.XmlStringUtil
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.ConfigurationItem
+import org.eclipse.lsp4j.Diagnostic
+
+internal object LitDiagnosticsSupport : LspDiagnosticsSupport() {
+    override fun getTooltip(diagnostic: Diagnostic): String =
+        XmlStringUtil.wrapInHtml(XmlStringUtil.escapeString(getMessage(diagnostic)))
+}
 
 internal class LitLspClientDescriptor(
     project: Project,
@@ -20,6 +29,11 @@ internal class LitLspClientDescriptor(
         private set
 
     override fun isSupportedFile(file: VirtualFile) = project.service<Projects>().supports(file, installation)
+
+    override val lspCustomization =
+        object : LspCustomization() {
+            override val diagnosticsCustomizer = LitDiagnosticsSupport
+        }
 
     override fun createCommandLine(): GeneralCommandLine {
         check(TrustedProjects.isProjectTrusted(project) && project.service<LitLupeSettings>().model.enabled)
