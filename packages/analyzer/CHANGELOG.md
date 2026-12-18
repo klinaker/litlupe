@@ -6,7 +6,7 @@
 
 - Use the nearest tsconfig's declaration files in focused CLI checks so bindings keep their project types when checking only changed files.
 
-- Use the IntelliJ bundle’s native compiler even when Node runs under Rosetta. Fall back to TypeScript 6 if the compiler is missing or lacks execute permission.
+- Use the native compiler bundled for the IDE architecture. Fall back to TypeScript 6 if the compiler is missing or lacks execute permission.
 
 - Allow `null` and `undefined` in native `slot` attribute bindings when the parent accepts the default slot or has no declared slots.
 

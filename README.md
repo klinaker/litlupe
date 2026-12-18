@@ -1,6 +1,6 @@
 # LitLupe
 
-Type checking and language intelligence for Lit templates and Web Components. Requires Node.js 24 or 26 on Linux or macOS.
+Type checking and language intelligence for Lit templates and Web Components. Requires Node.js 24 or 26 on Linux or macOS (Apple Silicon).
 
 LitLupe builds on [JackRobards’ fork](https://github.com/JackRobards/lit-analyzer) of [Rune Mehlsen’s lit-analyzer](https://github.com/runem/lit-analyzer). It is independently maintained and unaffiliated with the Lit team.
 
@@ -18,7 +18,7 @@ A pnpm workspace with four ESM-only npm packages plus an IntelliJ plugin:
 
 ### IntelliJ IDEA Ultimate & WebStorm
 
-Install [**LitLupe**](./intellij) once in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2027.1. Starting with plugin 1.1.0, the language server is included. Support for 2027.1 is provisional until a preview build is available for testing.
+Install [**LitLupe**](./intellij) in IntelliJ IDEA Ultimate or WebStorm 2026.1.4–2027.1 on macOS ARM64 (Apple Silicon), Linux ARM64 or Linux x64. Starting with plugin 1.1.0, the language server is included. Support for 2027.1 is provisional until a preview build is available for testing.
 
 Open a trusted project containing `tsconfig.json` or `jsconfig.json` and a JS or TS file. LitLupe supplies template diagnostics, completions, hover, definitions, rename, and quick fixes, including missing imports. Keep the IDE's TypeScript service enabled for ordinary code, signature help, highlighting, and formatting. No `tsconfig.json` plugin entry or compiler change is required.
 

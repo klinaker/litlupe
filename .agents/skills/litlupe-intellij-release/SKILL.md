@@ -1,6 +1,6 @@
 ---
 name: litlupe-intellij-release
-description: Prepare, build, sign or verify LitLupe IntelliJ plugin releases for macOS and Linux. Stop before Marketplace upload.
+description: Prepare, build, sign or verify LitLupe IntelliJ plugin releases for macOS ARM64, Linux ARM64 and Linux x64. Stop before Marketplace upload.
 ---
 
 # Release LitLupe for IntelliJ
@@ -15,7 +15,7 @@ Follow the requested phases. A full IntelliJ release includes native builds, loc
 
 ## Build and sign
 
-Follow [Distribution](../../../intellij/README.md#distribution) from that SHA. Build on each matching macOS and Linux host (ARM64 and x64). Keep the original unsigned build on each host for comparison.
+Follow [Distribution](../../../intellij/README.md#distribution) from that SHA. Build only for macOS ARM64 (Apple Silicon), Linux ARM64 and Linux x64 on matching hosts. Keep the original unsigned build on each host for comparison.
 
 Use local hosts where available. For missing targets, use standard GitHub-hosted runners on a temporary workflow branch. Check out the exact release SHA and keep each hosted job running through local signing and acceptance testing. Ask before incurring charges.
 

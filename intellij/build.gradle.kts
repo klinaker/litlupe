@@ -1,5 +1,7 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginTask
+import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginVariantsTask
+import org.jetbrains.intellij.platform.gradle.tasks.PreparePluginVariantTask
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import java.util.UUID
@@ -127,7 +129,8 @@ tasks.withType<PrepareSandboxTask>().configureEach {
     dependsOn(buildServer, installServer)
     into("litlupe/server") {
         from("../LICENSE.md")
-        from(serverStage.map { it.dir("node_modules") }) {
+        // The JavaScript dependencies are common to both installs.
+        from(serverStage.map { it.dir("linux/node_modules") }) {
             into("node_modules")
             exclude("@litlupe/**", "@typescript/typescript-*/**", "**/.*", "**/*.map", "**/test/**", "**/tests/**")
             exclude("typescript/lib/_tsc.js", "typescript/lib/*/diagnosticMessages.generated.json")
@@ -145,7 +148,6 @@ tasks.withType<PrepareSandboxTask>().configureEach {
 val platforms =
     mapOf(
         "mac_arm64" to "darwin-arm64",
-        "mac_x86_64" to "darwin-x64",
         "linux_arm64" to "linux-arm64",
         "linux_x86_64" to "linux-x64",
     )
@@ -154,12 +156,13 @@ intellijPlatform.nativeVariants {
     enabled = true
     for ((target, platform) in platforms) {
         val pkg = "node_modules/@typescript/typescript-$platform"
+        val compiler = serverStage.map { it.dir("${platform.substringBefore('-')}/$pkg") }
         val stage =
             tasks.register<Sync>("stageCompiler_$target") {
                 dependsOn(installServer)
                 into(layout.buildDirectory.dir("native/$target"))
-                from(serverStage.map { it.dir(pkg) }) { into("server/$pkg") }
-                from(serverStage.map { it.file("$pkg/package.json") }) {
+                from(compiler) { into("server/$pkg") }
+                from(compiler.map { it.file("package.json") }) {
                     into("server/node_modules/typescript-7.1")
                     rename { "litlupe-platform.json" }
                 }
@@ -170,10 +173,16 @@ intellijPlatform.nativeVariants {
     }
 }
 
+// The platform plugin registers tasks for every OS and CPU combination.
+tasks.withType<PreparePluginVariantTask>().configureEach {
+    enabled = name.removePrefix("preparePluginVariant_") in platforms
+}
+
 tasks.withType<BuildPluginTask>().configureEach {
-    // Keep the base ZIP and the plugin's implicit Windows targets out of distributions.
-    if (name.removePrefix("buildPluginVariants_") !in platforms) {
+    if (name == "buildPlugin") {
         destinationDirectory.set(layout.buildDirectory.dir("intermediates/unsupported"))
+    } else {
+        enabled = name.removePrefix("buildPluginVariants_") in platforms
     }
     filesMatching("**/@typescript/*/lib/tsc") {
         permissions { unix("755") }
@@ -184,6 +193,11 @@ val archives =
     platforms.keys.associateWith { target ->
         tasks.named<Zip>("buildPluginVariants_$target").flatMap { it.archiveFile }
     }
+
+tasks.named<BuildPluginVariantsTask>("buildPluginVariants") {
+    setDependsOn(archives.values)
+    archiveFiles.setFrom(archives.values)
+}
 
 val hostOs = if (System.getProperty("os.name").startsWith("Mac")) "mac" else "linux"
 val hostArch = if (System.getProperty("os.arch") in listOf("arm64", "aarch64")) "arm64" else "x86_64"
@@ -229,7 +243,7 @@ fun inspectJar(
 }
 
 tasks.register("inspectZip") {
-    dependsOn(archives.values)
+    dependsOn("buildPluginVariants")
     val pluginName = "litlupe-${project.version}"
     doLast {
         val modules = "litlupe/server/node_modules"

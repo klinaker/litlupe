@@ -2,7 +2,7 @@
 
 TypeScript 6 language service (`tsserver`) plugin that adds type checking and code completion to lit-html templates.
 
-Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 || ^26` on Linux or macOS.
+Requires **TypeScript 6.x** (`peerDependencies`: `>=6.0.0 <7`) and Node.js `^24 || ^26` on Linux or macOS (Apple Silicon).
 
 For LSP editors (including IntelliJ IDEA / WebStorm) or TypeScript 7 projects, use [`@litlupe/language-server`](https://github.com/klinaker/litlupe/tree/main/packages/language-server). For CLI / CI checks, use [`@litlupe/analyzer`](https://github.com/klinaker/litlupe/tree/main/packages/analyzer). Use one Lit editor provider per session.
 

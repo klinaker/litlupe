@@ -2,11 +2,11 @@
 
 Standalone Language Server Protocol (LSP) executable (`litlupe-lsp`) providing type checking and language intelligence for Lit templates and Web Components.
 
-Requires Node.js `^24 || ^26` on Linux or macOS. Supports TypeScript 6, TypeScript 7, and JavaScript projects (`tsconfig.json` or `jsconfig.json`).
+Requires Node.js `^24 || ^26` on Linux or macOS (Apple Silicon). Supports TypeScript 6, TypeScript 7, and JavaScript projects (`tsconfig.json` or `jsconfig.json`).
 
 ## Installation
 
-The [IntelliJ plugin](https://github.com/klinaker/litlupe#editor-setup) includes the server starting with plugin 1.1.0. Install the npm package for other LSP clients or to override the bundled server.
+The [IntelliJ plugin](https://github.com/klinaker/litlupe#editor-setup) includes the server starting with plugin 1.1.0 on macOS ARM64 (Apple Silicon), Linux ARM64 and Linux x64. Install the npm package for other LSP clients or to override the bundled server.
 
 ```sh
 npm install -D @litlupe/language-server
