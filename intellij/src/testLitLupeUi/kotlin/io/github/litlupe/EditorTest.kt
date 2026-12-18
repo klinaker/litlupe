@@ -90,34 +90,26 @@ sealed class EditorTest(
         (session.root.parent / "versions.txt").copyTo(report / "versions.txt")
         session.runScenario(project, report) { processes ->
             driver = this
-            session.fixtures.scenario(input, report) {
-                check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
-                app = awaitAppEditor(1.minutes)
-                waitFor(
-                    "LitLupe TypeScript 7.1 project at $project",
-                    1.minutes,
-                    pollInterval,
-                    getter = {
-                        withReadAction(
-                            EDT,
-                        ) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) }
-                    },
-                    checker = { it == "typescript71" },
-                )
-                println("LitLupe reports TypeScript 7.1 at $project")
-                actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
-                // A TS file can schedule a second indexing pass for node_modules.
-                app = awaitAppEditor(5.minutes)
-                check(app.getDocument().getText() == original.getValue("app.ts")) { "Stale editor for $project" }
-                processes.verify(project)
-                if (input != Fixture.COMPLETION) awaitDiagnostics()
-                test()
+            timed("Scenario") {
+                session.fixtures.scenario(input, report) {
+                    check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
+                    app = timed("Open editor") { awaitAppEditor(1.minutes) }
+                    timed("Backend wait") { awaitBackend(app, project) }
+                    println("LitLupe reports TypeScript 7.1 at $project")
+                    actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
+                    // A TS file can schedule a second indexing pass for node_modules.
+                    app = timed("Recheck editor") { awaitAppEditor(5.minutes) }
+                    check(app.getDocument().getText() == original.getValue("app.ts")) { "Stale editor for $project" }
+                    processes.verify(project)
+                    if (input != Fixture.COMPLETION) awaitDiagnostics()
+                    test()
+                }
             }
         }
     }
 
     protected fun reopenApp() {
-        app = driver.awaitAppEditor(operationTimeout)
+        app = timed("Reopen editor") { driver.awaitAppEditor(operationTimeout) }
     }
 
     private fun Driver.awaitAppEditor(timeout: Duration): Editor {
@@ -155,7 +147,7 @@ sealed class EditorTest(
         }
 
     protected fun action(id: String) {
-        driver.invokeAction(id, component = editorComponent())
+        timed("Invoke $id") { driver.invokeAction(id, component = editorComponent()) }
         actions.appendText("$id\n")
     }
 
@@ -172,8 +164,10 @@ sealed class EditorTest(
     protected fun withFocusedEditor(block: () -> Unit) =
         reserveDisplay().use {
             val component = editorComponent()
-            waitFor("app.ts has focus", operationTimeout, pollInterval) {
-                driver.withContext(EDT) { utility<Probe>().focus(component) }
+            timed("Focus editor") {
+                waitFor("app.ts has focus", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<Probe>().focus(component) }
+                }
             }
             block()
         }
@@ -185,13 +179,15 @@ sealed class EditorTest(
     ) = withFocusedEditor {
         action(actionId)
         val items =
-            waitFor(
-                "popup option $label",
-                operationTimeout,
-                pollInterval,
-                getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
-                checker = { it != null },
-            )
+            timed("Popup $actionId") {
+                waitFor(
+                    "popup option $label",
+                    operationTimeout,
+                    pollInterval,
+                    getter = { driver.withContext(EDT) { utility<Probe>().choose(label) } },
+                    checker = { it != null },
+                )
+            }
         actions.appendText("Choosing $label from $items\n")
         println("Choosing $label")
         // The probe defers acceptance so modal rename can open. Keep focus until the edit lands.
@@ -223,51 +219,69 @@ sealed class EditorTest(
         accepts: (String) -> Boolean,
     ) {
         val messages =
-            waitFor(
-                description,
-                operationTimeout,
-                pollInterval,
-                getter = { driver.withReadAction(EDT) { utility<DiagnosticProbe>().diagnostics(app) } },
-                checker = accepts,
-            )
+            timed("Diagnostics") {
+                waitFor(
+                    description,
+                    operationTimeout,
+                    pollInterval,
+                    getter = { driver.withReadAction(EDT) { utility<DiagnosticProbe>().diagnostics(app) } },
+                    checker = accepts,
+                )
+            }
         println("Verified diagnostics: $messages")
         actions.appendText("Verified diagnostics:\n$messages\n")
     }
 
-    protected fun checkFiles(expected: Map<String, String>) {
-        val changed = session.fixtures.expect(input, expected)
-        waitFor(
-            "app.ts editor contents",
-            operationTimeout,
-            pollInterval,
-            getter = { app.getDocument().getText() },
-            checker = { it == expected.getValue("app.ts") },
-        )
-        // Cross-file fixes and their Undo/Redo leave app.ts untouched.
-        for (name in changed - "app.ts") {
+    protected fun checkFiles(expected: Map<String, String>) =
+        timed("Save and verify") {
+            val changed = session.fixtures.expect(input, expected)
             waitFor(
-                "$name document contents",
+                "app.ts editor contents",
                 operationTimeout,
                 pollInterval,
-                getter = { driver.withReadAction(EDT) { utility<Probe>().documentText((src / name).toString()) } },
-                checker = { it == expected.getValue(name) },
+                getter = { app.getDocument().getText() },
+                checker = { it == expected.getValue("app.ts") },
             )
+            // Cross-file fixes and their Undo/Redo leave app.ts untouched.
+            for (name in changed - "app.ts") {
+                waitFor(
+                    "$name document contents",
+                    operationTimeout,
+                    pollInterval,
+                    getter = { driver.withReadAction(EDT) { utility<Probe>().documentText((src / name).toString()) } },
+                    checker = { it == expected.getValue(name) },
+                )
+            }
+            // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
+            driver.withContext(EDT) { utility<Probe>().saveDocuments() }
+            actions.appendText("Save documents\n")
+            waitFor(
+                "saved source tree",
+                operationTimeout,
+                pollInterval,
+                getter = { savedSources(src) },
+                checker = { it == expected },
+            )
+            session.fixtures.verify(report, justSaved = input)
+            // Let highlighting and XML intentions see each document version before Undo or Redo.
+            val file = app.getVirtualFile()
+            waitFor("analysis of saved app.ts", operationTimeout, pollInterval) {
+                driver.isCodeAnalysisFinished(file = file)
+            }
         }
-        // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
-        driver.withContext(EDT) { utility<Probe>().saveDocuments() }
-        actions.appendText("Save documents\n")
-        waitFor(
-            "saved source tree",
-            operationTimeout,
-            pollInterval,
-            getter = { savedSources(src) },
-            checker = { it == expected },
-        )
-        session.fixtures.verify(report, justSaved = input)
-        // Let highlighting and XML intentions see each document version before Undo or Redo.
-        val file = app.getVirtualFile()
-        waitFor("analysis of saved app.ts", operationTimeout, pollInterval) {
-            driver.isCodeAnalysisFinished(file = file)
-        }
-    }
+}
+
+private fun Driver.awaitBackend(
+    app: Editor,
+    project: Path,
+) {
+    waitFor(
+        "LitLupe TypeScript 7.1 project at $project",
+        1.minutes,
+        pollInterval,
+        getter = {
+            withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) }
+        },
+        checker = { it == "typescript71" },
+    )
 }

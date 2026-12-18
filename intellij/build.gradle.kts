@@ -1,6 +1,8 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import java.util.UUID
 import java.util.zip.ZipFile
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.5.0"
@@ -163,6 +165,7 @@ val releaseZip = providers.gradleProperty("releaseZip").orNull?.let { file(it).a
 val serverVersion = providers.gradleProperty("serverVersion").orNull
 require((releaseZip == null) == (serverVersion == null)) { "Supply both -PreleaseZip and -PserverVersion" }
 
+val uiTimings = file("build/ide-e2e-timings.tsv")
 val prepareIdeFixture =
     tasks.register<Exec>("prepareIdeFixture") {
         workingDir = rootDir.parentFile
@@ -170,10 +173,21 @@ val prepareIdeFixture =
         if (releaseZip != null) {
             args(releaseZip, requireNotNull(serverVersion))
         }
+        lateinit var start: TimeMark
+        doFirst {
+            uiTimings.parentFile.mkdirs()
+            uiTimings.writeText(listOf("scope", "operation", "elapsed_ms").joinToString("\t", postfix = "\n"))
+            start = TimeSource.Monotonic.markNow()
+        }
+        doLast {
+            val ms = start.elapsedNow().inWholeMilliseconds
+            logger.lifecycle("IDE E2E [Suite] Prepare fixture: $ms ms")
+            uiTimings.appendText(listOf("Suite", "Prepare fixture", ms).joinToString("\t", postfix = "\n"))
+        }
         finalizedBy(cleanIdeFixture)
     }
 intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
-    version = uiIdeVersion
+    // Use the build SDK for the harness. Starter downloads the IDE selected below.
     task {
         dependsOn("inspectZip", uiProbeJar, prepareIdeFixture)
         if (releaseZip != null) {
@@ -182,6 +196,7 @@ intellijPlatformTesting.testIdeUi.register("testLitLupeUi") {
         systemProperty("litlupe.ide.version", uiIdeVersion)
         systemProperty("litlupe.ide.channel", uiIdePreview?.substringBefore('-') ?: "release")
         systemProperty("litlupe.fixture", fixtureDir.resolve("project"))
+        systemProperty("litlupe.timings", uiTimings)
         systemProperty(
             "litlupe.probe",
             uiProbeJar

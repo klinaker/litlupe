@@ -25,11 +25,13 @@ class RenameTest : EditorTest(Fixture.RENAME) {
                 println("Project rename from $tag")
                 at(tag, 5)
                 choose("RenameElement", "Rename Lit element across project") {
-                    driver.ui.dialog(title = "Rename Lit element across project") {
-                        val input = textField()
-                        check(input.text == "save-button")
-                        input.text = "save-confirm"
-                        driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+                    timed("Confirm rename") {
+                        driver.ui.dialog(title = "Rename Lit element across project") {
+                            val input = textField()
+                            check(input.text == "save-button")
+                            input.text = "save-confirm"
+                            driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+                        }
                     }
                     checkFiles(renamed)
                 }
@@ -55,8 +57,10 @@ class StartupTest : EditorTest(Fixture.STARTUP) {
             at("<p>Items", 1)
             withFocusedEditor {
                 action("ShowErrorDescription")
-                waitFor("literal HTML tags in the diagnostic tooltip", operationTimeout, pollInterval) {
-                    driver.withContext(EDT) { utility<DiagnosticProbe>().showsTooltip(message) }
+                timed("Tooltip wait") {
+                    waitFor("literal HTML tags in the diagnostic tooltip", operationTimeout, pollInterval) {
+                        driver.withContext(EDT) { utility<DiagnosticProbe>().showsTooltip(message) }
+                    }
                 }
                 actions.appendText("Verified tooltip: $message\n")
             }
@@ -79,11 +83,13 @@ class NavigationTest : EditorTest(Fixture.NAVIGATION) {
                 action("GotoDeclaration")
                 val offset = button.indexOf(declaration)
                 check(offset >= 0)
-                waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
-                    driver.withContext(EDT) {
-                        val target = manager.getSelectedTextEditor() ?: return@withContext false
-                        Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
-                            target.getCaretModel().getOffset() == offset
+                timed("Declaration wait") {
+                    waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
+                        driver.withContext(EDT) {
+                            val target = manager.getSelectedTextEditor() ?: return@withContext false
+                            Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
+                                target.getCaretModel().getOffset() == offset
+                        }
                     }
                 }
                 reopenApp()
@@ -107,8 +113,10 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
     private fun chooseBusy() {
         action("CodeCompletion")
         try {
-            waitFor("busy completion", operationTimeout, pollInterval) {
-                driver.withContext(EDT) { utility<Probe>().selectCompletion(app, "busy") }
+            timed("Completion wait") {
+                waitFor("busy completion", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<Probe>().selectCompletion(app, "busy") }
+                }
             }
         } finally {
             val entries = driver.withContext(EDT) { utility<Probe>().completions(app) }
@@ -240,10 +248,12 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                 expected: Map<String, String>,
             ) {
                 // IDEA asks for confirmation because the command changed another file.
-                driver.invokeAction("\$$name", now = false, component = editorComponent())
-                driver.ui.dialog(title = name) {
-                    val ok = okButton.component
-                    driver.withContext(EDT) { utility<Probe>().confirm(ok) }
+                timed("Confirm $name") {
+                    driver.invokeAction("\$$name", now = false, component = editorComponent())
+                    driver.ui.dialog(title = name) {
+                        val ok = okButton.component
+                        driver.withContext(EDT) { utility<Probe>().confirm(ok) }
+                    }
                 }
                 actions.appendText("Confirmed $name\n")
                 verify(expected)
