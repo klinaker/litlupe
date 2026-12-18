@@ -1,5 +1,11 @@
 # LitLupe changelog
 
+## 1.0.4 — 2026-12-18
+
+- **Analyzer** — A new quick fix can add a getter, setter and private field for an unknown property binding on a plain `HTMLElement`. Native `slot` bindings now accept `null` and `undefined` when the parent accepts the default slot or declares no slots.
+- **CLI** — Checks of individual files now include declaration files from the nearest TypeScript project, so checking only changed files preserves project types.
+- **Analyzer and language server** — The native compiler is now stable TypeScript 7.1.2. The IntelliJ bundle selects the compiler for the IDE architecture even when Node runs under Rosetta. LitLupe falls back to TypeScript 6 if the compiler is missing or cannot be executed.
+
 ## 1.0.3 — 2026-12-17
 
 All four npm packages now ship together at the same version. Upgrade the package you use directly to get matching LitLupe dependencies, including the missing-import fix from 1.0.1.

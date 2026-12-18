@@ -1,5 +1,12 @@
 # @litlupe/ts-plugin
 
+## 1.0.4
+
+### Patch Changes
+
+- Updated dependencies:
+  - @litlupe/analyzer@1.0.4
+
 ## 1.0.3
 
 - Load the plugin through native ESM while keeping the callable CommonJS entry point for TypeScript 6 `tsserver`.

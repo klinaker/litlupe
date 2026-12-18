@@ -1,5 +1,22 @@
 # @litlupe/analyzer
 
+## 1.0.4
+
+### Patch Changes
+
+- Use the nearest tsconfig's declaration files in focused CLI checks so bindings keep their project types when checking only changed files.
+
+- Use the IntelliJ bundle’s native compiler even when Node runs under Rosetta. Fall back to TypeScript 6 if the compiler is missing or lacks execute permission.
+
+- Allow `null` and `undefined` in native `slot` attribute bindings when the parent accepts the default slot or has no declared slots.
+
+- Offer a quick fix that adds a getter, setter and private field for an unknown property binding on a plain HTMLElement.
+
+- Update the optional analyzer compiler and the bundled language server compiler to stable TypeScript 7.1.2.
+
+- Updated dependencies:
+  - @litlupe/web-component-analyzer@1.0.4
+
 ## 1.0.3
 
 - Prefer public package exports and project aliases in missing-import quick fixes. Offer an edit only when TypeScript resolves the import to the file that registers the custom element.
