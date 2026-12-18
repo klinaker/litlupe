@@ -44,7 +44,6 @@ import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.zip.ZipFile
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.div
@@ -87,7 +86,7 @@ internal class IdeExtension : BeforeEachCallback {
 internal class IdeSession : AutoCloseable {
     val root: Path = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
     val fixtures = FixtureSources(root)
-    private val processes = ServerProcesses(Fixture.entries.map { root / it.path })
+    private val processes by lazy { ServerProcesses(root, requireNotNull(context).paths.pluginsDir) }
     private val failures = ConcurrentLinkedQueue<String>()
     private val report = Path.of("build/ide-e2e-results/IDEA-${UUID.randomUUID()}").createDirectories()
     private var failed = false
@@ -258,37 +257,7 @@ private fun createContext(
 }
 
 internal val pluginArchive: Path =
-    Path.of(System.getProperty("litlupe.release.zip", System.getProperty("path.to.build.plugin")))
-
-private fun IDETestContext.verifyRelease() {
-    // Bind the installed JARs to the unsigned build from this checkout, including searchable options.
-    ZipFile(System.getProperty("path.to.build.plugin")).use { build ->
-        val jars =
-            build
-                .entries()
-                .asSequence()
-                .filterNot { it.isDirectory }
-                .toList()
-        check(jars.isNotEmpty())
-        val installed = sourcesInPlugin(paths.pluginsDir.resolve("litlupe"))
-        check(installed == jars.map { paths.pluginsDir.resolve(it.name) }.toSet()) { "Unexpected release files" }
-        for (jar in jars) {
-            val file = paths.pluginsDir.resolve(jar.name)
-            check(file.toFile().readBytes().contentEquals(build.getInputStream(jar).readBytes())) {
-                "Installed ${jar.name} differs from the current build"
-            }
-            println("Confirmed release payload: ${jar.name}")
-        }
-    }
-}
-
-private fun sourcesInPlugin(root: Path) =
-    root
-        .toFile()
-        .walkTopDown()
-        .filter { it.isFile }
-        .map { it.toPath() }
-        .toSet()
+    Path.of(System.getProperty("litlupe.release.zip", System.getProperty("litlupe.build.zip")))
 
 private fun IDETestContext.configureIde(): DriverOptions {
     // Keep unrelated activation errors, including slow SQL run configuration registration, out of idea.log.
@@ -303,7 +272,9 @@ private fun IDETestContext.configureIde(): DriverOptions {
             "com.jetbrains.plugins.webDeployment",
             "com.intellij.microservices.jvm",
         )
-    if (System.getProperty("litlupe.release.zip") != null) verifyRelease()
+    if (System.getProperty("litlupe.release.zip") != null) {
+        verifyRelease(Path.of(System.getProperty("litlupe.build.zip")), paths.pluginsDir)
+    }
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
     // On first shutdown, IU-263 can try to persist the Windows-only profiler on macOS.

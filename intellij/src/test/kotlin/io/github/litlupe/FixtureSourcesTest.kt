@@ -16,6 +16,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.nio.file.FileSystems
 import java.nio.file.Path
 import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
@@ -36,12 +37,30 @@ class FixtureSourcesTest {
     @Before fun prepare() {
         check(Path.of("src/testLitLupeUi/fixture").toFile().copyRecursively(root.toFile()))
         (root / "node_modules/@litlupe/language-server/lib").createDirectories().resolve("cli.js").writeText("server")
+        (root / "package.json").writeText("""{"devDependencies":{"@litlupe/language-server":"1.0.3"}}""")
         fixtures = FixtureSources(root)
+    }
+
+    @Test fun releaseMustMatchBuildFilesAndContents() {
+        val build = root / "build.zip"
+        FileSystems.newFileSystem(build, mapOf("create" to "true")).use { zip ->
+            (zip.getPath("/litlupe/server").createDirectories() / "tsc").writeText("compiler")
+        }
+        val compiler = (root / "litlupe/server").createDirectories() / "tsc"
+        compiler.writeText("compiler")
+        verifyRelease(build, root)
+        compiler.writeText("compileX")
+        assertThrows(IllegalStateException::class.java) { verifyRelease(build, root) }
+        compiler.writeText("compiler")
+        (compiler.parent / "extra").writeText("")
+        assertThrows(IllegalStateException::class.java) { verifyRelease(build, root) }
     }
 
     @Test fun pristineCopiesIncludeIndependentServerPackages() {
         assertTrue(".busi=" in (src(STARTUP) / "app.ts").readText())
         assertEquals(sources(Path.of("src/testLitLupeUi/fixture/src")), sources(src(RENAME)))
+        assertTrue(PACKAGE !in (root / "package.json").readText())
+        assertTrue(PACKAGE in (root / RENAME.path / "package.json").readText())
         val server = "node_modules/@litlupe/language-server/lib/cli.js"
         (root / server).writeText("changed")
         for (input in Fixture.entries - STARTUP) assertEquals("server", (root / input.path / server).readText())

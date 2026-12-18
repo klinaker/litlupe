@@ -1,10 +1,12 @@
 package io.github.litlupe
 
 import java.io.UncheckedIOException
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import kotlin.io.path.appendText
+import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.div
 import kotlin.io.path.isDirectory
@@ -13,10 +15,32 @@ import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
 import kotlin.io.path.writeText
 
-fun sources(dir: Path) =
-    Files.walk(dir).use { paths ->
-        paths.filter { !it.isDirectory() }.toList().associate { it.relativeTo(dir).pathString to Files.readString(it) }
+private fun files(
+    dir: Path,
+    base: Path = dir,
+) = Files.walk(dir).use { paths ->
+    paths.filter { !it.isDirectory() }.toList().associateBy { it.relativeTo(base).pathString }
+}
+
+fun sources(dir: Path) = files(dir).mapValues { it.value.readText() }
+
+// Bind the installed release to this checkout's unsigned build, including searchable options.
+internal fun verifyRelease(
+    build: Path,
+    plugins: Path,
+) {
+    FileSystems.newFileSystem(build).use { zip ->
+        val expected = files(zip.getPath("/"))
+        val installed = files(plugins / "litlupe", plugins)
+        check(expected.isNotEmpty() && installed.keys == expected.keys) { "Unexpected release files" }
+        for ((name, file) in expected) {
+            check(Files.mismatch(file, installed.getValue(name)) == -1L) {
+                "Installed $name differs from the current build"
+            }
+        }
+        println("Confirmed ${expected.size} installed release files")
     }
+}
 
 // IDEA can remove a safe-write backup during either Files.walk or readString.
 // Retry the whole snapshot. A backup that stays on disk must still fail equality.
@@ -115,6 +139,8 @@ internal class FixtureSources(
                 check((root / path).toFile().copyRecursively((root / input.path / path).toFile()))
             }
         }
+        // The root must use the bundle even with an undeclared server in node_modules.
+        Path.of("src/testLitLupeUi/fixture/package.json").copyTo(root / "package.json", overwrite = true)
     }
 
     private fun src(input: Fixture) = root / input.path / "src"

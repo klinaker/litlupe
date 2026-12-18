@@ -27,18 +27,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v6
+      - &setup-java
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6
+      - &setup-gradle
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
-      - run: ./gradlew check
+      - &setup-pnpm
+        uses: pnpm/action-setup@v6
+      - &setup-node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: pnpm
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: ./gradlew check inspectZip
         working-directory: intellij
+      - name: Test the bundled language server outside the checkout
+        run: |
+          host=(intellij/build/distributions/litlupe-*-linux-x86_64.zip)
+          test "${#host[@]}" = 1
+          unzip -q "${host[0]}" -d "$RUNNER_TEMP"
+          export LITLUPE_SERVER_SCRIPT="$RUNNER_TEMP/litlupe/server/node_modules/@litlupe/language-server/lib/cli.js"
+          pnpm --filter @litlupe/language-server test test/stdio.test.ts test/rename.test.ts
+      - name: Check compiler selection and startup failure in the extracted plugin
+        run: |
+          cd "$RUNNER_TEMP/litlupe/server"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { chmodSync } from 'node:fs';
+          import { TypeScript71Project, typescript71Executable } from '@litlupe/analyzer/typescript71';
+          // A local Node interpreter can have a different architecture from the IDE.
+          Object.defineProperty(process, 'arch', { value: 'arm64' });
+          const executable = process.cwd() + '/node_modules/@typescript/typescript-linux-x64/lib/tsc';
+          assert.equal(typescript71Executable(), executable);
+          chmodSync(executable, 0o644);
+          assert.throws(() => new TypeScript71Project('tsconfig.json'), { code: 'EACCES' });
+          JS
 
   ide-preview:
     runs-on: ubuntu-latest
@@ -46,9 +79,7 @@ jobs:
     outputs:
       targets: ${{ steps.preview.outputs.targets }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - *checkout
       - run: python3 -m unittest discover -s scripts -p test_idea_preview.py
       - id: preview
         name: Find a newer IDEA EAP or RC
@@ -76,22 +107,12 @@ jobs:
     # Keep failures visible in the job and summary during the advisory rollout.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.x
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *setup-java
+      - *setup-gradle
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - name: Run LitLupe in IDEA
         env:
           ORG_GRADLE_PROJECT_uiIdePreview: ${{ matrix.target != 'stable' && matrix.target || '' }}
@@ -154,15 +175,11 @@ jobs:
             && '[{"ide":"current"}, {"ide":"IU-2026.2"}, {"ide":"WS-2026.1.4"}, {"ide":"WS-2026.2"}]'
             || '[]') }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-home-cache-excludes: ${{ env.GRADLE_CACHE_EXCLUDES }}
+      - *checkout
+      - *setup-java
+      - *setup-gradle
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - run: ./gradlew verifyPlugin -PverifyIde=${{ matrix.ide }}
         working-directory: intellij

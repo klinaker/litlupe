@@ -22,8 +22,6 @@ if [[ $# == 3 ]]; then
   cd "$root/project"
   package="@litlupe/language-server@$version"
 else
-  echo "Building the server and its workspace dependencies"
-  pnpm --filter '@litlupe/language-server...' run build
   echo "Packing workspace dependencies"
   mkdir -p "$root/tarballs"
   pnpm --filter '@litlupe/language-server...' pack --pack-destination "$root/tarballs" > "$root/pack.log" || { cat "$root/pack.log"; exit 1; }
