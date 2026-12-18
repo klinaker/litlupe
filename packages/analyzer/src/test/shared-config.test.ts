@@ -7,6 +7,7 @@ import { expect, it, onTestFinished } from 'vitest';
 import { readConfig, mergeConfig, makeConfig } from '../../lib/config.js';
 import schema from '../../lib/config.schema.json' with { type: 'json' };
 import { ALL_RULE_IDS } from '../lib/analyze/litlupe-config.js';
+import { resolveCliInputs } from '../lib/analyze/typescript6-compiler.js';
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'lit-config-'));
@@ -119,6 +120,53 @@ it('prefers TypeScript 7.1 for standalone globs and preserves inherited plugin s
 
 	write({ rules: { 'no-unknown-tag-name': 'off' } });
 	expect(run().status).toBe(0);
+});
+
+it('keeps declaration order and custom extensions when a declaration is selected', () => {
+	const { root } = fixture();
+	const config = join(root, 'tsconfig.json');
+	const declarations = ['z.d.ts', 'a.d.ts', 'assets.d.properties.ts', 'x.d.mts', 'y.d.cts'];
+	writeFileSync(config, JSON.stringify({ files: [...declarations, 'other.ts'] }));
+	const view = join(root, 'view.ts');
+	const { rootNames } = resolveCliInputs([view, join(root, 'a.d.ts')], config);
+	// Reordering overloads can change the return type of a binding.
+	expect(rootNames).toEqual([...declarations.map((file) => join(root, file)), view]);
+});
+
+it.each([
+	['esnext', '7.1'],
+	['es5', '6'],
+])('uses project declarations for focused CLI checks targeting %s', (target, version) => {
+	const { root, nested } = fixture();
+	writeFileSync(
+		join(root, 'tsconfig.json'),
+		JSON.stringify({ compilerOptions: { target }, include: ['*.ts'] }),
+	);
+	writeFileSync(
+		join(root, 'messages.d.ts'),
+		"declare module '*.properties' { export default function t(key: string): string; }",
+	);
+	writeFileSync(join(root, 'other.ts'), 'html`<other-widget></other-widget>`;');
+	writeFileSync(
+		join(nested, 'example.ts'),
+		`import t from './messages.properties';
+		declare const enabled: boolean;
+		const action = enabled ? { label: t('loading') } : undefined;
+		export const view = html\`<input .value=\${action?.label} />\`;`,
+	);
+	const result = spawnSync(
+		process.execPath,
+		[resolve('cli.js'), 'example.ts', '--strict', '--debug'],
+		{
+			cwd: nested,
+			encoding: 'utf8',
+		},
+	);
+	expect(result.stdout).toContain(`Using TypeScript ${version}`);
+	expect(result.stdout).toContain('Analyzing 1 file...');
+	expect(result.stdout).toMatch(/action\?\.label.*no-incompatible-type-binding/s);
+	expect(result.stdout).not.toContain('other-widget');
+	expect(result.status).toBe(1);
 });
 
 it('uses TypeScript 6 when TypeScript 7.1 rejects the project options', () => {

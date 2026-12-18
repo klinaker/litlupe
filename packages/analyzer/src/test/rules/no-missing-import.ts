@@ -9,7 +9,7 @@ import type { TestFile } from '../helpers/compile-files.js';
 import { DefaultLitLupeContext } from '../../lib/analyze/default-litlupe-context.js';
 import { makeConfig } from '../../lib/analyze/litlupe-config.js';
 import { LitLupe } from '../../lib/analyze/litlupe.js';
-import { compileCliFiles } from '../../lib/analyze/typescript6-compiler.js';
+import { compileCliFiles, resolveCliInputs } from '../../lib/analyze/typescript6-compiler.js';
 import { TypeScript71Project } from '../../lib/analyze/typescript71-project.js';
 import { getDiagnostics, getCodeFixesAtRange } from '../helpers/analyze.js';
 import { hasDiagnostic, hasNoDiagnostics } from '../helpers/assert.js';
@@ -322,7 +322,8 @@ tsTest('applies verified workspace exports, package imports, paths and relative 
 		const project =
 			getCurrentCompilerBackend() === 'typescript71' ? new TypeScript71Project(config) : undefined;
 		try {
-			const compiler = project?.compiler ?? compileCliFiles(files, config).compiler;
+			const compiler =
+				project?.compiler ?? compileCliFiles(resolveCliInputs(files, config)).compiler;
 			const context = new DefaultLitLupeContext({ compiler });
 			context.updateConfig(makeConfig({ rules: { 'no-missing-import': true } }));
 			const analyzer = new LitLupe(context);
