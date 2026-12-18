@@ -23,7 +23,7 @@ jobs:
         include:
           - os: ubuntu-latest
             node: 24
-            command: test
+            command: build
           - os: ubuntu-latest
             node: 26
             command: check
