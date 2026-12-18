@@ -291,10 +291,18 @@ private fun sourcesInPlugin(root: Path) =
         .toSet()
 
 private fun IDETestContext.configureIde(): DriverOptions {
-    // Avoid Toolbox reconnects, inline ML settings writes and Kubernetes RPC errors during activation.
+    // Keep unrelated activation errors, including slow SQL run configuration registration, out of idea.log.
     PluginConfigurator(this)
         .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line", "com.intellij.kubernetes")
+        .disablePlugins("com.intellij.database")
         .installPluginFromPath(pluginArchive)
+        .disablePlugins(
+            // The fixture uses a local Node.js interpreter and no remote or JVM services.
+            "Docker",
+            "com.jetbrains.gateway",
+            "com.jetbrains.plugins.webDeployment",
+            "com.intellij.microservices.jvm",
+        )
     if (System.getProperty("litlupe.release.zip") != null) verifyRelease()
     val probe = (paths.pluginsDir / "ui-probe/lib").createDirectories()
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
