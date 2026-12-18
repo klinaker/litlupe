@@ -68,12 +68,11 @@ export function isAssignableInAttributeBinding(
 		// Keep this exception scoped to the native attribute and to numeric or
 		// string-valued targets so unrelated attributes do not gain a string
 		// escape hatch.
-		const stepTarget = context.htmlStore.getHtmlAttrTarget(htmlAttr);
 		if (
 			htmlAttr.name === 'step' &&
-			stepTarget != null &&
-			isHtmlMember(stepTarget) &&
-			stepTarget.builtIn === true &&
+			target != null &&
+			isHtmlMember(target) &&
+			target.builtIn === true &&
 			isStepAnyType(typeB, context.operation) &&
 			['number', 'string'].includes(context.operation.typeInfo(typeA).kind)
 		) {
@@ -91,8 +90,19 @@ export function isAssignableInAttributeBinding(
 
 		if (
 			!isAssignableToType(types, context, {
-				compare: (target, value) =>
-					isAssignableToTypeWithStringCoercion(target, value, context.operation),
+				compare: (expected, value) => {
+					// Lit renders nullish slot names as "", selecting the default slot.
+					if (
+						htmlAttr.name === 'slot' &&
+						target?.builtIn &&
+						['null', 'undefined'].includes(context.operation.typeInfo(value).kind)
+					) {
+						const parent = htmlAttr.htmlNode.parent;
+						const slots = parent ? Array.from(context.htmlStore.getAllSlotsForTag(parent)) : [];
+						return slots.length === 0 || slots.some((slot) => slot.name === '');
+					}
+					return isAssignableToTypeWithStringCoercion(expected, value, context.operation);
+				},
 			})
 		) {
 			context.report({

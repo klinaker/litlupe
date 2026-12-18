@@ -439,6 +439,63 @@ html\`<div aria-expanded=\${customIfDef(value)}></div>\`
 	},
 );
 
+tsTest('Nullable slot names select the default slot', () => {
+	const { diagnostics } = getDiagnostics([
+		makeElement({ slots: [''] }),
+		`
+declare const slotName: string | undefined;
+declare const other: string | null;
+html\`<button slot="\${slotName}"></button>
+	<my-element><span slot=\${other}></span></my-element>\``,
+	]);
+	hasNoDiagnostics(diagnostics);
+});
+
+tsTest('Nullable slot names require a default slot when the parent declares slots', () => {
+	const { diagnostics } = getDiagnostics([
+		makeElement({ slots: ['header'] }),
+		'declare const value: "header" | undefined; html`<my-element><span slot=${value}></span></my-element>`',
+	]);
+	hasDiagnostic(diagnostics, 'no-incompatible-type-binding');
+});
+
+tsTest('Nullable slot names still respect the explicit nullable attribute rule', () => {
+	const { diagnostics } = getDiagnostics('html`<span slot=${null}></span>`', {
+		rules: { 'no-nullable-attribute-binding': true },
+	});
+	hasDiagnostic(diagnostics, 'no-nullable-attribute-binding');
+});
+
+tsTest('Nullable slot names do not override a custom slot attribute declaration', () => {
+	const { diagnostics } = getDiagnostics([
+		makeElement({ properties: ['slot!: string'] }),
+		'html`<my-element slot=${undefined}></my-element>`',
+	]);
+	hasDiagnostic(diagnostics, 'no-incompatible-type-binding');
+});
+
+tsTest('Nullable slot names still reject objects', () => {
+	const { diagnostics } = getDiagnostics(
+		'declare const value: HTMLElement | undefined; html`<button slot=${value}></button>`',
+	);
+	hasDiagnostic(diagnostics, 'no-complex-attribute-binding');
+});
+
+for (const [binding, type] of [
+	['<button .slot=${value}></button>', 'string'],
+	['<a href=${value}></a>', 'string'],
+	['<input value=${value}>', 'string'],
+	['<input maxlength=${value}>', 'number'],
+	['<button slot=${value}></button>', 'bigint'],
+]) {
+	tsTest(`Nullable slot exception preserves errors for ${binding}`, () => {
+		const { diagnostics } = getDiagnostics(
+			`declare const value: ${type} | undefined; html\`${binding}\``,
+		);
+		hasDiagnostic(diagnostics, 'no-incompatible-type-binding');
+	});
+}
+
 tsTest('Attribute binding: the native step attribute accepts the special any value', () => {
 	const { diagnostics } = getDiagnostics('html`<input step="any" />`');
 	hasNoDiagnostics(diagnostics);
