@@ -4,10 +4,53 @@ import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-
 import type { Binding } from './binding.js';
 import type { Target } from './target.js';
 
-import { bindingAt, conflictingUse } from './binding.js';
-import { change, converter, indentAt, newline } from './edits.js';
+import { bindingAt, conflictingUse, projectFiles } from './binding.js';
+import { change, converter, indentAt, insertMember, newline } from './edits.js';
 import { reactiveProperty } from './reactive-property.js';
-import { targetFor } from './target.js';
+import { hasSubclassField, targetFor } from './target.js';
+
+// customElements.define reads callbacks on the prototype, which has no private fields.
+const lifecycleCallbacks = new Set([
+	'connectedCallback',
+	'disconnectedCallback',
+	'connectedMoveCallback',
+	'adoptedCallback',
+	'attributeChangedCallback',
+	'formAssociatedCallback',
+	'formDisabledCallback',
+	'formResetCallback',
+	'formStateRestoreCallback',
+]);
+
+function accessors(target: Target, { property, member, type }: Binding): RuleFix | undefined {
+	if (!property || target.style !== 'plain' || lifecycleCallbacks.has(member)) {
+		return;
+	}
+	const { operation: op, node } = target;
+	const fieldType = `${type} | undefined`;
+	const annotation = /\.[cm]?tsx?$/.test(target.file.fileName) ? `: ${fieldType}` : '';
+	// Field initializers can already read or write this property.
+	const edit = insertMember(target, (indent) => [
+		...(annotation ? [] : [`/** @type {${fieldType}} */`]),
+		`#${member}${annotation};`,
+		'',
+		`get ${member}() {`,
+		`${indent}return this.#${member};`,
+		'}',
+		'',
+		`set ${member}(value${annotation}) {`,
+		`${indent}this.#${member} = value;`,
+		'}',
+		...(op.nodes(node, 'members').length ? [''] : []),
+	]);
+	if (!edit) {
+		return;
+	}
+	return {
+		message: `Add getter and setter '${member}: ${type}' to ${target.name}`,
+		actions: [edit],
+	};
+}
 
 function documentBinding(target: Target, binding: Binding): RuleFix | undefined {
 	const { node, operation: op } = target;
@@ -87,6 +130,18 @@ export function declarationFixes(attr: HtmlNodeAttr, context: RuleModuleContext)
 		return [];
 	}
 	const fix =
-		target.style === 'plain' ? documentBinding(target, binding) : reactiveProperty(target, binding);
-	return fix && !conflictingUse(tag, binding, context) ? [fix] : [];
+		target.style === 'lit' ? reactiveProperty(target, binding) : documentBinding(target, binding);
+	if (!fix) {
+		return [];
+	}
+	let implementation = accessors(target, binding);
+	for (const file of projectFiles(context.operation)) {
+		if (conflictingUse(tag, binding, file, context)) {
+			return [];
+		}
+		if (implementation && hasSubclassField(file, binding.member, target)) {
+			implementation = undefined;
+		}
+	}
+	return implementation ? [implementation, fix] : [fix];
 }

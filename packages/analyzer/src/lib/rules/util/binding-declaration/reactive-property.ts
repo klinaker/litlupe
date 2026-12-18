@@ -1,10 +1,9 @@
-import type { CompilerNode } from '../../../analyze/compiler-interface.js';
 import type { RuleFix } from '../../../analyze/types/rule/rule-fix.js';
 import type { Binding } from './binding.js';
 import type { Target } from './target.js';
 
 import { propertyDecorator } from './decorators.js';
-import { change, converter, indentAt, newline } from './edits.js';
+import { converter, insertMember } from './edits.js';
 
 function options(binding: Binding, quote: string) {
 	if (binding.property) {
@@ -22,37 +21,6 @@ function field(binding: Binding, standard: boolean) {
 		return `${prefix}${member} = false;`;
 	}
 	return standard ? `accessor ${member}: ${type} | undefined;` : `${member}?: ${type};`;
-}
-
-function insertMember(target: Target, after: CompilerNode | undefined, lines: string[]) {
-	const {
-		node,
-		file: { text },
-		operation: op,
-	} = target;
-	const nl = newline(text);
-	const heritage = op.nodes(node, 'heritageClauses').at(-1)!;
-	const open = op.end(heritage);
-	const brace = /^\s*\{/.exec(text.slice(open));
-	if (!brace || text[op.end(node) - 1] !== '}') {
-		return;
-	}
-	const start = open + brace[0].length;
-	const first = op.nodes(node, 'members')[0];
-	const base = indentAt(text, op.start(node));
-	const sibling = after ?? first;
-	const indent =
-		(sibling && indentAt(text, op.start(sibling))) || base + (text.includes('\n\t') ? '\t' : '  ');
-	const block = indent + lines.join(nl + indent);
-	const end = after ? op.end(after) : start;
-	const rest = text.slice(end, op.end(node));
-	const trailing = /^[ \t]*(?:\/\/[^\r\n]*)?(?=\r?\n)/.exec(rest);
-	if (trailing) {
-		return change(target, end + trailing[0].length, `${nl}${block}`);
-	}
-	const spaces = /^[ \t]*/.exec(rest)![0].length;
-	const next = rest[spaces] === '}' ? base : indent;
-	return change(target, end, `${nl}${block}${nl}${next}`, end + spaces);
 }
 
 function standardDecorators(target: Target, binding: Binding) {
@@ -80,10 +48,14 @@ export function reactiveProperty(target: Target, binding: Binding): RuleFix | un
 	if (!decorator) {
 		return;
 	}
-	const member = insertMember(target, decorator.after, [
-		`@${decorator.name}({ ${options(binding, decorator.quote)} })`,
-		field(binding, standard),
-	]);
+	const member = insertMember(
+		target,
+		() => [
+			`@${decorator.name}({ ${options(binding, decorator.quote)} })`,
+			field(binding, standard),
+		],
+		decorator.after,
+	);
 	if (!member) {
 		return;
 	}

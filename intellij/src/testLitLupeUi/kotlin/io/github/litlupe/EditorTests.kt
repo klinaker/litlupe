@@ -196,13 +196,22 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
     @Test
     fun declareAcrossFiles() =
         scenario {
-            val documented =
-                original + (
-                    "button.ts" to
-                        original
-                            .getValue("button.ts")
-                            .replaceFirst("changes. */", "changes.\n * @prop {Number} numItems\n */")
-                )
+            val button = original.getValue("button.ts")
+            val accessors =
+                listOf(
+                    "\t#numItems: number | undefined;",
+                    "",
+                    "\tget numItems() {",
+                    "\t\treturn this.#numItems;",
+                    "\t}",
+                    "",
+                    "\tset numItems(value: number | undefined) {",
+                    "\t\tthis.#numItems = value;",
+                    "\t}",
+                ).joinToString("\n")
+            val implemented = original + ("button.ts" to button.replaceFirst("{", "{\n$accessors\n"))
+            val doc = "changes.\n * @prop {Number} numItems\n */"
+            val documented = original + ("button.ts" to button.replaceFirst("changes. */", doc))
             val both =
                 documented + (
                     "panel.ts" to
@@ -226,7 +235,10 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                 }
             }
 
-            fun confirmHistory(name: String) {
+            fun confirmHistory(
+                name: String,
+                expected: Map<String, String>,
+            ) {
                 // IDEA asks for confirmation because the command changed another file.
                 driver.invokeAction("\$$name", now = false, component = editorComponent())
                 driver.ui.dialog(title = name) {
@@ -234,6 +246,7 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                     driver.withContext(EDT) { utility<Probe>().confirm(ok) }
                 }
                 actions.appendText("Confirmed $name\n")
+                verify(expected)
             }
 
             fun applyFix(
@@ -246,13 +259,13 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                 choose("ShowIntentionActions", title) {
                     verify(after)
                 }
-                confirmHistory("Undo")
-                verify(before)
-                confirmHistory("Redo")
-                verify(after)
+                confirmHistory("Undo", before)
+                confirmHistory("Redo", after)
             }
 
             verify(original)
+            applyFix(".numItems", "Add getter and setter 'numItems: number' to SaveButton", original, implemented)
+            confirmHistory("Undo", original)
             applyFix(".numItems", "Document property 'numItems: number' on SaveButton", original, documented)
             applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", documented, both)
         }

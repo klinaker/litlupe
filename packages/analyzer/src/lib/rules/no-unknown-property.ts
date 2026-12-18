@@ -114,6 +114,6 @@ function getSuggestionText({
 		: tagIsFromLibrary
 			? `If you are not the author of this component please consider disabling the 'no-unknown-property' rule.`
 			: tagHasDeclaration
-				? `Please consider adding a '@prop' tag to jsdoc on the component class or disabling the 'no-unknown-property' rule.`
+				? `Add a writable property to the component or document an existing one with '@prop' in the class JSDoc.`
 				: `Please consider disabling the 'no-unknown-property' rule.`;
 }
