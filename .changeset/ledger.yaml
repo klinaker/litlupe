@@ -13,10 +13,23 @@
     - missing-import-specifiers
     - neat-peaches-open
     - young-olives-explain
+'@litlupe/analyzer@1.0.4':
+  dir: packages/analyzer
+  intents:
+    - cli-project-declarations
+    - native-compiler-startup
+    - nullable-slot-bindings
+    - property-accessors
+    - typescript-7-1-stable
 '@litlupe/language-server@1.0.2':
   dir: packages/language-server
   intents:
     - coupled-releases
+'@litlupe/language-server@1.0.4':
+  dir: packages/language-server
+  intents:
+    - native-compiler-startup
+    - typescript-7-1-stable
 '@litlupe/ts-plugin@1.0.2':
   dir: packages/ts-plugin
   intents:

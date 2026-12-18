@@ -38,6 +38,7 @@ private fun Path.declaredVersion(): String? {
 internal fun discover(
     directory: Path,
     boundary: Path,
+    bundle: Path? = null,
 ): Installation? {
     for (root in directory.ancestorsWithin(boundary)) {
         val spec = root.declaredVersion() ?: continue
@@ -45,7 +46,6 @@ internal fun discover(
             val pkg = dir.resolve("node_modules/$PACKAGE")
             val installed = pkg.manifest() ?: continue
             val version = installed.get("version").asString
-            check(installed.get("name").asString == PACKAGE)
             // For local tarballs and workspace links only a direct install establishes ownership.
             val localSpec = localPrefixes.any(spec::startsWith)
             val matches =
@@ -55,17 +55,34 @@ internal fun discover(
                     Semver(version, Semver.SemverType.NPM).satisfies(spec)
                 }
             check(matches) { "$root declares $PACKAGE@$spec but found $version at $pkg. Run the project install." }
-            val bin = installed.getAsJsonObject("bin").get("litlupe-lsp").asString
-            val script = pkg.resolve(bin).normalize()
-            check(script.startsWith(pkg) && script.isRegularFile()) { "Missing litlupe-lsp binary at $script" }
-            return Installation(
-                root,
-                script.toRealPath(),
-                version,
-                installed.getAsJsonObject("engines").get("node").asString,
-            )
+            return installation(root, pkg, installed)
         }
         error("Install $PACKAGE in $root")
     }
-    return null
+    return if (bundle != null && directory.ancestorsWithin(boundary).any { it.hasProjectConfig() }) {
+        val pkg = bundle.resolve("node_modules/$PACKAGE")
+        installation(boundary, pkg, checkNotNull(pkg.manifest()) { "Missing bundled server at $pkg" })
+    } else {
+        null
+    }
+}
+
+private fun Path.hasProjectConfig() =
+    resolve("tsconfig.json").isRegularFile() || resolve("jsconfig.json").isRegularFile()
+
+private fun installation(
+    root: Path,
+    pkg: Path,
+    installed: JsonObject,
+): Installation {
+    check(installed.get("name").asString == PACKAGE)
+    val bin = installed.getAsJsonObject("bin").get("litlupe-lsp").asString
+    val script = pkg.resolve(bin).normalize()
+    check(script.startsWith(pkg) && script.isRegularFile()) { "Missing litlupe-lsp binary at $script" }
+    return Installation(
+        root,
+        script.toRealPath(),
+        installed.get("version").asString,
+        installed.getAsJsonObject("engines").get("node").asString,
+    )
 }

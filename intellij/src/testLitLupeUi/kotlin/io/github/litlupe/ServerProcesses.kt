@@ -5,13 +5,16 @@ import java.nio.file.Path
 import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
 
-/** Only follow descendants of this test JVM running the exact disposable project's bin. */
+/** Only follow descendants of this test JVM running the exact installed scripts. */
 internal class ServerProcesses(
-    projects: Collection<Path>,
+    root: Path,
+    plugins: Path,
 ) : AutoCloseable {
     private val scripts =
-        projects.associateWith {
-            (it / "node_modules/@litlupe/language-server/lib/cli.js").toString()
+        Fixture.entries.associate { input ->
+            val project = root / input.path
+            val base = if (input == Fixture.STARTUP) plugins / "litlupe/server" else project
+            project to (base / "node_modules/@litlupe/language-server/lib/cli.js").toFile().canonicalPath
         }
     private val observed = mutableSetOf<ProcessHandle>()
 
@@ -36,7 +39,7 @@ internal class ServerProcesses(
         check(compilers.isNotEmpty()) { "No TypeScript --api child of $server" }
         observed.add(server)
         observed.addAll(compilers)
-        println("Local server $server, compiler children $compilers")
+        println("Server $server ($script), compiler children $compilers")
     }
 
     fun capture() {

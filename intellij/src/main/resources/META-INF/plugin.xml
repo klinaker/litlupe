@@ -5,7 +5,7 @@
     <description><![CDATA[
         <p>Language intelligence for Lit templates and Web Components. Independently maintained by klinaker.</p>
         <p>Get diagnostics, completion, hover information, navigation, rename and quick fixes in Lit templates.</p>
-        <p>Install <code>@litlupe/language-server</code> in your project. LitLupe starts it over LSP in trusted projects. Keep the IDE's TypeScript service enabled for ordinary TypeScript editing.</p>
+        <p>LitLupe starts its bundled language server in trusted projects with a tsconfig.json or jsconfig.json. A declared <code>@litlupe/language-server</code> takes priority. Requires Node.js 24 or 26 on macOS or Linux. Keep the IDE's TypeScript service enabled for ordinary TypeScript editing.</p>
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.lang</depends>

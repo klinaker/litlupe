@@ -1,5 +1,12 @@
 package io.github.litlupe
 
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,6 +76,31 @@ class DiscoveryTest {
         assertNull(discover(src, src))
     }
 
+    @Test fun bundleForConfiguredProjectsUnlessAnInstallationIsDeclared() {
+        val bundle = root.resolve("plugin/server")
+        val script = install(bundle, "1.0.3")
+        val project = root.resolve("project")
+        val src = project.resolve("nested/src").createDirectories()
+        root.resolve("tsconfig.json").createFile()
+        assertNull(discover(src, project, bundle))
+        for (config in listOf("tsconfig.json", "jsconfig.json")) {
+            val file = src.parent.resolve(config).createFile()
+            val found = discover(src, project, bundle)!!
+            assertEquals(project, found.root)
+            assertEquals(script.toRealPath(), found.script)
+            assertEquals("1.0.3", found.version)
+            assertTrue(found.supports("24.0.0"))
+            file.deleteExisting()
+        }
+        project.resolve("tsconfig.json").createFile()
+        declare(src.parent, "^2")
+        assertThrows(IllegalStateException::class.java) { discover(src, project, bundle) }
+        val local = install(project, "2.0.0")
+        assertEquals(local.toRealPath(), discover(src, project, bundle)?.script)
+        declare(src.parent, "^3")
+        assertThrows(IllegalStateException::class.java) { discover(src, project, bundle) }
+    }
+
     @Test fun symlinkAndEngines() {
         declare(root, "1.0.0")
         assertThrows(IllegalStateException::class.java) { discover(root, root) }
@@ -82,5 +114,24 @@ class DiscoveryTest {
         assertTrue(server.supports("24.0.0"))
         assertTrue(server.supports("26.0.0"))
         assertFalse(server.supports("25.0.0"))
+    }
+}
+
+class DiscoveryEventsTest : BasePlatformTestCase() {
+    fun testConfigPresenceAndPackageContentsAffectDiscovery() {
+        val pkg = myFixture.addFileToProject("app/package.json", "{}").virtualFile
+        val config = myFixture.addFileToProject("app/tsconfig.json", "{}").virtualFile
+        val other = myFixture.addFileToProject("other/file.json", "{}").virtualFile
+
+        fun inApp(path: String) = path.startsWith(pkg.parent.path + "/")
+
+        assertTrue(VFileContentChangeEvent(null, pkg, 1, 2).affectsDiscovery(::inApp))
+        assertFalse(VFileContentChangeEvent(null, config, 1, 2).affectsDiscovery(::inApp))
+        val create = VFileCreateEvent(null, pkg.parent, "jsconfig.json", false, null, null, null)
+        assertTrue(create.affectsDiscovery(::inApp))
+        assertTrue(VFileDeleteEvent(null, config).affectsDiscovery(::inApp))
+        assertTrue(VFileMoveEvent(null, config, other.parent).affectsDiscovery(::inApp))
+        val rename = VFilePropertyChangeEvent(null, config, VirtualFile.PROP_NAME, config.name, "old.json")
+        assertTrue(rename.affectsDiscovery(::inApp))
     }
 }

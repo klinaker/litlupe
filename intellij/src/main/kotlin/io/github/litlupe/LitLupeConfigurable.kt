@@ -23,7 +23,7 @@ class LitLupeConfigurable(
 ) : Configurable {
     private val settings = project.service<LitLupeSettings>()
     private val projects = project.service<Projects>()
-    private val enabled = JCheckBox("Start automatically in trusted projects declaring LitLupe")
+    private val enabled = JCheckBox("Start automatically in trusted projects with a tsconfig.json or jsconfig.json")
     private val injection = JCheckBox("Enable LitLupe template injection")
     private val fields = linkedMapOf<String, Field>()
     private val expandedEffectiveSettings = mutableSetOf<String>()

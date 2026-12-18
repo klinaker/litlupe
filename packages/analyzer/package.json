@@ -1,6 +1,6 @@
 {
 	"name": "@litlupe/analyzer",
-	"version": "1.0.3",
+	"version": "1.0.4",
 	"description": "CLI and programmatic analyzer that type checks bindings in lit-html templates",
 	"keywords": [
 		"components",

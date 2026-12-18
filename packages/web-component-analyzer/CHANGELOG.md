@@ -1,5 +1,9 @@
 # @litlupe/web-component-analyzer
 
+## 1.0.4
+
+- Align the package version with the rest of LitLupe. No changes to component analysis.
+
 ## 1.0.3
 
 - Install an internal TypeScript 6 compiler so standalone text analysis works in TypeScript 7 projects without TypeScript peer warnings.

@@ -6,6 +6,8 @@ Requires Node.js `^24 || ^26` on Linux or macOS. Supports TypeScript 6, TypeScri
 
 ## Installation
 
+The [IntelliJ plugin](https://github.com/klinaker/litlupe#editor-setup) includes the server starting with plugin 1.1.0. Install the npm package for other LSP clients or to override the bundled server.
+
 ```sh
 npm install -D @litlupe/language-server
 ```

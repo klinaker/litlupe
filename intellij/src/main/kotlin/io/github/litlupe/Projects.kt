@@ -1,5 +1,6 @@
 package io.github.litlupe
 
+import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager
 import com.intellij.notification.NotificationAction
@@ -18,7 +19,12 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileCopyEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.platform.lsp.api.LspClientManager
 import java.nio.file.Path
 import java.util.Optional
@@ -26,12 +32,35 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 
-private val installationPaths = listOf("/node_modules", "/$PACKAGE", "/$PACKAGE/package.json", "/$PACKAGE/lib/cli.js")
+private val installationPaths = listOf("/node_modules", "/$PACKAGE", "/$PACKAGE/lib/cli.js")
+
+private fun String.isDiscoveryPath(structural: Boolean) =
+    when (substringAfterLast('/')) {
+        "tsconfig.json", "jsconfig.json" -> structural && "/node_modules/" !in this
+        "package.json" -> "/node_modules/" !in this || endsWith("/$PACKAGE/package.json")
+        "pnpm-lock.yaml", "package-lock.json", "yarn.lock" -> true
+        else -> installationPaths.any(::endsWith)
+    }
+
+internal fun VFileEvent.affectsDiscovery(inScope: (String) -> Boolean): Boolean {
+    fun matches(
+        path: String,
+        structural: Boolean,
+    ) = path.isDiscoveryPath(structural) && inScope(path)
+
+    return when {
+        this is VFileMoveEvent -> matches(oldPath, true) || matches(newPath, true)
+        this is VFilePropertyChangeEvent && isRename -> matches(oldPath, true) || matches(newPath, true)
+        else -> matches(path, this is VFileCreateEvent || this is VFileCopyEvent || this is VFileDeleteEvent)
+    }
+}
 
 @Service(Service.Level.PROJECT)
 internal class Projects(
     private val project: Project,
 ) : Disposable {
+    private val bundle =
+        (javaClass.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.pluginPath?.resolve("server")
     private val cache = ConcurrentHashMap<Path, Optional<Installation>>()
     private val clients = ConcurrentHashMap<Installation, LitLspClientDescriptor>()
     private val warnings = ConcurrentHashMap.newKeySet<String>()
@@ -45,14 +74,10 @@ internal class Projects(
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (events.any { affectsDiscovery(it.path) }) restart()
+                    if (events.any { it.affectsDiscovery(::inScope) }) restart()
                 }
 
-                private fun affectsDiscovery(path: String): Boolean {
-                    val manifest = path.endsWith("/package.json") && !path.contains("/node_modules/")
-                    val lockfile =
-                        path.substringAfterLast('/') in setOf("pnpm-lock.yaml", "package-lock.json", "yarn.lock")
-                    if (!manifest && !lockfile && installationPaths.none(path::endsWith)) return false
+                private fun inScope(path: String): Boolean {
                     val parent = Path.of(path).parent ?: return false
                     return cache.keys.any { it.startsWith(parent) || path.startsWith(project.basePath.orEmpty() + "/") }
                 }
@@ -94,7 +119,7 @@ internal class Projects(
                 } ?: return null
         return cache
             .computeIfAbsent(directory) {
-                Optional.ofNullable(runCatching { discover(directory, boundary) }.onFailure(::warn).getOrNull())
+                Optional.ofNullable(runCatching { discover(directory, boundary, bundle) }.onFailure(::warn).getOrNull())
             }.orElse(null)
     }
 

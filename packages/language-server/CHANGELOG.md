@@ -1,5 +1,16 @@
 # @litlupe/language-server
 
+## 1.0.4
+
+### Patch Changes
+
+- Use the IntelliJ bundle’s native compiler even when Node runs under Rosetta. Fall back to TypeScript 6 if the compiler is missing or lacks execute permission.
+
+- Update the optional analyzer compiler and the bundled language server compiler to stable TypeScript 7.1.2.
+
+- Updated dependencies:
+  - @litlupe/analyzer@1.0.4
+
 ## 1.0.3
 
 - Check tag rename targets against the current source and send versioned edits to clients that support them.
