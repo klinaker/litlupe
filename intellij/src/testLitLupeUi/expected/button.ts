@@ -5,3 +5,7 @@ export class SaveButton extends HTMLElement {
 }
 
 customElements.define('save-confirm', SaveButton);
+
+class ResetControl extends HTMLElement {}
+
+customElements.define('reset-control', ResetControl);

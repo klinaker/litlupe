@@ -25,6 +25,6 @@ Compare each incoming ZIP with the corresponding local build. Account for host-s
 
 ## Verify and deliver
 
-Return each signed ZIP to its build host. Run [signed editor tests](../../../intellij/README.md#test-a-signed-zip-with-a-public-npm-release) with the exact public server. Require all eight scenarios, byte-identical installed files and the verified signed digest in every `versions.txt`. Stop on any mismatch.
+Return each signed ZIP to its build host. Run [signed editor tests](../../../intellij/README.md#test-a-signed-zip-with-a-public-npm-release) with the exact public server. Require every [CI scenario](../../../scripts/ide_e2e_summary.py), byte-identical installed files and the verified signed digest in every `versions.txt`. Stop on any mismatch.
 
 Deliver the verified ZIPs and report the commit, exact public server version, per-target unsigned and signed SHA-256 digests, test results and run links. If the requested release issue calls for evidence, post these verified results there. After handoff, remove temporary branches and transfer artifacts.

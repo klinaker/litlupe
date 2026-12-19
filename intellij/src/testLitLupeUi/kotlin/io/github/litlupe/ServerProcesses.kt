@@ -31,6 +31,11 @@ internal class ServerProcesses(
 
     private fun children(server: ProcessHandle) = server.descendants().use { it.toList() }
 
+    fun running() =
+        servers(scripts.values).associateWith { process ->
+            process.args().single { it in scripts.values }
+        }
+
     fun verify(project: Path) {
         val script = scripts.getValue(project)
         val matches = servers(listOf(script))

@@ -8,11 +8,14 @@ import java.nio.file.Path
 import kotlin.io.path.appendText
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.div
 import kotlin.io.path.isDirectory
 import kotlin.io.path.pathString
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 import kotlin.io.path.relativeTo
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 private fun files(
@@ -53,6 +56,20 @@ internal fun savedSources(dir: Path) =
         if (e.cause is NoSuchFileException) null else throw e
     }
 
+private val eventTemplates =
+    $$"""
+    import { html as view, svg } from 'lit';
+    const handler = () => {};
+    const events = html`
+        <section ?data-expanded=${true}>
+            <input @change=${(e: Event) => {}} ?disabled="${false}" .value=${'query'} badattr />
+            <input ?disabled=${'wrong'} .valeu="${'typo'}" />
+        </section>
+        <button @clik=${handler}></button>`;
+    const alias = view`<input @input=${handler} badalias ?disabled=${false} .value=${'ok'} @blur=${42} />`;
+    const icon = svg`<circle @click=${handler} badsvg @focus=${handler}${handler} />`;
+    """.trimIndent() + "\n"
+
 enum class Fixture {
     STARTUP,
     RENAME,
@@ -62,6 +79,7 @@ enum class Fixture {
     COMPLETION,
     EVENTS,
     DECLARATION,
+    SETTINGS,
     ;
 
     // Keep automatic startup at the project root. Other cases get independent server
@@ -79,7 +97,17 @@ enum class Fixture {
 
             STARTUP, QUICK_FIX -> {
                 file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
-                if (this == STARTUP) file.appendText("const list = html`<p>Items<ul></ul></p>`;\n")
+                if (this == STARTUP) {
+                    file.appendText("const list = html`<p>Items<ul></ul></p>`;\n")
+                } else {
+                    file.appendText(
+                        $$"""
+                        const field = html`<input disabld=${false}>`;
+                        const typo = html`<save-buton .busy=${true}></save-buton>`;
+                        const other = html`<save-buton></save-buton>`;
+                        """.trimIndent() + "\n",
+                    )
+                }
             }
 
             MISSING_IMPORT -> {
@@ -92,15 +120,14 @@ enum class Fixture {
             }
 
             EVENTS -> {
+                file.appendText(eventTemplates)
+            }
+
+            SETTINGS -> {
                 file.appendText(
                     $$"""
-                const handler = () => {};
-                const events = html`
-                    <section ?data-expanded=${true}>
-                        <input @change=${(e: Event) => {}} ?disabled="${false}" .value=${'query'} badattr />
-                        <input ?disabled=${'wrong'} .valeu="${'typo'}" />
-                    </section>
-                    <button @clik=${handler} @input=${handler}${handler} @blur=${42}></button>`;
+                    const listener = html`<button @clik=${() => {}} badattr></button>`;
+                    const typeError: string = 42;
                     """.trimIndent() + "\n",
                 )
             }
@@ -128,11 +155,12 @@ enum class Fixture {
 internal class FixtureSources(
     private val root: Path,
 ) {
+    private val configFiles = listOf("package.json", "tsconfig.json", ".litluperc.json")
+
     init {
         // Copy the pristine consumer before preparing any case, including STARTUP at the root.
         // Each local server resolves its dependencies from the verified root installation.
-        val paths =
-            listOf("src", "package.json", "tsconfig.json", ".litluperc.json", "node_modules/@litlupe/language-server")
+        val paths = configFiles + listOf("src", "node_modules/@litlupe/language-server")
         for (input in Fixture.entries) {
             if (input == Fixture.STARTUP) continue
             for (path in paths) {
@@ -151,6 +179,10 @@ internal class FixtureSources(
             sources(src(input))
         }
     private val expected = original.toMutableMap()
+    private val shared =
+        Fixture.entries
+            .flatMap { input -> configFiles.map { root / input.path / it } }
+            .associateWith { it.readBytes() }
 
     operator fun get(input: Fixture) = expected.getValue(input)
 
@@ -185,6 +217,28 @@ internal class FixtureSources(
         justSaved: Fixture? = null,
     ) {
         val changes = mutableListOf<String>()
+        val config = report / "config"
+        for ((file, bytes) in shared) {
+            val actual =
+                try {
+                    file.readBytes()
+                } catch (_: NoSuchFileException) {
+                    null
+                }
+            if (bytes.contentEquals(actual)) continue
+            changes.add("Shared configuration changed: $file")
+            val path = file.relativeTo(root)
+            val wanted = config / "expected" / path
+            val found = config / "actual" / path
+            wanted.parent.createDirectories()
+            found.parent.createDirectories()
+            wanted.writeBytes(bytes)
+            if (actual != null) found.writeBytes(actual)
+            // Restore the disposable fixture so one failed scenario cannot poison the rest.
+            file.deleteIfExists()
+            file.writeBytes(bytes)
+        }
+        if (changes.isNotEmpty()) compareTrees(config)
         // The save poll already compared this entire tree, including temporary files.
         for (input in Fixture.entries.filterNot { it == justSaved }) {
             val wanted = get(input)
@@ -197,7 +251,7 @@ internal class FixtureSources(
             // Never refresh successful or untouched peers from disk.
             expected[input] = actual
         }
-        check(changes.isEmpty()) { "Unexpected source changes in $changes (see $report)" }
+        check(changes.isEmpty()) { "Unexpected fixture changes in $changes (see $report)" }
     }
 
     private fun writeDiff(
@@ -213,6 +267,10 @@ internal class FixtureSources(
                 file.writeText(text)
             }
         }
+        compareTrees(dir)
+    }
+
+    private fun compareTrees(dir: Path) {
         val diff =
             ProcessBuilder("diff", "-ru", "expected", "actual")
                 .directory(dir.toFile())

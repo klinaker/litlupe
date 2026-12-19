@@ -6,8 +6,10 @@ import io.github.litlupe.Fixture.EVENTS
 import io.github.litlupe.Fixture.NAVIGATION
 import io.github.litlupe.Fixture.QUICK_FIX
 import io.github.litlupe.Fixture.RENAME
+import io.github.litlupe.Fixture.SETTINGS
 import io.github.litlupe.Fixture.STARTUP
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -133,5 +135,57 @@ class FixtureSourcesTest {
         assertEquals(setOf("panel.ts"), fixtures.expect(DECLARATION, second))
         assertEquals(setOf("panel.ts"), fixtures.expect(DECLARATION, first))
         assertEquals(setOf("button.ts"), fixtures.expect(DECLARATION, before))
+    }
+
+    @Test fun localSettingsMustPreserveSharedFilesEvenWhenSavingSources() {
+        for (input in listOf(STARTUP, SETTINGS)) {
+            for (name in listOf(".litluperc.json", "tsconfig.json", "package.json")) {
+                val file = root / input.path / name
+                val text = file.readText()
+                file.appendText(" ")
+                val error = assertThrows(IllegalStateException::class.java) { fixtures.verify(report, SETTINGS) }
+                assertTrue(file.toString() in error.message!!)
+                assertEquals(text, file.readText())
+                assertEquals("$text ", (report / "config/actual" / input.path / name).readText())
+            }
+        }
+    }
+
+    @Test fun deletedConfigAndSourceEditsAreReportedTogetherWithoutBreakingTheNextScenario() {
+        val config = root / SETTINGS.path / ".litluperc.json"
+        val original = config.readText()
+        val failure =
+            assertThrows(IllegalStateException::class.java) {
+                fixtures.scenario(SETTINGS, report) {
+                    config.deleteExisting()
+                    (src(SETTINGS) / "app.ts").appendText("unexpected change")
+                }
+            }
+        assertTrue(config.toString() in failure.message!!)
+        assertTrue("SETTINGS: [app.ts]" in failure.message!!)
+        assertTrue(".litluperc.json" in (report / "config/sources.diff").readText())
+        assertTrue("unexpected change" in (report / "SETTINGS/sources.diff").readText())
+        assertEquals(original, config.readText())
+        fixtures.scenario(EVENTS, report / "events") {}
+    }
+
+    @Test fun highlightsRequireExactRangesSeverityAndProvider() {
+        val tags = "<x-a></x-a><x-a></x-a>".ranges("x-a", "<")
+        val warning = "Unknown tag <x-a>"
+        val first = "1..4 $warning.\tWARNING\tLSP"
+        val second = "12..15 $warning.\tWARNING\tLSP"
+        assertTrue("$second\n$first".hasHighlights(tags, warning))
+        assertFalse("$first\n$first".hasHighlights(tags, warning))
+        assertFalse("$first\n$first\n$second".hasHighlights(tags, warning))
+        assertFalse(first.hasHighlights(emptyList(), warning))
+        val stale = "20..23 Unknown tag <x-b>.\tWARNING\tLSP"
+        assertFalse("$first\n$second\n$stale".hasHighlights(tags, "Unknown tag <"))
+        assertFalse("1..6 Unknown event 'click'.\tWARNING\tLSP".hasHighlights(emptyList(), "Unknown event '"))
+        val native = "1..7 Attribute @input is not allowed here\tWARNING\tHtmlUnknownAttribute"
+        val text = " @input"
+        assertTrue(native.nativeWarning(text, "@input"))
+        assertFalse(native.replace("WARNING", "ERROR").nativeWarning(text, "@input"))
+        assertFalse(native.replace("HtmlUnknownAttribute", "LSP").nativeWarning(text, "@input"))
+        assertFalse(native.nativeWarning(" $text", "@input"))
     }
 }
