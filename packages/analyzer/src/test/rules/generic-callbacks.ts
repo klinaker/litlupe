@@ -15,8 +15,16 @@ for (const strictFunctionTypes of [true, false]) {
 				['wrongReturn', 'transform', 'v: string', false, 'number'],
 				['voidTarget', 'callback', 'v: string', true, 'number'],
 				['matching', 'callback', 'v: string', true],
+				['genericIdentity', 'transform', 'v: U', true, 'U', '<U>'],
+				['genericWrongReturn', 'transform', 'v: U', false, 'number', '<U>'],
+				['genericWrongInput', 'callback', 'v: number, x?: U', false, 'void', '<U>'],
+				['genericExtraRequired', 'callback', 'v: U, x: U', false, 'void', '<U>'],
+				['genericConstraint', 'callback', 'v: U', false, 'void', '<U extends number>'],
+				['genericValidConstraint', 'callback', 'v: U', true, 'void', '<U extends string>'],
 				['extraOptional', 'callback', 'v: string, index?: number', true],
 				['defaulted', 'callback', 'v: string, index = 0', true],
+				['trailingVoid', 'callback', 'v: string, unused: void', true],
+				['tupleVoid', 'callback', '...args: [string, void, ...number[]]', true],
 				['extraRequired', 'callback', 'v: string, index: number', false],
 				['wider', 'callback', 'v: string | number', true],
 				['narrower', 'callback', 'v: "only"', !strictFunctionTypes],
@@ -47,21 +55,46 @@ for (const strictFunctionTypes of [true, false]) {
 				['requiredTupleRest', 'callback', '...args: [string, number]', false],
 				['tupleRestTail', 'pair', '...args: [string, ...string[]]', true],
 				['wrongTupleRestTail', 'pair', '...args: [string, ...number[]]', false],
+				['middleRest', 'pair', '...args: [string, ...number[], string]', true],
+				['wrongMiddleRest', 'callback', '...args: [number, ...number[], number]', false],
+				['shortMiddleRest', 'callback', '...args: [string, ...number[], string]', false],
+				['wrongSuffix', 'pair', '...args: [string, ...string[], number]', false],
+				['unionRest', 'callback', '...args: [string] | [number, number]', true],
+				['wrongUnionRest', 'callback', '...args: [number] | [number, number]', false],
+				[
+					'shortUnionRest',
+					'callback',
+					'...args: [string, number] | [string, number, number]',
+					false,
+				],
+				['unionRestTooLong', 'pair', '...args: [string] | [number, number]', false],
+				['neverRest', 'callback', 'v: string, ...args: never', !strictFunctionTypes],
+				['variadic', 'callback', '...args: [string, ...U]', true, 'void', '<U extends unknown[]>'],
+				[
+					'wrongVariadic',
+					'callback',
+					'...args: [number, ...U]',
+					false,
+					'void',
+					'<U extends unknown[]>',
+				],
 				['tupleRestTarget', 'args', 'value: string, index?: number', true],
 				['wrongTupleRestTarget', 'args', 'value: number', false],
 				['restTarget', 'group', 'v: string, next: string', true],
 				['wrongRestTarget', 'group', 'v: string, next: number', false],
 			] as const;
-			const checks = cases.map(([name, property, parameters, valid, result = 'void']) => ({
-				name,
-				valid,
-				declaration:
-					name === 'defaulted'
-						? `function ${name}(${parameters}) {}`
-						: `declare const ${name}: (${parameters}) => ${result};`,
-				assignment: `picker.${property} = ${name};`,
-				binding: `${property}=\${${name}}`,
-			}));
+			const checks = cases.map(
+				([name, property, parameters, valid, result = 'void', generic = '']) => ({
+					name,
+					valid,
+					declaration:
+						name === 'defaulted'
+							? `function ${name}(${parameters}) {}`
+							: `declare const ${name}: ${generic}(${parameters}) => ${result};`,
+					assignment: `picker.${property} = ${name};`,
+					binding: `${property}=\${${name}}`,
+				}),
+			);
 			const text = `
 export {};
 declare function html(parts: TemplateStringsArray, ...values: unknown[]): unknown;
