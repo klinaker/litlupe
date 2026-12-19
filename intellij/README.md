@@ -60,15 +60,29 @@ On headless Linux:
 xvfb-run -a -s '-screen 0 1920x1080x24' pnpm test:ide
 ```
 
-To run a single scenario (`StartupTest`, `NavigationTest`, `CompletionTest`, `QuickFixTest`, `MissingImportTest`, `EventListenerTest`, `BindingDeclarationTest`, or `RenameTest`), run from this directory:
+To run a single scenario from this directory, filter by class name.
 
 ```sh
 ./gradlew testLitLupeUi --tests '*EventListenerTest'
 ```
 
+| Scenario                 | What the editor checks                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StartupTest`            | Automatic startup and diagnostic tooltip text                                                                                                                                   |
+| `SettingsUiTest`         | Apply and reset event severity overrides, restart servers and toggle automatic startup in Settings                                                                              |
+| `NavigationTest`         | Go to Declaration from both tag names and a property                                                                                                                            |
+| `CompletionTest`         | Accept a property from the completion popup                                                                                                                                     |
+| `QuickFixTest`           | Correct a property, add the `?` modifier and change one pair of tag names through Context Actions, including Undo and Redo                                                      |
+| `MissingImportTest`      | Import a component from the suggested module                                                                                                                                    |
+| `EventListenerTest`      | Correct an event and check native warnings while typing and undoing a second expression. The analyzer is configured for `html` and `view`. Native inspection also covers `svg`. |
+| `BindingDeclarationTest` | Apply and undo cross-file edits while preserving an unsaved line in the destination                                                                                             |
+| `RenameTest`             | Reject a collision, cancel a read-only prompt and rename across files from either tag name                                                                                      |
+
 By default the suite installs the unsigned variant matching the Gradle JVM’s OS and architecture, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the bundled server at the project root, even though the fixture has an undeclared server in `node_modules`. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
 
-The harness waits for edited documents before saving and checks every scenario's source tree at each save and at scenario boundaries. If an edit fails, the report records the differing files under the affected fixture's name. Later scenarios still catch new writes to that fixture. Each scenario must start with its own original files.
+The harness waits for edited documents before saving and checks every scenario's source tree and shared configuration at each save and at scenario boundaries. The report records unexpected source edits under the affected fixture's name and shared configuration changes under `config/`. The harness restores changed or deleted configuration files in the disposable fixture before the next scenario. Later scenarios still catch new writes to that fixture. Each scenario must start with its own original files.
+
+The Settings scenario runs immediately after startup in the full suite. It checks that changing rule severities keeps the same server processes, that old servers and compilers exit on restart or disable, and that each installation recovers with one client and one server. It restores automatic startup and inherited settings before the other scenarios run. Keep the [CI scenario list](../scripts/ide_e2e_summary.py) in sync with test method names.
 
 The harness closes the project and waits for the server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
 

@@ -11,6 +11,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
@@ -97,17 +98,18 @@ internal class Projects(
         statusStore.clear()
         ApplicationManager.getApplication().invokeLater {
             if (!project.isDisposed && ticket == generation.get()) {
-                val manager = LspClientManager.getInstance(project)
+                LspClientManager.getInstance(project).stopClients(LitIntegrationProvider::class.java)
                 if (enabled()) {
-                    manager.stopAndRestartClientsIfNeeded(LitIntegrationProvider::class.java)
-                } else {
-                    manager.stopClients(LitIntegrationProvider::class.java)
+                    // IDEA's restart skips nested installations once it sees an ancestor root.
+                    val index = ProjectFileIndex.getInstance(project)
+                    val files = FileEditorManager.getInstance(project).openFiles
+                    startClients(files.filter { it.isTypeScriptOrJavaScript() && index.isInContent(it) }, ticket)
                 }
             }
         }
     }
 
-    private fun owner(file: VirtualFile): Installation? {
+    fun owner(file: VirtualFile): Installation? {
         if (!file.isInLocalFileSystem || !file.isTypeScriptOrJavaScript() || !enabled()) return null
         val directory = file.toNioPath().parent ?: return null
         val cached = cache[directory]
@@ -123,11 +125,6 @@ internal class Projects(
             }.orElse(null)
     }
 
-    fun supports(
-        file: VirtualFile,
-        installation: Installation,
-    ) = owner(file) == installation
-
     private fun descriptorFor(file: VirtualFile): LitLspClientDescriptor? {
         val installation = owner(file) ?: return null
         val root = LocalFileSystem.getInstance().findFileByNioFile(installation.root) ?: return null
@@ -140,22 +137,26 @@ internal class Projects(
     ) {
         if (!enabled()) return
         val ticket = generation.get()
-        val app = ApplicationManager.getApplication()
-        if (app.isDispatchThread) {
-            app.executeOnPooledThread {
-                if (!enabled() || ticket != generation.get()) return@executeOnPooledThread
-                val descriptor = descriptorFor(file) ?: return@executeOnPooledThread
-                if (enabled() && ticket == generation.get()) {
-                    LspClientManager
-                        .getInstance(
-                            project,
-                        ).ensureClientStarted(LitIntegrationProvider::class.java, descriptor)
-                }
-            }
+        if (ApplicationManager.getApplication().isDispatchThread) {
+            startClients(listOf(file), ticket)
             return
         }
         val descriptor = descriptorFor(file) ?: return
         if (enabled() && ticket == generation.get()) ready(descriptor)
+    }
+
+    private fun startClients(
+        files: List<VirtualFile>,
+        ticket: Long,
+    ) {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            if (!enabled() || ticket != generation.get()) return@executeOnPooledThread
+            val manager = LspClientManager.getInstance(project)
+            for (descriptor in files.mapNotNull(::descriptorFor).distinct()) {
+                if (!enabled() || ticket != generation.get()) return@executeOnPooledThread
+                manager.ensureClientStarted(LitIntegrationProvider::class.java, descriptor)
+            }
+        }
     }
 
     fun warn(error: Throwable) {

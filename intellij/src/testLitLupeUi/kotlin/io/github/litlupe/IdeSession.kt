@@ -86,7 +86,7 @@ internal class IdeExtension : BeforeEachCallback {
 internal class IdeSession : AutoCloseable {
     val root: Path = Path.of(System.getProperty("litlupe.fixture")).toRealPath()
     val fixtures = timed("Suite", "Prepare scenarios") { FixtureSources(root) }
-    private val processes by lazy { ServerProcesses(root, requireNotNull(context).paths.pluginsDir) }
+    val processes by lazy { ServerProcesses(root, requireNotNull(context).paths.pluginsDir) }
     private val failures = ConcurrentLinkedQueue<String>()
     private val report = Path.of("build/ide-e2e-results/IDEA-${UUID.randomUUID()}").createDirectories()
     private var failed = false

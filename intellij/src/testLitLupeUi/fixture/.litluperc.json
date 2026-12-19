@@ -1,1 +1,1 @@
-{ "strict": true, "rules": { "no-unknown-event": "warn" } }
+{ "strict": true, "htmlTemplateTags": ["html", "view"], "rules": { "no-unknown-event": "warn" } }

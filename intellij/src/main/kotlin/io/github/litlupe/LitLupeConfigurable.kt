@@ -206,12 +206,13 @@ class LitLupeConfigurable(
             }
             status.file?.let { path ->
                 row {
-                    label(displayPath(path, basePath)).applyToComponent { toolTipText = path }
-                    button("Open") {
-                        LocalFileSystem.getInstance().findFileByPath(path)?.let { file ->
-                            OpenFileDescriptor(project, file).navigate(true)
-                        }
-                    }
+                    val config = label(displayPath(path, basePath)).applyToComponent { toolTipText = path }
+                    config.component.labelFor =
+                        button("Open") {
+                            LocalFileSystem.getInstance().findFileByPath(path)?.let { file ->
+                                OpenFileDescriptor(project, file).navigate(true)
+                            }
+                        }.component
                 }
             }
             val group =

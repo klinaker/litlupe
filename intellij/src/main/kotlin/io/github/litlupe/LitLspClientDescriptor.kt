@@ -28,7 +28,7 @@ internal class LitLspClientDescriptor(
     @Volatile var node: String? = null
         private set
 
-    override fun isSupportedFile(file: VirtualFile) = project.service<Projects>().supports(file, installation)
+    override fun isSupportedFile(file: VirtualFile) = project.service<Projects>().owner(file) == installation
 
     override val lspCustomization =
         object : LspCustomization() {

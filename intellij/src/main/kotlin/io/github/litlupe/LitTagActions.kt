@@ -34,6 +34,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiNamedElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.refactoring.rename.RenameHandler
+import com.intellij.xml.util.XmlStringUtil
 import org.eclipse.lsp4j.DefinitionParams
 import org.eclipse.lsp4j.RenameParams
 import org.eclipse.lsp4j.TextDocumentEdit
@@ -164,7 +165,8 @@ class LitTagRenameHandler :
         val edit = changes
         if (edit == null || stamp != tag.document.modificationStamp || !applyChanges(tag, name, edit)) {
             val message = "Could not safely rename <${tag.name}>. Check the project and try again."
-            Messages.showErrorDialog(project, message, actionTitle)
+            val html = XmlStringUtil.wrapInHtml(XmlStringUtil.escapeString(message))
+            Messages.showErrorDialog(project, html, actionTitle)
         }
     }
 

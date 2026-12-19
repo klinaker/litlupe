@@ -11,8 +11,9 @@ EXPECTED = {
     ("io.github.litlupe.EventListenerTest", "correctListener()"),
     ("io.github.litlupe.MissingImportTest", "importElement()"),
     ("io.github.litlupe.NavigationTest", "declarations()"),
-    ("io.github.litlupe.QuickFixTest", "correctProperty()"),
+    ("io.github.litlupe.QuickFixTest", "correctBindingsAndTag()"),
     ("io.github.litlupe.RenameTest", "projectRename()"),
+    ("io.github.litlupe.SettingsUiTest", "overridesAndRecovery()"),
 }
 COLUMNS = ("Scenario", "Editor", "Backend wait", "Interactions", "Diagnostics", "Save and verify")
 
