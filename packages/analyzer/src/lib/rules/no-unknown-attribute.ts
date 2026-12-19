@@ -9,7 +9,7 @@ import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node
 import { HtmlNodeAttrKind } from '../analyze/types/html-node/html-node-attr-types.js';
 import { HtmlNodeKind } from '../analyze/types/html-node/html-node-types.js';
 import { suggestTargetForHtmlAttr } from '../analyze/util/attribute-util.js';
-import { rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
+import { documentRangeToSFRange, rangeFromHtmlNodeAttr } from '../analyze/util/range-util.js';
 import { declarationFixes } from './util/binding-declaration/fix.js';
 
 /**
@@ -57,21 +57,18 @@ const rule: RuleModule = {
 
 			// Get suggested target
 			const suggestedTarget = suggestTargetForHtmlAttr(htmlAttr, htmlStore);
-			const suggestedModifier =
+			const suggestedName =
 				suggestedTarget == null
 					? undefined
-					: litAttributeModifierForTarget(suggestedTarget, context.operation);
-			const suggestedMemberName = suggestedTarget == null ? undefined : suggestedTarget.name;
+					: litAttributeModifierForTarget(suggestedTarget, context.operation) +
+						suggestedTarget.name;
 
 			const suggestion = getSuggestionText({ config, htmlTag, definitionStore });
 
 			context.report({
 				location: rangeFromHtmlNodeAttr(htmlAttr),
 				message: `Unknown attribute '${htmlAttr.name}'.`,
-				fixMessage:
-					suggestedMemberName == null
-						? undefined
-						: `Did you mean '${suggestedModifier}${suggestedMemberName}'?`,
+				fixMessage: suggestedName == null ? undefined : `Did you mean '${suggestedName}'?`,
 				suggestion,
 				fix: () =>
 					[
@@ -85,21 +82,20 @@ const rule: RuleModule = {
 								},
 							],
 						} as RuleFix,
-						...(suggestedMemberName == null
+						...(suggestedName == null
 							? []
 							: [
 									{
-										message: `Change attribute to '${suggestedModifier}${suggestedMemberName}'`,
+										message: `Change attribute to '${suggestedName}'`,
 										actions: [
 											{
-												kind: 'changeAttributeName',
-												newName: suggestedMemberName,
-												htmlAttr,
-											},
-											{
-												kind: 'changeAttributeModifier',
-												newModifier: suggestedModifier,
-												htmlAttr,
+												// An insertion at the replacement start can overwrite the modifier in IDEA.
+												kind: 'changeRange',
+												range: documentRangeToSFRange(htmlAttr.document, {
+													start: htmlAttr.location.start,
+													end: htmlAttr.location.name.end,
+												}),
+												newText: suggestedName,
 											},
 										],
 									} as RuleFix,

@@ -18,6 +18,23 @@ tsTest('Report unknown attributes on known element', () => {
 	hasDiagnostic(diagnostics, 'no-unknown-attribute');
 });
 
+tsTest('Correct the modifier and misspelled attribute in a single edit', () => {
+	const source = 'html`<input disabld=${false}><input ?disabld=${true}>`';
+	const { analyzer, sourceFile } = prepareAnalyzer(source, { strict: true });
+	for (const name of ['disabld', '?disabld']) {
+		const start = source.indexOf(name);
+		const end = start + name.length;
+		const fixes = analyzer.getCodeFixesAtPositionRange(sourceFile.fileName, {
+			start: start + 1,
+			end,
+		});
+		const fix = fixes.find((entry) => entry.message === "Change attribute to '?disabled'");
+		expect(fix?.actions).toEqual([
+			{ fileName: sourceFile.fileName, range: { start, end }, newText: '?disabled' },
+		]);
+	}
+});
+
 tsTest("Don't report unknown attributes", () => {
 	const { diagnostics } = getDiagnostics('html`<input required />`', {
 		rules: { 'no-unknown-attribute': true },
