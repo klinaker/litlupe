@@ -65,6 +65,7 @@ interface ProjectState {
 	configFiles: Map<string, string | undefined>;
 	configWatch: ReturnType<typeof pollFiles>;
 	inputs: Map<string, string>;
+	aliases: Set<string>;
 }
 
 export function startLitLanguageServer(
@@ -230,10 +231,16 @@ export function startLitLanguageServer(
 					if (state) {
 						const previous = state.inputs;
 						state.inputs = event.files;
+						// A watched symlink may no longer resolve to its previously published key.
+						state.aliases = new Set(
+							event.files
+								.entries()
+								.filter(([key, file]) => key !== file)
+								.map(([, file]) => file),
+						);
 						for (const { key, owner } of buffers.values()) {
-							// Imports can switch between two paths to the same physical file.
-							const input = state.inputs.get(key);
-							if (owner !== project && input && previous.get(key) !== input) {
+							// Also replay when a retargeted symlink loses its old open buffer.
+							if (owner !== project && previous.get(key) !== state.inputs.get(key)) {
 								state.session.discoveredImport();
 								break;
 							}
@@ -271,6 +278,7 @@ export function startLitLanguageServer(
 					const state = projects.get(project);
 					if (state) {
 						state.inputs.clear();
+						state.aliases.clear();
 						state.active = undefined;
 						if (!shuttingDown) {
 							watchInputs(project, state);
@@ -369,7 +377,13 @@ export function startLitLanguageServer(
 				},
 			);
 			const configWatch = pollFiles(() => configure(project));
-			state = { session, inputs: new Map(), configFiles: new Map(), configWatch };
+			state = {
+				session,
+				inputs: new Map(),
+				aliases: new Set(),
+				configFiles: new Map(),
+				configWatch,
+			};
 			projects.set(project, state);
 			configure(project);
 		}
@@ -507,6 +521,7 @@ export function startLitLanguageServer(
 				return (
 					owner === project ||
 					state.inputs.has(key) ||
+					state.aliases.has(file) ||
 					(created && !isConfig && file.startsWith(path.dirname(project) + path.sep))
 				);
 			})

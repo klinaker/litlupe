@@ -328,7 +328,7 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 			if (specifier === './linked') {
 				symlinkSync(join(dir, 'nested/widget.ts'), join(dir, 'linked.ts'));
 			}
-			const { client, open, shutdown } = await openServer(t, dir, compilerBackend);
+			const { client, open, shutdown, nextDiagnostics } = await openServer(t, dir, compilerBackend);
 			const [diagnostic] = await open(app);
 			assert.equal(diagnostic.source, 'litlupe(no-unknown-property)');
 			await open(widget);
@@ -340,32 +340,37 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 				contentChanges: [{ range: { start, end: start }, text: prefix }],
 			});
 			const textDocument = { uri: app.uri };
-			const locations = await client.sendRequest<Location[]>('textDocument/definition', {
-				textDocument,
-				position: { line: 0, character: app.text.indexOf('x-widget') + 1 },
-			});
-			assert.equal(locations.length, 1);
-			assert.equal(locations[0].uri, widget.uri);
-			assert.equal(current.getText(locations[0].range), 'Widget');
 
-			const fixes = await client.sendRequest<CodeAction[]>('textDocument/codeAction', {
-				textDocument,
-				range: diagnostic.range,
-				context: { diagnostics: [diagnostic] },
-			});
-			const applied = (title: string) => {
-				const fix = fixes.find((action) => action.title === title);
-				const changes = fix?.edit?.documentChanges;
-				assert.equal(changes?.length, 1, JSON.stringify(fixes));
-				const [change] = changes;
-				assert.ok('textDocument' in change);
-				assert.deepEqual(change.textDocument, { uri: widget.uri, version: current.version });
-				return TextDocument.applyEdits(current, change.edits as TextEdit[]);
-			};
-			assert.equal(
-				applied("Add getter and setter 'numItems: number' to Widget"),
-				prefix +
-					widget.text.replace(
+			async function check(
+				current: TextDocument,
+				name: string,
+				version: number | null = current.version,
+			) {
+				const locations = await client.sendRequest<Location[]>('textDocument/definition', {
+					textDocument,
+					position: { line: 0, character: app.text.indexOf('x-widget') + 1 },
+				});
+				assert.equal(locations.length, 1);
+				assert.equal(locations[0].uri, current.uri);
+				assert.equal(current.getText(locations[0].range), name);
+
+				const fixes = await client.sendRequest<CodeAction[]>('textDocument/codeAction', {
+					textDocument,
+					range: diagnostic.range,
+					context: { diagnostics: [diagnostic] },
+				});
+				const applied = (title: string) => {
+					const fix = fixes.find((action) => action.title === title);
+					const changes = fix?.edit?.documentChanges;
+					assert.equal(changes?.length, 1, JSON.stringify(fixes));
+					const [change] = changes;
+					assert.ok('textDocument' in change);
+					assert.deepEqual(change.textDocument, { uri: current.uri, version });
+					return TextDocument.applyEdits(current, change.edits as TextEdit[]);
+				};
+				assert.equal(
+					applied(`Add getter and setter 'numItems: number' to ${name}`),
+					current.getText().replace(
 						'{}',
 						`{
   #numItems: number | undefined;
@@ -379,11 +384,36 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
   }
 }`,
 					),
-			);
-			assert.equal(
-				applied("Document property 'numItems: number' on Widget"),
-				prefix + '/**\n * @prop {Number} numItems\n */\n' + widget.text,
-			);
+				);
+				assert.equal(
+					applied(`Document property 'numItems: number' on ${name}`),
+					current
+						.getText()
+						.replace('export class', '/**\n * @prop {Number} numItems\n */\nexport class'),
+				);
+			}
+
+			await check(current, 'Widget');
+			if (specifier === './linked') {
+				const second = file('nested/second.ts', widget.text.replaceAll('Widget', 'OtherWidget'));
+				const link = join(dir, 'linked.ts');
+				const linkedUri = pathToFileURL(link).href;
+				const ready = nextDiagnostics(app.uri);
+				rmSync(link);
+				symlinkSync(join(dir, 'nested/second.ts'), link);
+				await client.sendNotification('workspace/didChangeWatchedFiles', {
+					changes: [{ uri: linkedUri, type: 2 }],
+				});
+				await ready;
+				await check(
+					TextDocument.create(linkedUri, second.languageId, 0, second.text),
+					'OtherWidget',
+					null,
+				);
+				const text = prefix + prefix + second.text;
+				await open({ ...second, text, version: 9 });
+				await check(TextDocument.create(second.uri, second.languageId, 9, text), 'OtherWidget');
+			}
 			await shutdown();
 		},
 	);
