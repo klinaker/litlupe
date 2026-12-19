@@ -123,7 +123,7 @@ sealed class EditorTest(
         session.runScenario(project, report) { processes ->
             driver = this
             timed("Scenario") {
-                session.fixtures.scenario(input, report) {
+                session.fixtures.scenario(input, report, saveOnFailure = driver::saveDocuments) {
                     check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
                     app = timed("Open editor") { openEditor("app.ts", 1.minutes) }
                     timed("Backend wait") { awaitBackend(app, project) }
@@ -314,8 +314,7 @@ sealed class EditorTest(
                 checker = { it == expected.getValue(name) },
             )
         }
-        // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
-        driver.withContext(EDT) { utility<Probe>().saveDocuments() }
+        driver.saveDocuments()
         actions.appendText("Save documents\n")
         waitFor(
             "saved source tree",
@@ -332,6 +331,9 @@ sealed class EditorTest(
         }
     }
 }
+
+// SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
+private fun Driver.saveDocuments() = withContext(EDT) { utility<Probe>().saveDocuments() }
 
 internal fun Driver.awaitBackend(
     app: Editor,

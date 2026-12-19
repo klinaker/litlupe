@@ -72,10 +72,9 @@ class FixtureSourcesTest {
         val button = src(DECLARATION) / "button.ts"
         val failure =
             assertThrows(AssertionError::class.java) {
-                fixtures.scenario(DECLARATION, report) {
+                fixtures.scenario(DECLARATION, report, saveOnFailure = { button.writeText("incorrect") }) {
                     val attempted = fixtures[DECLARATION] + ("button.ts" to "intended")
                     fixtures.expect(DECLARATION, attempted)
-                    button.writeText("incorrect")
                     fail("save timed out")
                 }
             }

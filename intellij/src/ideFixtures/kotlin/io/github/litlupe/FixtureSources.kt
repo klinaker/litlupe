@@ -198,6 +198,7 @@ internal class FixtureSources(
     fun scenario(
         input: Fixture,
         report: Path,
+        saveOnFailure: () -> Unit = {},
         test: () -> Unit,
     ) {
         // Even a previously reported write to a future case must fail its pristine entry check.
@@ -206,6 +207,8 @@ internal class FixtureSources(
         try {
             test()
         } catch (failure: Throwable) {
+            // Capture a pending failed edit here, before the next scenario saves all documents.
+            runCatching(saveOnFailure).onFailure(failure::addSuppressed)
             runCatching { verify(report) }.onFailure(failure::addSuppressed)
             throw failure
         }
