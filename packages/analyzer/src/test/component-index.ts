@@ -400,3 +400,54 @@ tsTest('An edit next to a tag map keeps unrelated map contributions intact', () 
 	analyzer.getDiagnosticsInFile(app);
 	expect(original === warm.definitionStore.getAnalysisResultForFile({ fileName: map })).toBe(true);
 });
+
+tsTest('Removing a user file named my-lib.dom.d.ts keeps the compiler DOM declarations', () => {
+	const view = { fileName: app, text: 'html`<button .disabled=${true}></button>`;' };
+	const user = { fileName: '/my-lib.dom.d.ts', text: 'export {};' };
+	const host = {
+		ts: getCurrentTsModule(),
+		compiler: prepareAnalyzer([view, user]).context.compiler,
+	};
+	const context = new DefaultLitLupeContext(host);
+	context.updateConfig(makeConfig({ strict: true }));
+	const analyzer = new LitLupe(context);
+	expect(analyzer.getDiagnosticsInFile(app)).toEqual([]);
+	host.compiler = prepareAnalyzer(view).context.compiler;
+	context.invalidateFiles([user.fileName]);
+	expect(analyzer.getDiagnosticsInFile(app)).toEqual([]);
+});
+
+tsTest('Comment edits beside exports keep unrelated cross-file registrations intact', () => {
+	const compile = (text: string) =>
+		prepareAnalyzer([
+			{ fileName: app, text },
+			{ fileName: '/class.ts', text: 'export class Widget extends HTMLElement {}' },
+			{
+				fileName: registration,
+				text: 'import {Widget} from "./class"; customElements.define("x-widget",Widget);',
+			},
+		]).context.compiler;
+	const host = { ts: getCurrentTsModule(), compiler: compile('export {};') };
+	const context = new DefaultLitLupeContext(host);
+	const analyzer = new LitLupe(context);
+
+	function analyze() {
+		analyzer.getDiagnosticsInFile(app);
+		return context.definitionStore.getAnalysisResultForFile({ fileName: registration });
+	}
+
+	const original = analyze();
+	expect(original).toBeDefined();
+
+	function edit(text: string) {
+		host.compiler = compile(text);
+		context.invalidateFiles([app]);
+		return analyze();
+	}
+
+	expect(edit('export {}; // comment') === original).toBe(true);
+	expect(edit('const x = 1;') === original).toBe(true);
+	const reexport = 'export { Widget } from "./class";';
+	const updated = edit(reexport);
+	expect(edit(reexport + ' // comment') === updated).toBe(true);
+});

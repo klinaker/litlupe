@@ -66,9 +66,9 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 		return this.files.get(sourceFile.fileName)?.result;
 	}
 
-	*filesToRecheck(reexportsChanged: boolean): Iterable<string> {
+	*filesToRecheck(reexportsChanged: boolean, domLibrary?: string): Iterable<string> {
 		for (const [fileName, { result }] of this.files) {
-			if (fileName.endsWith('lib.dom.d.ts')) {
+			if (fileName === domLibrary) {
 				continue;
 			}
 			// Re-export edits can redirect a constructor or base class while both files

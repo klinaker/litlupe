@@ -39,6 +39,33 @@ import {
 	throwCancellation,
 } from './typescript6-compiler.js';
 
+function reexportText(op: LitCompilerOperation, source: CompilerNode): string | undefined {
+	const statements = op.nodes(source, 'statements');
+	const exports = statements.filter(
+		(node) =>
+			op.is(node, 'ExportAssignment') ||
+			(op.is(node, 'ExportDeclaration') &&
+				!op
+					.children(node)
+					.some((child) => op.is(child, 'NamedExports') && !op.nodes(child, 'elements').length)),
+	);
+	if (!exports.length) {
+		return;
+	}
+	// A local export can be redirected by changing its import or initializer.
+	if (exports.some((node) => !op.node(node, 'moduleSpecifier'))) {
+		exports.push(
+			...statements.filter(
+				(node) =>
+					op.is(node, 'ImportDeclaration') ||
+					op.is(node, 'ImportEqualsDeclaration') ||
+					op.is(node, 'VariableStatement'),
+			),
+		);
+	}
+	return exports.map((node) => op.text(node)).join('\n');
+}
+
 export class DefaultLitLupeContext implements LitLupeContext {
 	private defaultCompiler: LitCompiler | undefined;
 
@@ -51,7 +78,8 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		return this.defaultCompiler;
 	}
 
-	private readonly fileContents = new Map<string, { text: string; reexports: boolean }>();
+	private readonly fileContents = new Map<string, { text: string; reexports?: string }>();
+	private domLibrary?: string;
 	private incremental = false;
 	private forceComponentRefresh = true;
 	private readonly changedFiles = new Set<string>();
@@ -266,7 +294,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		if (!pending.size && !reexportsChanged) {
 			return;
 		}
-		for (const file of this.definitionStore.filesToRecheck(reexportsChanged)) {
+		for (const file of this.definitionStore.filesToRecheck(reexportsChanged, this.domLibrary)) {
 			pending.add(file);
 		}
 		const count = pending.size;
@@ -324,15 +352,11 @@ export class DefaultLitLupeContext implements LitLupeContext {
 				this.invalidateAugmentations(source);
 			}
 		}
-		const reexports =
-			!isDefaultLibrary &&
-			op
-				.nodes(source, 'statements')
-				.some((node) => op.is(node, 'ExportDeclaration') || op.is(node, 'ExportAssignment'));
+		const reexports = isDefaultLibrary ? undefined : reexportText(op, source);
 		this.pendingInvalidatedFiles.add(fileName);
 		// Track inputs when queued so undo after cancellation invalidates partially updated dependents.
 		this.fileContents.set(fileName, { text, reexports });
-		return !this.forceComponentRefresh && (reexports || !!previous?.reexports);
+		return !this.forceComponentRefresh && reexports !== previous?.reexports;
 	}
 
 	private pruneComponentFiles(present: ReadonlySet<string>) {
@@ -343,13 +367,14 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			}
 			this.invalidateDependents(fileName);
 			this.definitionStore.forgetAnalysisResultForFile({ fileName });
-			if (fileName.endsWith('lib.dom.d.ts')) {
+			if (fileName === this.domLibrary) {
+				this.domLibrary = undefined;
 				this.htmlStore.replaceCollections([], HtmlDataSourceKind.BUILT_IN_DECLARED);
 				this.htmlStore.absorbSubclassExtension('HTMLElement', undefined);
 				this.hasAnalyzedSubclassExtensions = false;
 			}
 			this.fileContents.delete(fileName);
-			reexportsChanged ||= previous.reexports;
+			reexportsChanged ||= previous.reexports != null;
 		}
 		return reexportsChanged;
 	}
@@ -425,6 +450,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		}
 
 		if (isDefaultLibrary) {
+			this.domLibrary = sourceFile.fileName;
 			this.htmlStore.replaceCollections([htmlCollection], HtmlDataSourceKind.BUILT_IN_DECLARED);
 		}
 		this.definitionStore.absorbAnalysisResult(
