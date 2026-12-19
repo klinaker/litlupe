@@ -35,23 +35,25 @@ const rule: RuleModule = {
 			const slotAttr = htmlNode.attributes.find((a) => a.name === 'slot');
 			if (slotAttr == null) {
 				const parentTagName = (htmlNode.parent && htmlNode.parent.tagName) || '';
-				// The slot attribute is missing, and it's not possible to use an unnamed slot.
-
-				const validSlotNames = slots.map((s) => s.name);
+				// The edit inserts the name verbatim into a double-quoted attribute in a template literal.
+				const safeSlotNames = slots.map((s) => s.name).filter((name) => !/["`\\]|\$\{/.test(name));
 
 				context.report({
 					location: rangeFromHtmlNode(htmlNode),
 					message: `Missing slot attribute. Parent element <${parentTagName}> only allows named slots as children.`,
-					fixMessage: `Add slot attribute with: ${validSlotNames.map((n) => `'${n}'`).join(' | ')}?`,
+					fixMessage:
+						safeSlotNames.length === 0
+							? undefined
+							: `Add slot attribute with: ${safeSlotNames.map((n) => `'${n}'`).join(' | ')}?`,
 					fix: () =>
-						validSlotNames.map((slotName) => ({
+						safeSlotNames.map((slotName) => ({
 							message: `Add slot attribute for '${slotName}'.`,
 							actions: [
 								{
 									kind: 'addAttribute',
 									htmlNode,
 									name: 'slot',
-									value: `"${slotName}"`,
+									value: slotName,
 								},
 							],
 						})),

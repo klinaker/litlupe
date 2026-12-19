@@ -27,7 +27,7 @@ export function makeElement({
 		fileName: 'my-element.ts',
 		text: `
 		/**
-${(slots || []).map((slot) => `        * @slot ${slot}`)}
+${(slots || []).map((slot) => `        * @slot ${slot}`).join('\n')}
 		 */
 		class MyElement extends HTMLElement {
 			${propertiesString}
