@@ -203,7 +203,11 @@ val hostOs = if (System.getProperty("os.name").startsWith("Mac")) "mac" else "li
 val hostArch = if (System.getProperty("os.arch") in listOf("arm64", "aarch64")) "arm64" else "x86_64"
 val host = "${hostOs}_$hostArch"
 
+// The platform plugin catches resolution failures and drops the underlying download error.
+val verifierCli = configurations.named("intellijPluginVerifier").map { it.singleFile }
+
 tasks.withType<VerifyPluginTask>().configureEach {
+    pluginVerifierExecutable.set(intellijPlatform.pluginVerification.cliPath.orElse(layout.file(verifierCli)))
     // The verification SDK lacks Marketplace's OS and CPU modules. Check them in inspectZip.
     dependsOn("inspectZip")
     freeArgs.add("-ignore-os-arch")
