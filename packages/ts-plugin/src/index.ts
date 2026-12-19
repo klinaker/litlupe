@@ -1,4 +1,3 @@
-import type { LitLupeConfig } from '@litlupe/analyzer';
 import type ts from 'typescript';
 
 import {
@@ -20,21 +19,45 @@ import { decorateLanguageService } from './ts-plugin/ts-plugin.js';
 // Share the upstream marker so whichever Lit plugin loads first handles diagnostics.
 const litLupePluginSymbol = Symbol.for('__tsHtmlPlugin__');
 
+type Refresh = (override?: ProjectOptions) => void;
+
+// tsserver can create a fresh plugin module around the same decorated service on reload.
+const registrations = new WeakMap<
+	LitLupePluginContext,
+	{ refresh: Refresh; owner: Set<Refresh> }
+>();
+
 // ESM consumers import the default. tsserver calls the result of require() directly.
 // fallow-ignore-next-line duplicate-export-alias
 export { init as default, init as 'module.exports' };
 
 const init: ts.server.PluginModuleFactory = ({ typescript }) => {
-	const refreshers = new Set<() => void>();
-	let host: Partial<LitLupeConfig> = {};
+	const refreshers = new Set<Refresh>();
+	let host: ProjectOptions | undefined;
 
 	return {
 		create(info) {
-			if (Reflect.get(info.languageService, litLupePluginSymbol) != null) {
-				return info.languageService;
-			}
-
 			try {
+				const current = () =>
+					readLitLupeConfigFromCompilerOptions(info.project.getCompilerOptions());
+				const initial = current();
+				const global = info.project.projectService.globalPlugins?.includes(info.config.name);
+				// tsserver passes the project entry itself unless configurePlugin supplied an override.
+				const direct: ProjectOptions | undefined = initial || global ? undefined : info.config;
+				const override: ProjectOptions =
+					host ?? (!direct && initial !== info.config ? info.config : {});
+				const marker = Reflect.get(info.languageService, litLupePluginSymbol);
+				if (marker != null) {
+					const previous = registrations.get(marker);
+					if (previous) {
+						previous.owner.delete(previous.refresh);
+						previous.owner = refreshers;
+						refreshers.add(previous.refresh);
+						previous.refresh(override);
+					}
+					return info.languageService;
+				}
+
 				const directory = info.project.getCurrentDirectory();
 				const context = new LitLupePluginContext({
 					ts: typescript,
@@ -45,16 +68,15 @@ const init: ts.server.PluginModuleFactory = ({ typescript }) => {
 				logger.setTsServerLogging(info.project.projectService.logger);
 				let loggedVersions = false;
 				let shared: ProjectOptions = {};
-				const refresh = () => {
+				let explicit = override;
+				const refresh: Refresh = (next = explicit) => {
+					explicit = next;
 					try {
 						shared = readConfig(directory);
 					} catch (error) {
 						info.project.projectService.logger.info?.(String(error));
 					}
-					const pluginSettings = readLitLupeConfigFromCompilerOptions(
-						info.project.getCompilerOptions(),
-					);
-					const settings = mergeConfig(info.config, pluginSettings, shared, host);
+					const settings = mergeConfig(direct, current(), shared, explicit);
 					settings.cwd ||= directory;
 					context.updateConfig(makeConfig(settings));
 					if (!loggedVersions && logger.level >= LitLupeLoggerLevel.DEBUG) {
@@ -68,8 +90,15 @@ const init: ts.server.PluginModuleFactory = ({ typescript }) => {
 
 				logger.verbose('Starting @litlupe/ts-plugin...');
 
-				const decoratedService = decorateLanguageService(info.languageService, context);
+				// A local entry can disappear while tsserver keeps the service alive.
+				const decoratedService = decorateLanguageService(
+					info.languageService,
+					context,
+					() => context.config.disable || (!global && initial != null && current() == null),
+				);
 				Reflect.set(decoratedService, litLupePluginSymbol, context);
+				const registration = { refresh, owner: refreshers };
+				registrations.set(context, registration);
 
 				const stop = watchConfig(directory, () => {
 					refresh();
@@ -78,7 +107,8 @@ const init: ts.server.PluginModuleFactory = ({ typescript }) => {
 				refreshers.add(refresh);
 				decoratedService.dispose = () => {
 					stop();
-					refreshers.delete(refresh);
+					registrations.delete(context);
+					registration.owner.delete(refresh);
 					info.languageService.dispose?.();
 				};
 				return decoratedService;
@@ -95,10 +125,10 @@ const init: ts.server.PluginModuleFactory = ({ typescript }) => {
 		 * Unfortunately this function isn't called with configuration from tsconfig.json
 		 * @param externalConfig
 		 */
-		onConfigurationChanged(externalConfig?: Partial<LitLupeConfig>) {
+		onConfigurationChanged(externalConfig?: ProjectOptions) {
 			host = externalConfig ?? {};
 			for (const refresh of refreshers) {
-				refresh();
+				refresh(host);
 			}
 		},
 	};

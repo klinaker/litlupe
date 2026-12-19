@@ -46,6 +46,9 @@ export function analyzeSourceFile(
 	return {
 		sourceFile: compiler.location(sourceFile),
 		componentDefinitions,
+		hasUnresolvedDefinitions:
+			context.cache.hasUnresolvedDefinitions ||
+			componentDefinitions.some((d) => d.identifierNodes.size > 0 && !d.declaration),
 		globalFeatures,
 		declarations,
 	};

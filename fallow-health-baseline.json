@@ -7,11 +7,8 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/default-litlupe-context.ts": {
-			"complexity_high": {
-				"count": 1
-			},
 			"complexity_moderate": {
-				"count": 1
+				"count": 2
 			}
 		},
 		"packages/analyzer/src/lib/analyze/document-analyzer/css/lit-css-document-analyzer.ts": {
@@ -35,11 +32,8 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/generic-type.ts": {
-			"complexity_critical": {
-				"count": 1
-			},
 			"complexity_moderate": {
-				"count": 3
+				"count": 4
 			}
 		},
 		"packages/analyzer/src/lib/analyze/litlupe-config.ts": {
@@ -63,15 +57,7 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts": {
-			"complexity_critical": {
-				"count": 1
-			},
 			"complexity_high": {
-				"count": 2
-			}
-		},
-		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source.ts": {
-			"complexity_moderate": {
 				"count": 1
 			}
 		},
@@ -81,11 +67,11 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts": {
-			"complexity_critical": {
+			"complexity_high": {
 				"count": 1
 			},
 			"complexity_moderate": {
-				"count": 14
+				"count": 12
 			}
 		},
 		"packages/analyzer/src/lib/analyze/util/rule-fix-util.ts": {
@@ -184,7 +170,7 @@
 		},
 		"packages/language-server/src/server.ts": {
 			"complexity_moderate": {
-				"count": 2
+				"count": 1
 			}
 		},
 		"packages/language-server/src/translate.ts": {
@@ -220,11 +206,6 @@
 				"count": 1
 			}
 		},
-		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-definitions.ts": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts": {
 			"complexity_critical": {
 				"count": 1
@@ -247,11 +228,6 @@
 			}
 		},
 		"packages/web-component-analyzer/src/analyze/stages/analyze-declaration.ts": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
-		"packages/web-component-analyzer/src/analyze/stages/discover-definitions.ts": {
 			"complexity_moderate": {
 				"count": 1
 			}
@@ -304,7 +280,7 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/default-litlupe-context.ts\u0000findInvalidatedComponents": {
-			"complexity_high": {
+			"complexity_moderate": {
 				"count": 1
 			}
 		},
@@ -344,7 +320,7 @@
 			}
 		},
 		"packages/analyzer/src/lib/analyze/generic-type.ts\u0000compare": {
-			"complexity_critical": {
+			"complexity_moderate": {
 				"count": 1
 			}
 		},
@@ -393,23 +369,8 @@
 				"count": 1
 			}
 		},
-		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000invalidateCache": {
-			"complexity_high": {
-				"count": 1
-			}
-		},
 		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000iterateAllEventsForNode": {
 			"complexity_high": {
-				"count": 1
-			}
-		},
-		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source-merged.ts\u0000mergeDataSourcesAndInvalidate": {
-			"complexity_critical": {
-				"count": 1
-			}
-		},
-		"packages/analyzer/src/lib/analyze/store/html-store/html-data-source.ts\u0000absorbCollection": {
-			"complexity_moderate": {
 				"count": 1
 			}
 		},
@@ -443,11 +404,6 @@
 				"count": 1
 			}
 		},
-		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000<arrow>": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000genericShape": {
 			"complexity_moderate": {
 				"count": 1
@@ -458,13 +414,8 @@
 				"count": 1
 			}
 		},
-		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isAssignableJavaScript": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/analyzer/src/lib/analyze/typescript71-compiler.ts\u0000isAssignableTo": {
-			"complexity_critical": {
+			"complexity_high": {
 				"count": 1
 			}
 		},
@@ -643,11 +594,6 @@
 				"count": 1
 			}
 		},
-		"packages/language-server/src/server.ts\u0000<arrow>": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/language-server/src/server.ts\u0000worker.on(\"message\")": {
 			"complexity_moderate": {
 				"count": 1
@@ -688,11 +634,6 @@
 				"count": 1
 			}
 		},
-		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-definitions.ts\u0000discoverDefinitions": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
 		"packages/web-component-analyzer/src/analyze/flavors/lit-element/discover-members.ts\u0000discoverMembers": {
 			"complexity_moderate": {
 				"count": 1
@@ -724,11 +665,6 @@
 			}
 		},
 		"packages/web-component-analyzer/src/analyze/stages/analyze-declaration.ts\u0000analyzeComponentDeclaration": {
-			"complexity_moderate": {
-				"count": 1
-			}
-		},
-		"packages/web-component-analyzer/src/analyze/stages/discover-definitions.ts\u0000<arrow>": {
 			"complexity_moderate": {
 				"count": 1
 			}

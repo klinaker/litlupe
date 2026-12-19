@@ -181,6 +181,28 @@ describe('tsserver plugin entry point', () => {
 		expect(plugin.create(info)).toBe(info.languageService);
 	});
 
+	it('transfers configuration updates on reload and stops listening on disposal', () => {
+		const { program } = makeProgram('');
+		const info = makeFakeInfo(program);
+		const options = vi.spyOn(info.project, 'getCompilerOptions');
+		const first = pluginModuleFactory({ typescript: ts });
+		const next = pluginModuleFactory({ typescript: ts });
+		const service = first.create(info);
+		try {
+			expect(next.create({ ...info, languageService: service })).toBe(service);
+			options.mockClear();
+			first.onConfigurationChanged?.({ strict: true });
+			expect(options).not.toHaveBeenCalled();
+			next.onConfigurationChanged?.({ strict: true });
+			expect(options).toHaveBeenCalledOnce();
+		} finally {
+			service.dispose();
+		}
+		options.mockClear();
+		next.onConfigurationChanged?.({});
+		expect(options).not.toHaveBeenCalled();
+	});
+
 	it('reports diagnostics for lit-html templates through the decorated service', () => {
 		const { program, filePath } = makeProgram(
 			[

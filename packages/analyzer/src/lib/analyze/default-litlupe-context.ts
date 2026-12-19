@@ -1,6 +1,11 @@
 import { analyzeHTMLElement, analyzeSourceFile } from '@litlupe/web-component-analyzer';
 
-import type { LitCompiler, LitCompilerOperation, CompilerFileInfo } from './compiler-interface.js';
+import type {
+	LitCompiler,
+	LitCompilerOperation,
+	CompilerFileInfo,
+	CompilerNode,
+} from './compiler-interface.js';
 import type { LitLupeConfig } from './litlupe-config.js';
 import type {
 	LitLupeContext,
@@ -34,6 +39,33 @@ import {
 	throwCancellation,
 } from './typescript6-compiler.js';
 
+function reexportText(op: LitCompilerOperation, source: CompilerNode): string | undefined {
+	const statements = op.nodes(source, 'statements');
+	const exports = statements.filter(
+		(node) =>
+			op.is(node, 'ExportAssignment') ||
+			(op.is(node, 'ExportDeclaration') &&
+				!op
+					.children(node)
+					.some((child) => op.is(child, 'NamedExports') && !op.nodes(child, 'elements').length)),
+	);
+	if (!exports.length) {
+		return;
+	}
+	// A local export can be redirected by changing its import or initializer.
+	if (exports.some((node) => !op.node(node, 'moduleSpecifier'))) {
+		exports.push(
+			...statements.filter(
+				(node) =>
+					op.is(node, 'ImportDeclaration') ||
+					op.is(node, 'ImportEqualsDeclaration') ||
+					op.is(node, 'VariableStatement'),
+			),
+		);
+	}
+	return exports.map((node) => op.text(node)).join('\n');
+}
+
 export class DefaultLitLupeContext implements LitLupeContext {
 	private defaultCompiler: LitCompiler | undefined;
 
@@ -46,17 +78,16 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		return this.defaultCompiler;
 	}
 
-	private readonly fileContents = new Map<string, string>();
+	private readonly fileContents = new Map<string, { text: string; reexports?: string }>();
+	private domLibrary?: string;
 	private incremental = false;
-	private componentIndexInitialized = false;
-	private forceComponentRefresh = false;
+	private forceComponentRefresh = true;
 	private readonly changedFiles = new Set<string>();
 
 	/** The host supplies all changed Overlay/disk paths before analysis, including after cancellation. */
 	invalidateFiles(fileNames: readonly string[] | undefined): void {
 		this.incremental = fileNames != null;
 		if (fileNames == null) {
-			this.componentIndexInitialized = false;
 			this.forceComponentRefresh = true;
 			this.hasAnalyzedSubclassExtensions = false;
 		} else {
@@ -177,7 +208,9 @@ export class DefaultLitLupeContext implements LitLupeContext {
 	readonly htmlStore = new DefaultAnalyzerHtmlStore();
 	readonly dependencyStore = new DefaultAnalyzerDependencyStore();
 	readonly documentStore = new DefaultAnalyzerDocumentStore();
-	readonly definitionStore = new DefaultAnalyzerDefinitionStore();
+	readonly definitionStore = new DefaultAnalyzerDefinitionStore((collections) =>
+		this.htmlStore.replaceCollections(collections, HtmlDataSourceKind.DECLARED),
+	);
 	readonly logger = new DefaultLitLupeLogger();
 
 	private _rules: RuleCollection | undefined;
@@ -220,9 +253,9 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			}
 		})();
 
-		// Add user configured HTML5 collection
+		// Replace all user data, including removed tags, attributes and events.
 		const collection = getUserConfigHtmlCollection(config, this);
-		this.htmlStore.absorbCollection(collection, HtmlDataSourceKind.USER);
+		this.htmlStore.replaceCollections([collection], HtmlDataSourceKind.USER);
 	}
 
 	updateDependencies(fileName: string): void {
@@ -231,6 +264,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 
 	updateComponents(_fileName: string): void {
 		this.findInvalidatedComponents();
+		this.definitionStore.refreshDeclarations();
 		this.analyzeSubclassExtensions();
 	}
 
@@ -245,7 +279,7 @@ export class DefaultLitLupeContext implements LitLupeContext {
 	private findInvalidatedComponents() {
 		if (
 			this.incremental &&
-			this.componentIndexInitialized &&
+			!this.forceComponentRefresh &&
 			this.changedFiles.size === 0 &&
 			this.pendingInvalidatedFiles.size === 0
 		) {
@@ -253,106 +287,127 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		}
 		const startTime = Date.now();
 
-		const seenFiles = new Set<string>();
-		const invalidatedFiles = this.pendingInvalidatedFiles;
+		const reexportsChanged = this.collectComponentChanges();
+		const pending = this.pendingInvalidatedFiles;
+		// During an edit the referenced export can disappear, leaving no declaration
+		// edge to follow. Retry just the unresolved sites on the next source change.
+		if (!pending.size && !reexportsChanged) {
+			return;
+		}
+		for (const file of this.definitionStore.filesToRecheck(reexportsChanged, this.domLibrary)) {
+			pending.add(file);
+		}
+		const count = pending.size;
+		for (const fileName of pending) {
+			if (this.isCancellationRequested) {
+				break;
+			}
+			const node = this.operation.sourceFile(fileName);
+			if (node) {
+				const file = this.operation.fileInfo(node);
+				this.logger.debug(`Analyzing components in ${fileName}`);
+				this.findComponentsInFile(file);
+				if (this.isCancellationRequested) {
+					break;
+				}
+			}
+			pending.delete(fileName);
+		}
+		this.logger.verbose(`Analyzed ${count - pending.size} files in ${Date.now() - startTime}ms`);
+	}
 
-		const getRunningTime = () => {
-			return Date.now() - startTime;
-		};
-
-		// Find components in all changed files
+	// Collect dependencies against the previous snapshot before replacing any contributions.
+	private collectComponentChanges() {
 		const operation = this.operation;
 		const present = new Set(
 			operation.sourceFileNames?.() ??
 				operation.sourceFiles().map((file) => operation.fileInfo(file).fileName),
 		);
-		for (const fileName of this.fileContents.keys()) {
-			if (!present.has(fileName)) {
-				this.invalidateDependents(fileName);
-				this.forgetComponents(fileName);
-				this.fileContents.delete(fileName);
-			}
-		}
+		let reexportsChanged = this.pruneComponentFiles(present);
 		const candidates =
-			this.incremental && this.componentIndexInitialized ? this.changedFiles : present;
-		for (const fileName of present) {
-			if (!this.fileContents.has(fileName)) {
-				candidates.add(fileName);
-			}
-		}
+			this.incremental && !this.forceComponentRefresh
+				? this.changedFiles.union(present.difference(this.fileContents))
+				: present;
 		for (const fileName of candidates) {
-			const sourceNode = operation.sourceFile(fileName);
-			if (sourceNode == null) {
-				this.changedFiles.delete(fileName);
+			const source = operation.sourceFile(fileName);
+			if (source && this.queueComponentChange(source)) {
+				reexportsChanged = true;
+			}
+		}
+		this.changedFiles.clear();
+		this.forceComponentRefresh = false;
+		return reexportsChanged;
+	}
+
+	private queueComponentChange(source: CompilerNode): boolean {
+		const op = this.operation;
+		const { fileName, text, isDefaultLibrary } = op.fileInfo(source);
+		const previous = this.fileContents.get(fileName);
+		if (!this.forceComponentRefresh) {
+			if (previous?.text === text) {
+				return false;
+			}
+			this.invalidateDependents(fileName);
+			if (!isDefaultLibrary) {
+				this.invalidateAugmentations(source);
+			}
+		}
+		const reexports = isDefaultLibrary ? undefined : reexportText(op, source);
+		this.pendingInvalidatedFiles.add(fileName);
+		// Track inputs when queued so undo after cancellation invalidates partially updated dependents.
+		this.fileContents.set(fileName, { text, reexports });
+		return !this.forceComponentRefresh && reexports !== previous?.reexports;
+	}
+
+	private pruneComponentFiles(present: ReadonlySet<string>) {
+		let reexportsChanged = false;
+		for (const [fileName, previous] of this.fileContents) {
+			if (present.has(fileName)) {
 				continue;
 			}
-			const sourceFile = operation.fileInfo(sourceNode);
-			if (
-				!this.forceComponentRefresh &&
-				this.fileContents.get(sourceFile.fileName) === sourceFile.text
-			) {
-				this.changedFiles.delete(sourceFile.fileName);
-				continue;
+			this.invalidateDependents(fileName);
+			this.definitionStore.forgetAnalysisResultForFile({ fileName });
+			if (fileName === this.domLibrary) {
+				this.domLibrary = undefined;
+				this.htmlStore.replaceCollections([], HtmlDataSourceKind.BUILT_IN_DECLARED);
+				this.htmlStore.absorbSubclassExtension('HTMLElement', undefined);
+				this.hasAnalyzedSubclassExtensions = false;
 			}
-			if (this.isCancellationRequested) {
-				break;
-			}
+			this.fileContents.delete(fileName);
+			reexportsChanged ||= previous.reexports != null;
+		}
+		return reexportsChanged;
+	}
 
-			seenFiles.add(sourceFile.fileName);
-
-			// All components definitions that use this file must be invidalited
-			this.definitionStore.getDefinitionsWithDeclarationInFile(sourceFile).forEach((definition) => {
-				const sf = operation.sourceFile(definition.sourceFile.fileName);
-				if (sf != null) {
-					invalidatedFiles.add(definition.sourceFile.fileName);
+	// A newly added interface has no previous file edge. Follow its merged
+	// declarations back to components that already use the augmented class.
+	private invalidateAugmentations(source: CompilerNode): void {
+		const op = this.operation;
+		for (const node of op.nodes(source, 'statements')) {
+			if (op.is(node, 'ModuleDeclaration')) {
+				const body = op.node(node, 'body');
+				if (body) {
+					this.invalidateAugmentations(body);
 				}
-			});
-
-			this.logger.debug(
-				`Analyzing components in ${sourceFile.fileName} (changed) (${getRunningTime()}ms total)`,
-			);
-			this.findComponentsInFile(sourceFile.fileName);
-			if (this.isCancellationRequested) {
-				break;
-			}
-			this.fileContents.set(sourceFile.fileName, sourceFile.text);
-			this.changedFiles.delete(sourceFile.fileName);
-		}
-		if (!this.isCancellationRequested) {
-			this.componentIndexInitialized = true;
-			this.forceComponentRefresh = false;
-		}
-
-		const invalidatedCount = invalidatedFiles.size;
-		for (const fileName of invalidatedFiles) {
-			const node = operation.sourceFile(fileName);
-			const sourceFile = node == null ? undefined : operation.fileInfo(node);
-			if (sourceFile == null) {
-				invalidatedFiles.delete(fileName);
 				continue;
 			}
-			if (this.isCancellationRequested) {
-				break;
+			if (!op.is(node, 'InterfaceDeclaration')) {
+				continue;
 			}
-
-			if (!seenFiles.has(sourceFile.fileName)) {
-				seenFiles.add(sourceFile.fileName);
-
-				this.logger.debug(
-					`Analyzing components in ${sourceFile.fileName} (invalidated) (${getRunningTime()}ms total)`,
-				);
-				this.findComponentsInFile(sourceFile.fileName);
-				if (this.isCancellationRequested) {
-					break;
-				}
-				this.fileContents.set(sourceFile.fileName, sourceFile.text);
+			const name = op.node(node, 'name')!;
+			// Tag maps already contribute per file. Following the merged symbol would
+			// unnecessarily revisit every other map and the entire DOM library.
+			if (['HTMLElementTagNameMap', 'ElementTagNameMap'].includes(op.text(name))) {
+				continue;
 			}
-			invalidatedFiles.delete(fileName);
+			const symbol = op.symbolAt(name);
+			if (!symbol) {
+				continue;
+			}
+			for (const declaration of op.declarations(symbol)) {
+				this.invalidateDependents(op.location(declaration).fileName);
+			}
 		}
-
-		this.logger.verbose(
-			`Analyzed ${seenFiles.size} files (${invalidatedCount} invalidated) in ${getRunningTime()}ms`,
-		);
 	}
 
 	private invalidateDependents(fileName: string): void {
@@ -363,60 +418,8 @@ export class DefaultLitLupeContext implements LitLupeContext {
 		}
 	}
 
-	private forgetComponents(fileName: string): void {
-		const existingResult = this.definitionStore.getAnalysisResultForFile({ fileName });
-		if (existingResult == null) {
-			return;
-		}
-		const global = existingResult.globalFeatures;
-		this.htmlStore.forgetCollection(
-			{
-				tags: existingResult.componentDefinitions.map((d) => d.tagName),
-				global: {
-					events: global?.events.map((e) => e.name),
-					slots: global?.slots.map((s) => s.name || ''),
-					cssParts: global?.cssParts.map((s) => s.name || ''),
-					cssProperties: global?.cssProperties.map((s) => s.name || ''),
-					attributes: global?.members
-						.filter((m) => m.kind === 'attribute')
-						.map((m) => m.attrName || ''),
-					properties: global?.members
-						.filter((m) => m.kind === 'property')
-						.map((m) => m.propName || ''),
-				},
-			},
-			fileName.endsWith('lib.dom.d.ts')
-				? HtmlDataSourceKind.BUILT_IN_DECLARED
-				: HtmlDataSourceKind.DECLARED,
-		);
-		this.definitionStore.forgetAnalysisResultForFile({ fileName });
-
-		// The HTML store also indexes one tag per name. Restore a surviving definition.
-		for (const { tagName } of existingResult.componentDefinitions) {
-			const definition = this.definitionStore.getDefinitionForTagName(tagName);
-			if (definition == null) {
-				continue;
-			}
-			const source = this.operation.sourceFile(definition.sourceFile.fileName);
-			if (source != null) {
-				const file = this.operation.fileInfo(source);
-				const tag = convertComponentDeclarationToHtmlTag(definition.declaration, definition, {
-					operation: this.operation,
-					addDeclarationPropertiesAsAttributes: file.isExternalLibrary,
-				});
-				this.htmlStore.absorbCollection(
-					{ tags: [tag], global: {} },
-					file.isDefaultLibrary
-						? HtmlDataSourceKind.BUILT_IN_DECLARED
-						: HtmlDataSourceKind.DECLARED,
-				);
-			}
-		}
-	}
-
-	private findComponentsInFile(fileName: string) {
+	private findComponentsInFile(sourceFile: CompilerFileInfo) {
 		const operation = this.operation;
-		const sourceFile = operation.fileInfo(operation.sourceFile(fileName)!);
 		const { isDefaultLibrary, isExternalLibrary } = sourceFile;
 
 		// Only analyzing specific default libs of interest can save us up to 500ms in startup time
@@ -438,10 +441,6 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			},
 		});
 
-		const reg = isDefaultLibrary
-			? HtmlDataSourceKind.BUILT_IN_DECLARED
-			: HtmlDataSourceKind.DECLARED;
-
 		const htmlCollection = convertAnalyzeResultToHtmlCollection(analyzeResult, {
 			operation,
 			addDeclarationPropertiesAsAttributes: isExternalLibrary,
@@ -450,11 +449,15 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			return;
 		}
 
-		this.forgetComponents(fileName);
-
-		// Absorb
-		this.definitionStore.absorbAnalysisResult(sourceFile, analyzeResult);
-		this.htmlStore.absorbCollection(htmlCollection, reg);
+		if (isDefaultLibrary) {
+			this.domLibrary = sourceFile.fileName;
+			this.htmlStore.replaceCollections([htmlCollection], HtmlDataSourceKind.BUILT_IN_DECLARED);
+		}
+		this.definitionStore.absorbAnalysisResult(
+			sourceFile,
+			analyzeResult,
+			isDefaultLibrary ? undefined : htmlCollection,
+		);
 	}
 
 	private analyzeSubclassExtensions() {

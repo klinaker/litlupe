@@ -15,13 +15,14 @@ import { translateRenameLocations } from './translate/translate-rename-locations
 export function decorateLanguageService(
 	service: ts.LanguageService,
 	context: LitLupePluginContext,
+	disabled: () => boolean,
 ): ts.LanguageService {
 	const lit = new LitLupe(context);
 	const { ts, logger } = context;
 
 	// Guard only Lit analysis. A native error or cancellation must reach tsserver without retries.
 	function query<T>(name: keyof ts.LanguageService, work: () => T) {
-		if (context.config.disable) {
+		if (disabled()) {
 			return undefined;
 		}
 		const start = context.config.logging === 'verbose' ? Date.now() : undefined;
@@ -110,7 +111,7 @@ export function decorateLanguageService(
 		},
 		getSignatureHelpItems(...args) {
 			const result = service.getSignatureHelpItems(...args);
-			if (!context.config.disable && result?.items.length === 1) {
+			if (!disabled() && result?.items.length === 1) {
 				const part = result.items[0].prefixDisplayParts[0];
 				if (part?.kind === 'aliasName' && (part.text === 'html' || part.text === 'css')) {
 					return undefined;

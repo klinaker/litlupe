@@ -37,6 +37,7 @@ export class AnalysisEngine {
 	private context: DefaultLitLupeContext;
 	private analyzer: LitLupe;
 	private config: LitLupeConfig = makeConfig({});
+	// Key overlays by compiler input, but keep the editor URI on the document for LSP results.
 	private readonly documents = new Map<string, TextDocument>();
 	private cancelled: () => boolean = () => false;
 	private configKey = '';
@@ -45,7 +46,7 @@ export class AnalysisEngine {
 
 	constructor(
 		configFile: string,
-		onDiskChange: (configChanged: boolean) => void,
+		onDiskChange: (file: string) => void,
 		setting: CompilerBackendSetting = 'automatic',
 		fallback: (reason: string) => void = () => {},
 		backendFailed: (reason: string) => void = () => {},
@@ -95,6 +96,37 @@ export class AnalysisEngine {
 		return context;
 	}
 
+	private synchronize(documents: DocumentSnapshot[], incremental: boolean) {
+		const overlays = new Map<string, string | null>();
+		const changedFiles: string[] = [];
+		if (!incremental) {
+			const current = new Set(documents.map((document) => document.inputUri ?? document.uri));
+			for (const uri of this.documents.keys()) {
+				if (!current.has(uri)) {
+					overlays.set(fileURLToPath(uri), null);
+					changedFiles.push(fileURLToPath(uri));
+					this.documents.delete(uri);
+				}
+			}
+		}
+		for (const document of documents) {
+			const input = document.inputUri ?? document.uri;
+			if (this.documents.get(input)?.getText() !== document.text) {
+				changedFiles.push(fileURLToPath(input));
+			}
+			this.documents.set(
+				input,
+				TextDocument.create(document.uri, document.languageId, document.version, document.text),
+			);
+		}
+		// A config rejection can switch to a fresh backend during this operation.
+		// It needs the complete current set, including unchanged unsaved peers.
+		for (const [input, document] of this.documents) {
+			overlays.set(fileURLToPath(input), document.getText());
+		}
+		return { overlays, changedFiles };
+	}
+
 	run(
 		operation: Operation,
 		params: unknown,
@@ -102,6 +134,7 @@ export class AnalysisEngine {
 		config: ProjectOptions,
 		cancelled: () => boolean,
 		changes?: readonly FileEvent[],
+		incremental = false,
 	): unknown {
 		this.cancelled = cancelled;
 		this.timings = {};
@@ -111,35 +144,7 @@ export class AnalysisEngine {
 			this.context.updateConfig(this.config);
 			this.configKey = configKey;
 		}
-		const overlays = new Map<string, string | null>();
-		const changedFiles: string[] = [];
-		const current = new Set(documents.map((document) => document.uri));
-		for (const uri of this.documents.keys()) {
-			if (!current.has(uri)) {
-				overlays.set(fileURLToPath(uri), null);
-				changedFiles.push(fileURLToPath(uri));
-				this.documents.delete(uri);
-			}
-		}
-		for (const document of documents) {
-			const existing = this.documents.get(document.uri);
-			const textChanged = existing?.getText() !== document.text;
-			if (textChanged) {
-				changedFiles.push(fileURLToPath(document.uri));
-			}
-			if (
-				existing == null ||
-				textChanged ||
-				existing.version !== document.version ||
-				existing.languageId !== document.languageId
-			) {
-				this.documents.set(
-					document.uri,
-					TextDocument.create(document.uri, document.languageId, document.version, document.text),
-				);
-			}
-			overlays.set(fileURLToPath(document.uri), document.text);
-		}
+		const { overlays, changedFiles } = this.synchronize(documents, incremental);
 		const start = performance.now();
 		return this.backend.withSnapshot(
 			overlays,
@@ -149,7 +154,7 @@ export class AnalysisEngine {
 						.map((change) => ({ change, file: filePathFromUri(change.uri) }))
 						.filter((entry): entry is { change: FileEvent; file: string } => entry.file != null);
 					const reset = fileChanges.some(
-						({ change, file }) => change.type !== 2 || /\.json$/i.test(file),
+						({ change, file }) => change.type !== 2 || /\.jsonc?$/i.test(file),
 					);
 					this.context.invalidateFiles(
 						reset ? undefined : [...changedFiles, ...fileChanges.map(({ file }) => file)],
@@ -214,25 +219,28 @@ export class AnalysisEngine {
 		return inProgram ? { document, fileName } : undefined;
 	}
 
-	private documentForFile(fileName: string): TextDocument | undefined {
+	private documentForFile(fileName: string, forEdit = false): TextDocument | undefined {
 		const uri = pathToFileURL(fileName).href;
 		const opened =
 			this.documents.get(uri) ??
 			Array.from(this.documents.values()).find(
 				(doc) => pathToFileURL(fileURLToPath(doc.uri)).href === uri,
 			);
-		if (opened != null) {
-			return opened;
-		}
 		const text = this.backend.compiler.withOperation((operation) => {
 			const file = operation.sourceFile(fileName);
 			return file == null ? undefined : operation.fileInfo(file).text;
 		});
-		if (text != null) {
+		if (opened != null) {
+			// A version is only meaningful for offsets computed against that exact text.
+			return opened.getText() === text ? opened : undefined;
+		}
+		if (!forEdit && text != null) {
 			return TextDocument.create(uri, 'typescript', 0, text);
 		}
 		try {
-			return TextDocument.create(uri, 'typescript', 0, readFileSync(fileName, 'utf8'));
+			// Closed targets have no LSP version and disk notifications can arrive late.
+			const disk = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
+			return forEdit && disk !== text ? undefined : TextDocument.create(uri, 'typescript', 0, disk);
 		} catch {
 			return undefined;
 		}
@@ -261,8 +269,10 @@ export class AnalysisEngine {
 		return translateCodeActions(
 			fixes,
 			opened.fileName,
-			(fileName) => this.documentForFile(fileName),
-			params.documentChanges ? (uri) => this.documents.get(uri)?.version ?? null : undefined,
+			(fileName) => this.documentForFile(fileName, true),
+			params.documentChanges
+				? (uri) => this.documents.values().find((doc) => doc.uri === uri)?.version ?? null
+				: undefined,
 		);
 	}
 
@@ -336,7 +346,7 @@ export class AnalysisEngine {
 		return translateDefinition(definition, (fileName) => this.documentForFile(fileName));
 	}
 
-	private rename(params: RenameParams & { openUris?: Set<string> }): RenamePlan | null {
+	private rename(params: RenameParams): RenamePlan | null {
 		if (
 			typeof params.newName !== 'string' ||
 			!/^[a-z][a-z0-9._-]*-[a-z0-9._-]*$/.test(params.newName) ||
@@ -346,19 +356,6 @@ export class AnalysisEngine {
 		}
 		const opened = this.openedFile(params.textDocument.uri);
 		if (opened == null) {
-			return null;
-		}
-		// An unsynchronized input may contain a reference absent from disk and hence from the plan.
-		const missing = [...(params.openUris ?? [])].filter((uri) => !this.documents.has(uri));
-		if (
-			missing.length &&
-			this.backend.compiler.withOperation((op) =>
-				missing.some((uri) => {
-					const file = filePathFromUri(uri);
-					return file && (op.sourceFile(file) || op.sourceFile(fileIdentity(file)));
-				}),
-			)
-		) {
 			return null;
 		}
 		const locations = this.analyzer.getRenameLocationsAtPosition(

@@ -7,14 +7,49 @@ import path from 'node:path';
 import type { LitLupeConfig } from './lib/analyze/litlupe-config.js';
 
 import schema from './config.schema.json' with { type: 'json' };
+import { readLitLupeConfigFromCompilerOptions } from './lib/analyze/litlupe-config.js';
 
-export { makeConfig, readLitLupeConfigFromCompilerOptions } from './lib/analyze/litlupe-config.js';
+export { makeConfig } from './lib/analyze/litlupe-config.js';
+
+export { readLitLupeConfigFromCompilerOptions };
 
 export type ProjectOptions = Partial<LitLupeConfig> & {
 	compilerBackend?: 'automatic' | 'typescript6';
 };
 
 let validate: ValidateFunction<ProjectOptions & { $schema?: string }> | undefined;
+
+/**
+ * The server tracks inherited config reads (including package extends) for live
+ * reconfiguration. Leave glob expansion to the worker. The CLI parses with the
+ * full TypeScript host so it can also collect ambient declarations.
+ */
+export function readTsConfig(file: string) {
+	const ts = createRequire(import.meta.url)('typescript') as typeof import('typescript');
+	const files = new Map<string, string | undefined>();
+	const host: import('typescript').ParseConfigHost = {
+		...ts.sys,
+		readDirectory: () => [],
+		readFile(path) {
+			const text = ts.sys.readFile(path);
+			files.set(path, text);
+			return text;
+		},
+		fileExists(path) {
+			const exists = ts.sys.fileExists(path);
+			// A missing base can be created while the editor is open.
+			if (!exists && /\.jsonc?$/i.test(path)) {
+				files.set(path, undefined);
+			}
+			return exists;
+		},
+	};
+	const { config } = ts.readConfigFile(file, host.readFile);
+	const options = config
+		? ts.parseJsonConfigFileContent(config, host, path.dirname(file), undefined, file).options
+		: {};
+	return { options, files, plugin: readLitLupeConfigFromCompilerOptions(options) };
+}
 
 export function mergeConfig(...layers: (ProjectOptions | undefined)[]): ProjectOptions {
 	const merged: ProjectOptions = {};

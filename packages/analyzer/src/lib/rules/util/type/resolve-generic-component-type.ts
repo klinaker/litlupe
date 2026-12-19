@@ -189,8 +189,8 @@ export function resolveGenericComponentType(
 			if (sourceShape !== 'array' && sourceShape !== 'tuple') {
 				return;
 			}
-			const a = op.typeArguments(pattern),
-				b = op.typeArguments(source);
+			const a = op.typeArguments(pattern, 'elements'),
+				b = op.typeArguments(source, 'elements');
 			if (shape === 'array') {
 				b.forEach((child) => infer(a[0], child, priority, seen));
 			} else {

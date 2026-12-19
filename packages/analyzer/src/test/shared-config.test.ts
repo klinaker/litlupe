@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 
-import { readConfig, mergeConfig, makeConfig } from '../../lib/config.js';
+import { readConfig, mergeConfig, makeConfig, readTsConfig } from '../../lib/config.js';
 import schema from '../../lib/config.schema.json' with { type: 'json' };
 import { ALL_RULE_IDS } from '../lib/analyze/litlupe-config.js';
 import { resolveCliInputs } from '../lib/analyze/typescript6-compiler.js';
@@ -193,4 +193,53 @@ it('uses TypeScript 6 when TypeScript 7.1 rejects the project options', () => {
 	expect(result.stdout).toContain('Using TypeScript 6');
 	expect(result.stdout).toContain('Unknown tag <other-widget>');
 	expect(result.status).toBe(1);
+});
+
+it('tracks effective multiple extends, including missing and malformed configs', () => {
+	const { root, nested } = fixture();
+	const leaf = join(nested, 'tsconfig.json');
+	const base = join(root, 'base.json');
+	const last = join(root, 'last.json');
+	const config = (strict: boolean) =>
+		JSON.stringify({ compilerOptions: { plugins: [{ name: 'ts-lit-plugin', strict }] } });
+	const read = () => readTsConfig(leaf).plugin;
+	expect(read()).toBeUndefined();
+	writeFileSync(leaf, '{"extends":["../base","../last.json"],}');
+	writeFileSync(base, config(true));
+	expect(read()?.strict).toBe(true);
+	expect([...readTsConfig(leaf).files.keys()]).toEqual(expect.arrayContaining([base, last, leaf]));
+	writeFileSync(last, config(false));
+	expect(read()?.strict).toBe(false);
+	writeFileSync(last, '{"compilerOptions":');
+	expect(read()?.strict).toBe(true);
+	writeFileSync(leaf, '{"extends":"../base","compilerOptions":{"plugins":[]}}');
+	expect(read()).toBeUndefined();
+	expect(readTsConfig(leaf).files.has(last)).toBe(false);
+});
+
+it('resolves inherited legacy rules before shared and explicit CLI overrides on TS6 fallback', () => {
+	const { root, write } = fixture();
+	writeFileSync(
+		join(root, 'tsconfig.json'),
+		'{"extends":"./base","compilerOptions":{"target":"es5"}}',
+	);
+	writeFileSync(
+		join(root, 'base.json'),
+		'{"compilerOptions":{"plugins":[{"name":"ts-lit-plugin","rules":{"no-unknown-tag-name":"error"}}]}}',
+	);
+	writeFileSync(join(root, 'app.ts'), 'html`<other-widget></other-widget>`;');
+	const run = (...args: string[]) =>
+		spawnSync(process.execPath, [resolve('cli.js'), 'app.ts', '--debug', ...args], {
+			cwd: root,
+			encoding: 'utf8',
+		});
+	const inherited = run();
+	expect(inherited.stdout).toContain('Using TypeScript 6');
+	expect(inherited.stdout).toContain('Unknown tag <other-widget>');
+	expect(inherited.status).toBe(1);
+	write({ rules: { 'no-unknown-tag-name': 'off' } });
+	expect(run().status).toBe(0);
+	const override = run('--rules.no-unknown-tag-name', 'error');
+	expect(override.status).toBe(1);
+	expect(override.stdout).toContain('Unknown tag <other-widget>');
 });

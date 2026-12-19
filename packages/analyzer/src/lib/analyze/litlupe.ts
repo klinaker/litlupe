@@ -119,14 +119,12 @@ export class LitLupe {
 				const literal = this.context.operation.location(nodeUnderCursor);
 				const tagName = String(this.context.operation.value(nodeUnderCursor, 'text'));
 				const definition = this.context.definitionStore
-					.getDefinitionsWithDeclarationInFile({ fileName })
-					.find(
-						(item) =>
-							item.tagName === tagName &&
-							Array.from(item.tagNameNodes).some(
-								({ fileName, start, end }) =>
-									fileName === literal.fileName && start === literal.start && end === literal.end,
-							),
+					.getDefinitionsForTagName(tagName)
+					.find((item) =>
+						Array.from(item.tagNameNodes).some(
+							({ fileName, start, end }) =>
+								fileName === literal.fileName && start === literal.start && end === literal.end,
+						),
 					);
 				const range = registrationTagNameRange(this.context.operation, nodeUnderCursor, tagName);
 				if (definition != null && range != null) {

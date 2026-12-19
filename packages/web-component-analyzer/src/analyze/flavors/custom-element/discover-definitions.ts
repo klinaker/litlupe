@@ -13,7 +13,7 @@ import { resolveNodeValue } from '../../util/resolve-node-value.js';
  */
 export function discoverDefinitions(
 	node: CompilerNode,
-	{ compiler }: AnalyzerVisitContext,
+	{ compiler, cache }: AnalyzerVisitContext,
 ): DefinitionNodeResult[] | undefined {
 	if (compiler.is(node, 'CallExpression')) {
 		const call = compiler.node(node, 'expression')!;
@@ -46,6 +46,7 @@ export function discoverDefinitions(
 		const [name, constructor] = compiler.nodes(node, 'arguments');
 		const resolved = resolveNodeValue(name, { compiler, strict: true });
 		if (typeof resolved?.value !== 'string' || constructor == null) {
+			cache.hasUnresolvedDefinitions = true;
 			return;
 		}
 

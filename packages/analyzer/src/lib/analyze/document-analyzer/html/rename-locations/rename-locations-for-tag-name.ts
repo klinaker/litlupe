@@ -1,4 +1,5 @@
 import type {
+	CompilerFileInfo,
 	CompilerLocation,
 	CompilerNode,
 	LitCompilerOperation,
@@ -48,6 +49,14 @@ export function registrationTagNameRange(
 	return undefined;
 }
 
+function inProject(file: CompilerFileInfo): boolean {
+	return (
+		!file.isDefaultLibrary &&
+		!file.isExternalLibrary &&
+		!/(?:^|\/)node_modules\//.test(file.fileName)
+	);
+}
+
 export function renameLocationsForTagName(
 	tagName: string,
 	context: LitLupeContext,
@@ -57,38 +66,38 @@ export function renameLocationsForTagName(
 	const operation = context.operation;
 	const tagNameNodes: CompilerLocation[] = [];
 
-	const projectFiles = new Set<string>();
+	if (newName != null && context.definitionStore.getDefinitionsForTagName(newName).length) {
+		return [];
+	}
 	let libraryDefinition = false;
 	let localRegistration = false;
-	for (const sourceFile of operation.sourceFiles()) {
-		const file = operation.fileInfo(sourceFile);
-		const definitions = context.definitionStore.getDefinitionsInFile(file);
-		const library =
-			file.isDefaultLibrary ||
-			file.isExternalLibrary ||
-			/(?:^|\/)node_modules\//.test(file.fileName);
-		for (const definition of definitions) {
-			// The single-name index can lose a surviving registration when another file changes.
-			if (definition.tagName === newName) {
+	for (const definition of context.definitionStore.getDefinitionsForTagName(tagName)) {
+		const source = operation.sourceFile(definition.sourceFile.fileName);
+		if (!source) {
+			return [];
+		}
+		const file = operation.fileInfo(source);
+		const registers = definition.hasRegistration && !file.isDeclarationFile;
+		if (!inProject(file)) {
+			if (registers) {
 				return [];
 			}
-			if (definition.tagName !== tagName) {
-				continue;
+			libraryDefinition = true;
+		} else {
+			if (registers) {
+				localRegistration = true;
 			}
-			const registers = definition.hasRegistration && !file.isDeclarationFile;
-			if (library) {
-				if (registers) {
-					return [];
-				}
-				libraryDefinition = true;
-			} else {
-				if (registers) {
-					localRegistration = true;
-				}
-				tagNameNodes.push(...definition.tagNameNodes);
-			}
+			tagNameNodes.push(...definition.tagNameNodes);
 		}
-		if (library) {
+	}
+	// A local type-map augmentation alone cannot claim a library's tag.
+	if (libraryDefinition && !localRegistration) {
+		return [];
+	}
+	const projectFiles = new Set<string>();
+	for (const source of operation.sourceFiles()) {
+		const file = operation.fileInfo(source);
+		if (!inProject(file)) {
 			continue;
 		}
 		const { fileName } = file;
@@ -111,11 +120,6 @@ export function renameLocationsForTagName(
 			}
 		}
 	}
-	// A local type-map augmentation alone cannot claim a library's tag.
-	if (libraryDefinition && !localRegistration) {
-		return [];
-	}
-
 	// Discovery records the resolved literal itself, including decorator arguments
 	// and HTMLElementTagNameMap keys. Several registrations can share a constant.
 	const seen = new Set<string>();

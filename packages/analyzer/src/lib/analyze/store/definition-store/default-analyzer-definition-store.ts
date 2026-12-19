@@ -6,23 +6,35 @@ import type {
 
 import { visitAllHeritageClauses } from '@litlupe/web-component-analyzer';
 
+import type { HtmlDataCollection, HtmlTag } from '../../parse/parse-html-data/html-tag.js';
 import type { AnalyzerDefinitionStore } from '../analyzer-definition-store.js';
 
 import { getDeclarationsInFile } from '../../util/component-util.js';
 
 export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
-	private analysisResultForFile = new Map<string, AnalyzerResult>();
-	private definitionsForTagName = new Map<string, ComponentDefinition[]>();
+	private readonly files = new Map<string, { result: AnalyzerResult; html?: HtmlDataCollection }>();
+	private readonly intersectingDefinitionsForFile = new Map<string, Set<ComponentDefinition>>();
+	private byTag?: Map<string, ComponentDefinition[]>;
 
-	private intersectingDefinitionsForFile = new Map<string, Set<ComponentDefinition>>();
+	constructor(private readonly publish?: (collections: HtmlDataCollection[]) => void) {}
 
-	absorbAnalysisResult(sourceFile: { fileName: string }, result: AnalyzerResult): void {
-		this.analysisResultForFile.set(sourceFile.fileName, result);
-
+	absorbAnalysisResult(
+		sourceFile: { fileName: string },
+		result: AnalyzerResult,
+		html?: HtmlDataCollection,
+	): void {
+		this.forgetAnalysisResultForFile(sourceFile);
+		if (
+			!html?.tags.length &&
+			!Object.values(html?.global ?? {}).some((entries) => entries.length)
+		) {
+			html = undefined;
+		}
+		this.files.set(sourceFile.fileName, { result, html });
+		if (result.componentDefinitions.length || html) {
+			this.byTag = undefined;
+		}
 		for (const definition of result.componentDefinitions) {
-			const candidates = this.definitionsForTagName.get(definition.tagName) ?? [];
-			candidates.push(definition);
-			this.definitionsForTagName.set(definition.tagName, candidates);
 			for (const file of definitionFiles(definition)) {
 				addToSetInMap(this.intersectingDefinitionsForFile, file, definition);
 			}
@@ -30,20 +42,16 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	}
 
 	forgetAnalysisResultForFile(sourceFile: { fileName: string }): void {
-		const result = this.analysisResultForFile.get(sourceFile.fileName);
-		if (result == null) {
+		const entry = this.files.get(sourceFile.fileName);
+		if (!entry) {
 			return;
 		}
-
+		const { result, html } = entry;
+		this.files.delete(sourceFile.fileName);
+		if (result.componentDefinitions.length || html) {
+			this.byTag = undefined;
+		}
 		for (const definition of result.componentDefinitions) {
-			const remaining = this.getDefinitionsForTagName(definition.tagName).filter(
-				(d) => d !== definition,
-			);
-			if (remaining.length) {
-				this.definitionsForTagName.set(definition.tagName, remaining);
-			} else {
-				this.definitionsForTagName.delete(definition.tagName);
-			}
 			for (const file of definitionFiles(definition)) {
 				const definitions = this.intersectingDefinitionsForFile.get(file);
 				definitions?.delete(definition);
@@ -52,12 +60,54 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 				}
 			}
 		}
-
-		this.analysisResultForFile.delete(sourceFile.fileName);
 	}
 
 	getAnalysisResultForFile(sourceFile: { fileName: string }): AnalyzerResult | undefined {
-		return this.analysisResultForFile.get(sourceFile.fileName);
+		return this.files.get(sourceFile.fileName)?.result;
+	}
+
+	*filesToRecheck(reexportsChanged: boolean, domLibrary?: string): Iterable<string> {
+		for (const [fileName, { result }] of this.files) {
+			if (fileName === domLibrary) {
+				continue;
+			}
+			// Re-export edits can redirect a constructor or base class while both files
+			// stay in the program. Revisit cross-file definitions without a second import graph.
+			if (
+				result.hasUnresolvedDefinitions ||
+				(reexportsChanged && result.componentDefinitions.some((d) => definitionFiles(d).size > 1))
+			) {
+				yield fileName;
+			}
+		}
+	}
+
+	/** Rebuild both views together, once per batch of changed component files. */
+	refreshDeclarations(): ReadonlyMap<string, ComponentDefinition[]> {
+		if (this.byTag) {
+			return this.byTag;
+		}
+		const declarations: HtmlDataCollection[] = [];
+		const contributions: { definition: ComponentDefinition; tag?: HtmlTag }[] = [];
+		for (const path of [...this.files.keys()].sort()) {
+			const { result, html } = this.files.get(path)!;
+			result.componentDefinitions.forEach((definition, index) =>
+				contributions.push({ definition, tag: html?.tags[index] }),
+			);
+			if (html) {
+				declarations.push({ tags: [], global: html.global });
+			}
+		}
+		// Prefer a resolved registration over a type map. Stable file and source order
+		// break ties, independent of which file was edited last.
+		contributions.sort((a, b) => priority(a.definition) - priority(b.definition));
+		this.byTag = Map.groupBy(
+			contributions.map((c) => c.definition),
+			(d) => d.tagName,
+		);
+		declarations.push({ tags: contributions.flatMap((c) => c.tag ?? []), global: {} });
+		this.publish?.(declarations);
+		return this.byTag;
 	}
 
 	getDefinitionsWithDeclarationInFile(sourceFile: { fileName: string }): ComponentDefinition[] {
@@ -77,17 +127,24 @@ export class DefaultAnalyzerDefinitionStore implements AnalyzerDefinitionStore {
 	}
 
 	getDefinitionsForTagName(tagName: string): readonly ComponentDefinition[] {
-		return this.definitionsForTagName.get(tagName) ?? [];
+		return this.refreshDeclarations().get(tagName) ?? [];
 	}
 
 	getDefinitionForTagName(tagName: string): ComponentDefinition | undefined {
-		return this.definitionsForTagName.get(tagName)?.at(-1);
+		return this.getDefinitionsForTagName(tagName).at(-1);
 	}
 
 	getDefinitionsInFile(sourceFile: { fileName: string }): ComponentDefinition[] {
-		const result = this.analysisResultForFile.get(sourceFile.fileName);
+		const result = this.getAnalysisResultForFile(sourceFile);
 		return (result != null && result.componentDefinitions) || [];
 	}
+}
+
+function priority(definition: ComponentDefinition): number {
+	if (!definition.declaration) {
+		return 0;
+	}
+	return definition.hasRegistration ? 2 : 1;
 }
 
 function definitionFiles(definition: ComponentDefinition): Set<string> {
