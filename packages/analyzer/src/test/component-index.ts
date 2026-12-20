@@ -306,6 +306,43 @@ tsTest('Removing the DOM library clears built-in declarations and inherited memb
 	expect(observe(warm)).toEqual(fresh);
 });
 
+for (const parent of ['Base', 'Intermediate']) {
+	tsTest(`Removing a Base augmentation invalidates a widget extending ${parent}`, () => {
+		const augmentation = '/augmentation.ts';
+		const compile = (text: string) =>
+			prepareAnalyzer([
+				{ fileName: app, text: 'html`<x-widget .extra=${1}></x-widget>`;' },
+				{ fileName: '/base.ts', text: 'class Base extends HTMLElement {}' },
+				{ fileName: augmentation, text },
+				{
+					fileName: registration,
+					text: `class Intermediate extends Base {} class Widget extends ${parent} {} customElements.define("x-widget", Widget);`,
+				},
+			]).context.compiler;
+		const host = {
+			ts: getCurrentTsModule(),
+			compiler: compile('interface Base { extra: number }'),
+		};
+		const config = makeConfig({ strict: true, rules: { 'no-missing-import': false } });
+		const createAnalyzer = () => {
+			const context = new DefaultLitLupeContext(host);
+			context.updateConfig(config);
+			const analyzer = new LitLupe(context);
+			return {
+				context,
+				diagnostics: () => analyzer.getDiagnosticsInFile(app).map((d) => d.source),
+			};
+		};
+		const warm = createAnalyzer();
+		expect(warm.diagnostics()).toEqual([]);
+		host.compiler = compile('');
+		warm.context.invalidateFiles([augmentation]);
+		const fresh = createAnalyzer().diagnostics();
+		expect(fresh).toEqual(['no-unknown-property']);
+		expect(warm.diagnostics()).toEqual(fresh);
+	});
+}
+
 tsTest('Re-resolve restored heritage and undo across cancelled discovery', () => {
 	const dependency = '/base.ts';
 	const source =
