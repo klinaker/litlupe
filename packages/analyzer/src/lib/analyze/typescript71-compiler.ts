@@ -242,6 +242,10 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		return decoratorSettings(this.program.getCompilerOptions(), this.sync.ScriptTarget.ES2022);
 	}
 
+	usesVerbatimModuleSyntax(): boolean {
+		return this.program.getCompilerOptions().verbatimModuleSyntax === true;
+	}
+
 	usesExplicitImportExtensions(): boolean {
 		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.sync);
 	}

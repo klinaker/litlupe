@@ -38,6 +38,8 @@ export type SubstitutionResult =
 export interface LitCompilerOperation extends CompilerOperation {
 	/** Enumerate Project paths without fetching or decoding their syntax trees. */
 	sourceFileNames?(): readonly string[];
+	/** Whether inline type specifiers leave a runtime import or re-export. */
+	usesVerbatimModuleSyntax?(): boolean;
 	/** Whether relative ESM imports require explicit JS file extensions (e.g. Node16/NodeNext). */
 	usesExplicitImportExtensions?(): boolean;
 	/** A specifier verified to resolve to the requested file from the importer. */

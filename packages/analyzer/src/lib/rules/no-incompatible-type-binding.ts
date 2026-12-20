@@ -8,6 +8,7 @@ import {
 	LIT_HTML_PROP_ATTRIBUTE_MODIFIER,
 } from '../analyze/constants.js';
 import { HtmlNodeAttrAssignmentKind } from '../analyze/types/html-node/html-node-attr-assignment-types.js';
+import { bindingTarget } from './util/type/binding-target.js';
 import { extractBindingTypes } from './util/type/extract-binding-types.js';
 import { isAssignableInAttributeBinding } from './util/type/is-assignable-in-attribute-binding.js';
 import { isAssignableInBooleanBinding } from './util/type/is-assignable-in-boolean-binding.js';
@@ -100,7 +101,7 @@ function isMatchingArrowCallback(
 	) {
 		return false;
 	}
-	const target = context.htmlStore.getHtmlAttrTarget(assignment.htmlAttr);
+	const { target } = bindingTarget(assignment.htmlAttr, context);
 	if (target?.type == null) {
 		return false;
 	}

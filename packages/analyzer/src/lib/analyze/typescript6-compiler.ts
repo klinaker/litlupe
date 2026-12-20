@@ -105,6 +105,10 @@ export class TypeScript6CompilerOperation
 		return decoratorSettings(this.program.getCompilerOptions(), this.ts.ScriptTarget.ES2022);
 	}
 
+	usesVerbatimModuleSyntax(): boolean {
+		return this.program.getCompilerOptions().verbatimModuleSyntax === true;
+	}
+
 	usesExplicitImportExtensions(): boolean {
 		return usesExplicitImportExtensions(this.program.getCompilerOptions(), this.ts);
 	}

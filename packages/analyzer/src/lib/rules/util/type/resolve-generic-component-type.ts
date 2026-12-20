@@ -8,12 +8,14 @@ import type {
 import type {
 	HtmlAttrTarget,
 	HtmlMember,
+	HtmlTag,
 } from '../../../analyze/parse/parse-html-data/html-tag.js';
 import type { HtmlNodeAttrAssignment } from '../../../analyze/types/html-node/html-node-attr-assignment-types.js';
 import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-context.js';
 
 import { isHtmlMember } from '../../../analyze/parse/parse-html-data/html-tag.js';
 import { htmlType } from '../../../analyze/util/html-type.js';
+import { propertyByName } from './binding-target.js';
 import { inferTypeFromAssignment } from './infer-type-from-assignment.js';
 
 interface Resolution {
@@ -68,16 +70,28 @@ function inheritedSetterType(
 	return undefined;
 }
 
+function instanceType(op: LitCompilerOperation, node: CompilerNode): CompilerType | undefined {
+	const type = op.typeAt(node);
+	// A class expression or a variable holding a class describes its constructor.
+	if (op.is(node, 'ClassExpression') || op.is(node, 'VariableDeclaration')) {
+		const [ctor] = op.signatures(type, 'construct');
+		return ctor && op.signatureInfo(ctor).returnType;
+	}
+	return type;
+}
+
 /** Infer one tag use from sibling bindings; every operand expires with this operation. */
 export function resolveGenericComponentType(
 	assignment: HtmlNodeAttrAssignment,
 	target: HtmlAttrTarget,
 	context: RuleModuleContext,
+	imported?: HtmlTag,
 ): Resolution | undefined {
 	if (!isHtmlMember(target)) {
 		return;
 	}
 	const declaration =
+		imported?.declaration ??
 		context.htmlStore.getHtmlTag(assignment.htmlAttr.htmlNode.tagName)?.declaration ??
 		target.declaration?.declaration;
 	if (!declaration) {
@@ -97,10 +111,14 @@ export function resolveGenericComponentType(
 		}
 		const member = property.node && op.nodeAt(property.node);
 		const setter = member && op.is(member, 'SetAccessor');
-		if (!parameters.length && !setter) {
+		// A concrete subclass can specialize inherited members without declaring
+		// type parameters of its own.
+		const inherited = member && op.parent(member) !== node;
+		if (!parameters.length && !setter && !inherited) {
 			return;
 		}
-		const symbol = op.property((instance ??= op.typeAt(node)), property.propName);
+		instance ??= instanceType(op, node);
+		const symbol = instance && op.property(instance, property.propName);
 		if (!symbol) {
 			return;
 		}
@@ -141,8 +159,10 @@ export function resolveGenericComponentType(
 			if (attr.modifier !== '.' || !attr.assignment) {
 				return [];
 			}
-			const target = context.htmlStore.getHtmlAttrTarget(attr);
-			if (!target || !isHtmlMember(target) || !relevant(target)) {
+			const target = imported
+				? propertyByName(imported, attr.name)
+				: context.htmlStore.getHtmlAttrTarget(attr);
+			if (!target || !relevant(target)) {
 				return [];
 			}
 			const pattern = memberType(target) ?? htmlType(target, op);
