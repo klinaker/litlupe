@@ -16,11 +16,60 @@ for (const strictFunctionTypes of [true, false]) {
 				['voidTarget', 'callback', 'v: string', true, 'number'],
 				['matching', 'callback', 'v: string', true],
 				['genericIdentity', 'transform', 'v: U', true, 'U', '<U>'],
+				['identityAsNumber', 'toNumber', 'v: U', false, 'U', '<U>'],
+				['genericNumber', 'toNumber', 'v: U', true, 'number', '<U>'],
+				['boundedIdentity', 'transform', 'v: U', true, 'U', '<U extends string | number>'],
+				['narrowIdentity', 'narrow', 'v: U', !strictFunctionTypes, 'U', '<U extends "only">'],
+				['repeatedInput', 'pair', 'v: U, other: U', true, 'U', '<U>'],
+				['widenedInput', 'mixedPair', 'v: U, other: U', true, 'U', '<U>'],
+				['wrongWidenedResult', 'mixedNarrow', 'v: U, other: U', false, 'U', '<U>'],
+				['wrongRepeatedInput', 'indexed', 'v: U, index?: U', false, 'U', '<U>'],
+				['selectedFirst', 'choose', 'selected: U, options: U[]', true, 'U', '<U>'],
+				['optionsFirst', 'chooseFrom', 'options: U[], selected: U', true, 'U', '<U>'],
+				['numericChoices', 'chooseNumber', 'selected: U, options: U[]', false, 'void', '<U>'],
+				[
+					'numericChoicesFirst',
+					'chooseNumberFirst',
+					'options: U[], selected: U',
+					false,
+					'void',
+					'<U>',
+				],
+				['boxedChoice', 'chooseBox', 'selected: U, option: {value: U}', true, 'U', '<U>'],
+				['boxedChoiceFirst', 'chooseBoxFirst', 'option: {value: U}, selected: U', true, 'U', '<U>'],
+				['nullChoice', 'chooseNull', 'selected: U, options: U[]', true, 'U', '<U>'],
+				['literalChoice', 'chooseLiterals', 'selected: U, options: U[]', true, 'U', '<U>'],
+				['wrongChoice', 'chooseStrict', 'selected: U, options: U[]', false, 'U', '<U>'],
+				['wrongChoiceFirst', 'chooseFromStrict', 'options: U[], selected: U', false, 'U', '<U>'],
+				['arrayElement', 'first', 'values: U[]', true, 'U', '<U>'],
+				['arrayResult', 'first', 'values: U[]', false, 'U[]', '<U>'],
+				['unboundResult', 'transform', 'value?: U', false, 'U[]', '<U>'],
+				['unboundTuple', 'wrap', 'value?: U', false, '[U, string]', '<U>'],
+				['wrappedIdentity', 'wrap', 'v: U', true, '[U]', '<U>'],
+				['wrongWrappedIdentity', 'wrap', 'v: U', false, '[U, U]', '<U>'],
+				['nestedInput', 'subscribe', 'listener: (value: U) => void', true, 'void', '<U>'],
+				['nestedWrongShape', 'callback', 'listener: (value: U) => void', false, 'void', '<U>'],
+				['boundNestedInput', 'listen', 'v: U, listener: (value: U) => void', true, 'void', '<U>'],
+				[
+					'wrongBoundInput',
+					'listenNumber',
+					'v: U, listener: (value: U) => void',
+					false,
+					'void',
+					'<U>',
+				],
+				['mappedResult', 'mapped', 'v: string', true, '{value: number}'],
+				['wrongMappedResult', 'mapped', 'v: string', false, '{value: string}'],
 				['genericWrongReturn', 'transform', 'v: U', false, 'number', '<U>'],
 				['genericWrongInput', 'callback', 'v: number, x?: U', false, 'void', '<U>'],
 				['genericExtraRequired', 'callback', 'v: U, x: U', false, 'void', '<U>'],
 				['genericConstraint', 'callback', 'v: U', false, 'void', '<U extends number>'],
 				['genericValidConstraint', 'callback', 'v: U', true, 'void', '<U extends string>'],
+				['restConstraint', 'callback', '...args: U', true, 'void', '<U extends string[]>'],
+				['wrongRestConstraint', 'callback', '...args: U', false, 'void', '<U extends number[]>'],
+				['wrongRestTuple', 'callback', '...args: U', false, 'void', '<U extends [number]>'],
+				['restTuplePrefix', 'callback', '...args: U', true, 'void', '<U extends [string, number]>'],
+				['wrongRestTupleTail', 'pair', '...args: U', false, 'void', '<U extends [string, number]>'],
 				['extraOptional', 'callback', 'v: string, index?: number', true],
 				['defaulted', 'callback', 'v: string, index = 0', true],
 				['trailingVoid', 'callback', 'v: string, unused: void', true],
@@ -44,6 +93,16 @@ for (const strictFunctionTypes of [true, false]) {
 				['readonlyInput', 'readonlyBatch', 'rows: readonly string[]', true],
 				['mutableInput', 'readonlyBatch', 'rows: string[]', !strictFunctionTypes],
 				['tupleInput', 'tuple', 'pair: [string, number]', true],
+				['optionalTail', 'single', 'pair: [string, number?]', true],
+				['requiredTail', 'single', 'pair: [string, number]', false],
+				['wrongFirst', 'single', 'pair: [number, number?]', false],
+				['optionalSource', 'tuple', 'pair: [string, number?]', true],
+				['shortResult', 'toTuple', '', true, '[string]'],
+				['fullResult', 'toTuple', '', true, '[string, number]'],
+				['wrongTail', 'toTuple', '', false, '[string, string]'],
+				['missingFirst', 'toTuple', '', false, '[]'],
+				['longResult', 'toTuple', '', false, '[string, number, number]'],
+				['optionalResult', 'requiredTuple', '', false, '[string, number?]'],
 				['requiresTuple', 'list', 'pair: [string]', !strictFunctionTypes],
 				['tupleAlias', 'pairAlias', 'pair: [string, number]', true],
 				['wrongTupleAlias', 'pairAlias', 'pair: string[]', false],
@@ -106,13 +165,36 @@ class Picker<T> extends HTMLElement {
 	batch!: (rows: Rows<T>) => void;
 	readonlyBatch!: (rows: readonly T[]) => void;
 	tuple!: (pair: [T,number]) => void;
+	single!: (pair: [T]) => void;
+	toTuple!: () => [T, number?];
+	requiredTuple!: () => [T, number | undefined];
+	wrap!: (v: T) => [T, number?];
+	subscribe!: (listener: (value: T) => void) => void;
+	listen!: (v: T, listener: (value: T) => void) => void;
+	listenNumber!: (v: T, listener: (value: number) => void) => void;
+	choose!: (selected: T, options: (T | null)[]) => T | null;
+	chooseFrom!: (options: (T | null)[], selected: T) => T | null;
+	chooseNumber!: (selected: T, options: number[]) => void;
+	chooseNumberFirst!: (options: number[], selected: T) => void;
+	chooseBox!: (selected: T, option: {value: T | null}) => T | null;
+	chooseBoxFirst!: (option: {value: T | null}, selected: T) => T | null;
+	chooseNull!: (selected: T, options: null[]) => T | null;
+	chooseLiterals!: (selected: 'one', options: 'two'[]) => T;
+	chooseStrict!: (selected: T, options: (T | null)[]) => T;
+	chooseFromStrict!: (options: (T | null)[], selected: T) => T;
+	first!: (values: T[]) => T;
+	mapped!: (v: T) => Readonly<{value: number}>;
 	list!: (list: T[]) => void;
 	pairAlias!: (pair: Pair<T>) => void;
 	transform!: (v: T) => T;
+	toNumber!: (v: T) => number;
+	narrow!: (v: T) => "only";
 	callback!: (v: T) => void;
 	args!: (...args: [T, number?]) => void;
 	indexed!: (v: T, index?: number) => void;
 	pair!: (first: T, second: T) => void;
+	mixedPair!: (first: "only", second: T) => T;
+	mixedNarrow!: (first: "only", second: T) => "only";
 	group!: (...values: T[]) => void;
 }
 customElements.define("x-picker", Picker);

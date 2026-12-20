@@ -11,21 +11,26 @@ import type {
 } from 'vscode-languageserver/node';
 
 import { DefaultLitLupeContext, LitLupe, makeConfig } from '@litlupe/analyzer';
-import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import bundledTypeScript from 'typescript';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 
 import type { CompilerBackendSetting } from './compiler-backend.js';
-import type { Operation, DocumentSnapshot, RenamePlan } from './worker-protocol.js';
+import type {
+	Operation,
+	DocumentSnapshot,
+	RenamePlan,
+	CodeActionPlan,
+	EditSources,
+} from './worker-protocol.js';
 
 import { analyzerConfig } from './compiler-backend.js';
 import { ProjectCompilerBackend } from './project-compiler-backend.js';
-import { asRecord, fileIdentity, filePathFromUri } from './project-config.js';
+import { asRecord, customHtmlDataFiles, fileIdentity, filePathFromUri } from './project-config.js';
 import {
 	applyCompletionDetails,
-	translateCodeActions,
+	diskDocument,
 	translateCompletions,
 	translateDefinition,
 	translateDiagnostics,
@@ -139,7 +144,12 @@ export class AnalysisEngine {
 		this.cancelled = cancelled;
 		this.timings = {};
 		const configKey = JSON.stringify(config);
-		if (configKey !== this.configKey) {
+		const dataChanged =
+			changes?.length &&
+			customHtmlDataFiles(config).some((file) =>
+				changes.some(({ uri }) => filePathFromUri(uri) === file),
+			);
+		if (configKey !== this.configKey || dataChanged) {
 			this.config = makeConfig(analyzerConfig(config));
 			this.context.updateConfig(this.config);
 			this.configKey = configKey;
@@ -210,16 +220,25 @@ export class AnalysisEngine {
 
 	private openedFile(uri: string) {
 		const document = this.documents.get(uri);
-		if (document == null || this.config.disable) {
+		if (document?.uri !== uri || this.config.disable) {
 			return undefined;
 		}
-		// The nearest tsconfig can exclude an open file. Imports can bring it into a later snapshot.
-		const fileName = fileURLToPath(uri);
-		const inProgram = this.backend.compiler.withOperation((op) => op.sourceFile(fileName) != null);
-		return inProgram ? { document, fileName } : undefined;
+		// The nearest config can exclude the editor path but import a symlink to it.
+		return this.backend.compiler.withOperation((op) => {
+			const fileName = fileURLToPath(uri);
+			if (op.sourceFile(fileName)) {
+				return { document, fileName };
+			}
+			for (const [input, overlay] of this.documents) {
+				if (input !== uri && overlay.uri === uri && op.sourceFile(fileURLToPath(input))) {
+					return { document, fileName: fileURLToPath(input) };
+				}
+			}
+			return undefined;
+		});
 	}
 
-	private documentForFile(fileName: string, forEdit = false): TextDocument | undefined {
+	private documentForFile(fileName: string): TextDocument | undefined {
 		const uri = pathToFileURL(fileName).href;
 		const opened =
 			this.documents.get(uri) ??
@@ -234,16 +253,10 @@ export class AnalysisEngine {
 			// A version is only meaningful for offsets computed against that exact text.
 			return opened.getText() === text ? opened : undefined;
 		}
-		if (!forEdit && text != null) {
+		if (text != null) {
 			return TextDocument.create(uri, 'typescript', 0, text);
 		}
-		try {
-			// Closed targets have no LSP version and disk notifications can arrive late.
-			const disk = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
-			return forEdit && disk !== text ? undefined : TextDocument.create(uri, 'typescript', 0, disk);
-		} catch {
-			return undefined;
-		}
+		return diskDocument(fileName);
 	}
 
 	private diagnostics(uri: string) {
@@ -257,23 +270,20 @@ export class AnalysisEngine {
 				);
 	}
 
-	private codeAction(params: CodeActionParams & { documentChanges?: boolean }) {
+	private codeAction(params: CodeActionParams): CodeActionPlan | null {
 		const opened = this.openedFile(params.textDocument.uri);
 		if (opened == null) {
-			return [];
+			return null;
 		}
 		const fixes = this.analyzer.getCodeFixesAtPositionRange(opened.fileName, {
 			start: opened.document.offsetAt(params.range.start),
 			end: opened.document.offsetAt(params.range.end),
 		});
-		return translateCodeActions(
-			fixes,
-			opened.fileName,
-			(fileName) => this.documentForFile(fileName, true),
-			params.documentChanges
-				? (uri) => this.documents.values().find((doc) => doc.uri === uri)?.version ?? null
-				: undefined,
-		);
+		if (!fixes.length) {
+			return null;
+		}
+		const files = fixes.flatMap((fix) => fix.actions.map((action) => action.fileName));
+		return { fixes, sources: this.editSources(files) };
 	}
 
 	private completion(params: CompletionParams) {
@@ -366,7 +376,12 @@ export class AnalysisEngine {
 		if (!locations.length) {
 			return null;
 		}
-		// Capture the exact compiler input, including the raw spelling of escaped registrations.
+		return { locations, sources: this.editSources(locations.map((location) => location.fileName)) };
+	}
+
+	// Capture the exact compiler text underlying the offsets. The server validates
+	// each complete edit against all open buffers and disk after the worker replies.
+	private editSources(files: string[]): EditSources {
 		return this.backend.compiler.withOperation((operation) => {
 			const versions = new Map(
 				Array.from(this.documents.values(), (doc) => [
@@ -374,21 +389,18 @@ export class AnalysisEngine {
 					doc.version,
 				]),
 			);
-			const sources: RenamePlan['sources'] = new Map();
-			for (const { fileName } of locations) {
-				if (sources.has(fileName)) {
-					continue;
-				}
+			const sources: EditSources = new Map();
+			for (const fileName of new Set(files)) {
 				const file = operation.sourceFile(fileName);
 				if (!file) {
-					return null;
+					continue;
 				}
 				sources.set(fileName, {
 					text: operation.fileInfo(file).text,
 					version: versions.get(fileIdentity(fileName)) ?? null,
 				});
 			}
-			return { locations, sources };
+			return sources;
 		});
 	}
 }

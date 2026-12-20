@@ -55,10 +55,27 @@ export function compareArrays(
 	if (op.genericShape(target) === 'array') {
 		return actual.every((item) => compare(item, expected[0]));
 	}
-	if (shape !== 'tuple') {
-		return false;
-	}
-	return actual.length === expected.length && expected.every((item, i) => compare(actual[i], item));
+	return (
+		shape === 'tuple' &&
+		tupleLengthsFit(op, value, target, actual.length, expected.length) &&
+		actual.every((item, i) => compare(item, expected[i]))
+	);
+}
+
+function tupleLengthsFit(
+	op: LitCompilerOperation,
+	value: CompilerType,
+	target: CompilerType,
+	actual: number,
+	expected: number,
+): boolean {
+	const from = op.tupleRestShape?.(value);
+	const to = op.tupleRestShape?.(target);
+	// A fixed tuple's possible lengths must be a subset of the target's.
+	// An optional slot can be absent even when its type includes undefined.
+	return from?.fixedLength === actual && to?.fixedLength === expected
+		? from.minimum >= to.minimum && actual <= expected
+		: actual === expected;
 }
 
 /** Projected bindings and relaxed JS share the operation's symbol and signature views. */

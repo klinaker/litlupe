@@ -27,11 +27,11 @@ const { configFile, compilerBackend } = workerData as {
 	compilerBackend: CompilerBackendSetting;
 };
 let previous: readonly string[] | undefined;
-let inputs = new Map<string, string>();
+let inputs = new Map<string, string[]>();
 
 function invalidateInput(file: string) {
 	// A symlink can change targets without changing the compiler's input list.
-	if (inputs.get(fileIdentity(file)) !== file && previous?.includes(file)) {
+	if (!inputs.get(fileIdentity(file))?.includes(file) && previous?.includes(file)) {
 		previous = undefined;
 	}
 }
@@ -57,7 +57,7 @@ function publishInputs() {
 		previous?.length !== files.length || previous.some((file, i) => file !== files[i]);
 	previous = files;
 	if (changed) {
-		inputs = new Map(files.map((file) => [fileIdentity(file), file]));
+		inputs = Map.groupBy(files, fileIdentity);
 		send({ type: 'inputs', files: inputs });
 	}
 }

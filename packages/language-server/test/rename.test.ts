@@ -22,6 +22,7 @@ async function fixture(
 	compilerBackend: string,
 	legacy = false,
 	initial: 'normal' | 'missing' | 'alias' | 'switch' = 'normal',
+	nested = true,
 ) {
 	const root = mkdtempSync(path.join(tmpdir(), 'lit-rename-'));
 	const stdio = startStdioClient();
@@ -39,7 +40,9 @@ async function fixture(
 		'tsconfig.json',
 		'{"files":["app.ts"],"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler"}}',
 	);
-	file('nested/tsconfig.json', '{}');
+	if (nested) {
+		file('nested/tsconfig.json', '{}');
+	}
 	const uri = file('app.ts', app);
 	const target =
 		initial === 'missing'
@@ -52,7 +55,9 @@ async function fixture(
 		}
 	}
 	const backends = new Set<string>();
-	client.onNotification('litlupe/project', ({ backend }) => backends.add(backend));
+	client.onNotification('litlupe/project', ({ backend }) => {
+		backends.add(backend);
+	});
 	await client.sendRequest('initialize', {
 		processId: null,
 		rootUri: pathToFileURL(root).href,
@@ -90,11 +95,12 @@ function apply(edit: WorkspaceEdit, files: [string, number | null, string, strin
 	assert.equal(edit.changes, undefined);
 	assert.equal(edit.documentChanges?.length, files.length);
 	for (const [uri, version, text, expected] of files) {
-		const change = (edit.documentChanges as TextDocumentEdit[]).find(
+		const change: TextDocumentEdit | undefined = (edit.documentChanges as TextDocumentEdit[]).find(
 			(item) => item.textDocument.uri === uri,
 		);
 		assert.ok(change);
 		assert.equal(change.textDocument.version, version);
+		assert.ok(change.edits.every((edit) => 'newText' in edit));
 		assert.equal(
 			TextDocument.applyEdits(
 				TextDocument.create(uri, 'typescript', version ?? 0, text),
@@ -106,6 +112,66 @@ function apply(edit: WorkspaceEdit, files: [string, number | null, string, strin
 }
 
 for (const backend of ['automatic', 'typescript6']) {
+	test(
+		`stdio ${backend} rejects partial rename with two editors for one file`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend, false, 'alias', false);
+			const alias = pathToFileURL(path.join(f.root, 'linked.ts')).href;
+			const registration = widget.replace('x-\\u0077idget', 'x-__0_');
+			await f.open(f.target, registration);
+			const linked = app.replace('"./nested/widget"', '"./linked"       ');
+			const check = async () =>
+				apply((await f.rename('x-__0_'))!, [
+					[f.uri, 7, linked, linked.replaceAll('x-__0_', 'x-new')],
+					[f.target, 7, registration, registration.replace('x-__0_', 'x-new')],
+				]);
+			await check();
+			// The compiler now sees the disk registration through the second editor.
+			// The first editor would be missing from the worker's rename plan.
+			await f.open(alias, widget);
+			assert.equal(await f.rename('x-__0_'), null);
+			await f.client.sendNotification('textDocument/didClose', { textDocument: { uri: alias } });
+			await check();
+			await f.shutdown();
+		},
+	);
+	test(
+		`stdio ${backend} releases the old import when an open symlink changes target`,
+		{ timeout: 30000 },
+		async (t) => {
+			const f = await fixture(t, backend, false, 'switch', false);
+			const link = path.join(f.root, 'linked.ts');
+			const uri = pathToFileURL(link).href;
+			const text = unsaved.replace('x-\\u0077idget', 'x-other');
+			await f.open(uri, text);
+			apply((await f.rename('x-__0_'))!, [
+				[f.uri, 7, app, app.replaceAll('x-__0_', 'x-new')],
+				[uri, 7, text, text.replaceAll('x-__0_', 'x-new')],
+			]);
+			const other = path.join(f.root, 'other.ts');
+			writeFileSync(other, 'export {};');
+			rmSync(link);
+			symlinkSync(other, link);
+			const ready = f.nextDiagnostics(f.uri);
+			await f.client.sendNotification('workspace/didChangeWatchedFiles', {
+				changes: [{ uri, type: 2 }],
+			});
+			await ready;
+			const check = async () =>
+				apply((await f.rename('x-widget'))!, [
+					[f.uri, 7, app, app.replaceAll('x-widget', 'x-new')],
+					[f.target, null, widget, widget.replace('x-\\u0077idget', 'x-new')],
+				]);
+			await check();
+			await f.client.sendNotification('textDocument/didChange', {
+				textDocument: { uri, version: 8 },
+				contentChanges: [{ text: '// edited\n' + text }],
+			});
+			await check();
+			await f.shutdown();
+		},
+	);
 	test(`stdio ${backend} never edits stale nested buffers`, { timeout: 30000 }, async (t) => {
 		const f = await fixture(t, backend);
 		await f.open(f.target, widget);
@@ -195,11 +261,11 @@ for (const backend of ['automatic', 'typescript6']) {
 			await f.shutdown();
 		},
 	);
-	test(
-		`stdio ${backend} switches the import of an open buffer to its symlink`,
+	test.for([true, false])(
+		`stdio ${backend} switches the import of an open buffer to its symlink (nested config: %s)`,
 		{ timeout: 30000 },
-		async (t) => {
-			const f = await fixture(t, backend, false, 'switch');
+		async (nested, t) => {
+			const f = await fixture(t, backend, false, 'switch', nested);
 			await f.open(f.target, unsaved);
 			const linked = app.replace('"./nested/widget"', '"./linked"       ');
 			for (const [text, version] of [

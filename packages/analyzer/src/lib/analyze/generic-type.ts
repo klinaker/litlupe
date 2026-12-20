@@ -168,9 +168,11 @@ export class GenericTypeViews {
 			return false;
 		}
 		seen.add(type);
-		// An unresolved native application cannot prove the absence of a parameter.
+		// An alias such as Readonly<Row> can stay native when none of its
+		// arguments need substitution. An opaque application gives no such proof.
 		if (op.genericShape(type) === 'unsupported') {
-			return true;
+			const args = op.typeArguments(type);
+			return !args.length || args.some((child) => this.affected(child, bindings, seen));
 		}
 		const info = op.typeInfo(type);
 		if (info.kind === 'union' || info.kind === 'intersection') {
@@ -216,11 +218,11 @@ export class GenericTypeViews {
 				return false;
 			}
 			seen.add(type);
-			if (this.operation.genericShape(type) === 'unsupported') {
-				return true;
-			}
 			if (!this.affected(type, environment)) {
 				return false;
+			}
+			if (this.operation.genericShape(type) === 'unsupported') {
+				return true;
 			}
 			if (
 				this.operation.constituents(type).some(unsupported) ||

@@ -41,10 +41,11 @@ tsTest('Check listener names against DOM and component events and fix only the t
 	hasDiagnostic(diagnostics, 'no-unknown-event');
 	const [diagnostic] = diagnostics;
 	expect(diagnostic.message).toBe("Unknown event 'clik'.");
-	const { codeFixes } = getCodeFixesAtRange(source, diagnostic.location, config);
+	const { codeFixes, sourceFile } = getCodeFixesAtRange(source, diagnostic.location, config);
 	expect(codeFixes).toHaveLength(1);
 	expect(codeFixes[0].actions).toHaveLength(1);
-	const [{ range, newText }] = codeFixes[0].actions;
+	const [{ fileName, range, newText }] = codeFixes[0].actions;
+	expect(fileName).toBe(sourceFile.fileName);
 	expect(source.slice(0, range.start) + newText + source.slice(range.end)).toBe(
 		source.replace('@clik', '@click'),
 	);

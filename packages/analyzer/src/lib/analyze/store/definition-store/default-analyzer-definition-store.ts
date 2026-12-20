@@ -153,14 +153,19 @@ function definitionFiles(definition: ComponentDefinition): Set<string> {
 	for (const name of definition.tagNameNodes) {
 		files.add(name.fileName);
 	}
-	if (definition.declaration != null) {
-		files.add(definition.declaration.sourceFile.fileName);
-		for (const node of definition.declaration.declarationNodes) {
+
+	function addDeclarationFiles(declaration: ComponentDeclaration) {
+		files.add(declaration.sourceFile.fileName);
+		for (const node of declaration.declarationNodes) {
 			files.add(node.fileName);
 		}
+	}
+
+	if (definition.declaration != null) {
+		addDeclarationFiles(definition.declaration);
 		visitAllHeritageClauses(definition.declaration, (clause) => {
 			if (clause.declaration != null) {
-				files.add(clause.declaration.sourceFile.fileName);
+				addDeclarationFiles(clause.declaration);
 			}
 		});
 	}

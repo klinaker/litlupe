@@ -111,7 +111,7 @@ test('plain diagnostics are positioned with the open document text', () => {
 	});
 });
 
-test('code actions translate edits across default and explicit files', () => {
+test('code actions translate the analyzer edit in the current file', () => {
 	const document = TextDocument.create(
 		'file:///component.ts',
 		'typescript',
@@ -119,15 +119,26 @@ test('code actions translate edits across default and explicit files', () => {
 		'html`<div .titel=${1}></div>`',
 	);
 	const actions = translateCodeActions(
-		[
-			{
-				name: 'rename-prop',
-				message: "Change to 'title'",
-				actions: [{ range: { start: 11, end: 16 }, newText: 'title' }],
-			},
-		],
-		'/component.ts',
-		(name) => (name === '/component.ts' ? document : undefined),
+		{
+			fixes: [
+				{
+					name: 'rename-prop',
+					message: "Change to 'title'",
+					actions: [
+						{
+							fileName: '/component.ts',
+							range: { start: 11, end: 16 } as SourceFileRange,
+							newText: 'title',
+						},
+					],
+				},
+			],
+			sources: new Map([
+				['/component.ts', { text: document.getText(), version: document.version }],
+			]),
+		},
+		[document],
+		false,
 	);
 	assert.equal(actions.length, 1);
 	assert.equal(actions[0].title, "Change to 'title'");
@@ -153,15 +164,22 @@ test('rename preserves client URI spelling and rejects incomplete document sets'
 });
 test('a missing or invalid destination discards the entire quick fix', () => {
 	const opened = TextDocument.create('file:///repo/%61pp.ts', 'typescript', 7, 'example');
-	const edit = { fileName: '/repo/app.ts', range: { start: 0, end: 0 }, newText: 'import' };
+	const edit = {
+		fileName: '/repo/app.ts',
+		range: { start: 0, end: 0 } as SourceFileRange,
+		newText: 'import',
+	};
 	const translate = (other: typeof edit) =>
 		translateCodeActions(
-			[{ name: '', message: 'Add property', actions: [edit, other] }],
-			'/repo/app.ts',
-			(name) => (name === edit.fileName ? opened : undefined),
+			{
+				fixes: [{ name: '', message: 'Add property', actions: [edit, other] }],
+				sources: new Map([[edit.fileName, { text: opened.getText(), version: opened.version }]]),
+			},
+			[opened],
+			false,
 		);
 	assert.deepEqual(translate({ ...edit, fileName: 'missing.ts' }), []);
-	assert.deepEqual(translate({ ...edit, range: { start: 9, end: 9 } }), []);
+	assert.deepEqual(translate({ ...edit, range: { start: 9, end: 9 } as SourceFileRange }), []);
 	assert.deepEqual(Object.keys(translate({ ...edit, newText: 'member' })[0].edit!.changes!), [
 		opened.uri,
 	]);
@@ -210,4 +228,54 @@ test('rename rejects disk edits hidden by an unsaved workspace alias', (t) => {
 	assert.equal(renameWorkspaceEdit(duplicate, 'x-new', [], true), null);
 	writeFileSync(fileName, 'x-tag // changed');
 	assert.equal(renameWorkspaceEdit(plan, 'x-new', [], true), null);
+});
+
+test('quick fixes validate each alternative against the latest versions, aliases and disk', (t) => {
+	const root = mkdtempSync(path.join(tmpdir(), 'lit-fix-'));
+	t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+	const app = path.join(root, 'app.ts');
+	const widget = path.join(root, 'widget.ts');
+	const alias = path.join(root, 'linked.ts');
+	writeFileSync(widget, 'class Widget {}');
+	symlinkSync(widget, alias);
+	const origin = TextDocument.create(pathToFileURL(app).href, 'typescript', 3, 'x-tag');
+	const target = (version: number, text = 'class Widget {}') =>
+		TextDocument.create(pathToFileURL(widget).href, 'typescript', version, text);
+	const insert = (fileName: string) => ({
+		fileName,
+		range: { start: 0, end: 0 } as SourceFileRange,
+		newText: '// inserted\n',
+	});
+	const plan = {
+		sources: new Map<string, { text: string; version: number | null }>([
+			[app, { text: origin.getText(), version: 3 }],
+			[alias, { text: target(4).getText(), version: 4 }],
+		]),
+		fixes: [
+			{ name: 'local', message: 'Local', actions: [insert(app)] },
+			{ name: 'both', message: 'Both', actions: [insert(app), insert(alias)] },
+		],
+	};
+	for (const versioned of [true, false]) {
+		const titles = (...peers: TextDocument[]) =>
+			translateCodeActions(plan, [origin, ...peers], versioned).map((a) => a.title);
+		assert.deepEqual(titles(target(4)), ['Local', 'Both']);
+		assert.deepEqual(titles(target(5)), ['Local']);
+		assert.deepEqual(titles(target(4, '// changed')), ['Local']);
+		assert.deepEqual(titles(), ['Local']);
+		assert.deepEqual(
+			titles(
+				target(4),
+				TextDocument.create(pathToFileURL(alias).href, 'typescript', 4, target(4).getText()),
+			),
+			['Local'],
+		);
+	}
+	plan.sources.get(alias)!.version = null;
+	const actions = (...peers: TextDocument[]) =>
+		translateCodeActions(plan, [origin, ...peers], true);
+	assert.equal(actions().length, 2);
+	assert.equal(actions(target(4)).length, 1);
+	writeFileSync(widget, '// changed');
+	assert.equal(actions().length, 1);
 });

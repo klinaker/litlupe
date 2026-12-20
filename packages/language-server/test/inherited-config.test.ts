@@ -15,6 +15,86 @@ const plugins = (severity: string) => ({
 
 for (const compilerBackend of ['typescript6', 'automatic']) {
 	test.each([false, true])(
+		`stdio ${compilerBackend} reloads external customHtmlData (dynamic %s)`,
+		{ timeout: 15000 },
+		async (dynamic) => {
+			const root = mkdtempSync(join(tmpdir(), 'lit-html-data-'));
+			const project = join(root, 'src');
+			mkdirSync(project);
+			const file = join(project, 'app.ts');
+			const uri = pathToFileURL(file).href;
+			const text = 'html`<other-widget></other-widget>`;';
+			const data = join(dynamic ? project : root, 'custom.json');
+			const writeData = (known: boolean) =>
+				writeFileSync(
+					data,
+					JSON.stringify({
+						version: 1.1,
+						tags: known ? [{ name: 'other-widget', attributes: [] }] : [],
+					}),
+				);
+			writeData(true);
+			writeFileSync(file, text);
+			writeFileSync(join(project, 'tsconfig.json'), '{}');
+			writeFileSync(
+				join(project, '.litluperc.json'),
+				JSON.stringify({
+					...option('error'),
+					customHtmlData: [dynamic ? './custom.json' : '../custom.json'],
+				}),
+			);
+			const stdio = startStdioClient();
+			const { client } = stdio;
+			onTestFinished(async () => {
+				await stdio.dispose();
+				rmSync(root, { recursive: true, force: true });
+			});
+			let backend: string | undefined;
+			client.onNotification('litlupe/project', (s: { backend?: string }) => {
+				backend = s.backend;
+			});
+			client.onRequest('client/registerCapability', () => null);
+			await client.sendRequest('initialize', {
+				processId: null,
+				rootUri: pathToFileURL(project).href,
+				capabilities: {
+					experimental: { litlupe: 1 },
+					workspace: { didChangeWatchedFiles: { dynamicRegistration: dynamic } },
+				},
+				initializationOptions: { compilerBackend },
+			});
+			await client.sendNotification('initialized', {});
+			const opened = stdio.nextDiagnostics(uri);
+			await client.sendNotification('textDocument/didOpen', {
+				textDocument: { uri, version: 1, languageId: 'typescript', text },
+			});
+			assert.deepEqual((await opened).diagnostics, []);
+			for (const known of [false, true]) {
+				const pending = stdio.nextDiagnostics(uri);
+				writeData(known);
+				if (dynamic) {
+					await client.sendNotification('workspace/didChangeWatchedFiles', {
+						changes: [{ uri: pathToFileURL(data).href, type: 2 }],
+					});
+					const hover = await client.sendRequest('textDocument/hover', {
+						textDocument: { uri },
+						position: { line: 0, character: text.indexOf('other-widget') + 1 },
+					});
+					assert.equal(hover != null, known);
+				}
+				const { diagnostics, version } = await pending;
+				assert.equal(version, 1);
+				assert.deepEqual(
+					diagnostics.map((d) => [d.severity, d.source?.includes(rule)]),
+					known ? [] : [[1, true]],
+				);
+				assert.equal(backend, compilerBackend === 'automatic' ? 'typescript71' : 'typescript6');
+			}
+			await stdio.shutdown();
+		},
+	);
+
+	test.each([false, true])(
 		`stdio ${compilerBackend} reloads inherited rules (dynamic %s)`,
 		{ timeout: 25000 },
 		async (dynamic) => {

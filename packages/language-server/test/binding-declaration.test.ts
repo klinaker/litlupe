@@ -10,9 +10,10 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'vitest';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 
-import type { DocumentSnapshot } from '../lib/worker-protocol.js';
+import type { CodeActionPlan, DocumentSnapshot } from '../lib/worker-protocol.js';
 
 import { AnalysisEngine } from '../lib/analysis-engine.js';
+import { translateCodeActions } from '../lib/translate.js';
 import { startStdioClient } from './stdio-client.js';
 
 type Style = 'js' | 'ts' | 'legacy' | 'standard';
@@ -155,6 +156,22 @@ function checkRuntime(dir: string, plain: boolean) {
 	);
 }
 
+function analyze(
+	engine: AnalysisEngine,
+	docs: DocumentSnapshot[],
+	op: 'diagnostics' | 'codeAction',
+	params: unknown,
+) {
+	const result = engine.run(op, params, docs, { strict: true }, () => false);
+	if (op === 'diagnostics') {
+		return result as Diagnostic[];
+	}
+	const open = docs.map(({ uri, version, text, languageId }) =>
+		TextDocument.create(uri, languageId, version, text),
+	);
+	return translateCodeActions(result as CodeActionPlan | null, open, false);
+}
+
 function apply(doc: DocumentSnapshot, edits: TextEdit[]) {
 	const current = TextDocument.create(doc.uri, doc.languageId, doc.version, doc.text);
 	doc.text = TextDocument.applyEdits(current, edits);
@@ -172,7 +189,7 @@ for (const backend of ['typescript6', 'automatic'] as const) {
 				t.onTestFinished(() => engine.dispose());
 				const docs = [app];
 				const run = (op: 'diagnostics' | 'codeAction', params: unknown) =>
-					engine.run(op, params, docs, { strict: true }, () => false);
+					analyze(engine, docs, op, params);
 				const diagnostics = (doc = app) => run('diagnostics', { uri: doc.uri }) as Diagnostic[];
 				const actions = (d: Diagnostic) =>
 					run('codeAction', {
@@ -283,7 +300,7 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 		const engine = new AnalysisEngine(config, () => {}, compilerBackend);
 		t.onTestFinished(() => engine.dispose());
 		const run = (op: 'diagnostics' | 'codeAction', params: unknown) =>
-			engine.run(op, params, [app], { strict: true }, () => false);
+			analyze(engine, [app], op, params);
 		const diagnostic = (run('diagnostics', { uri: app.uri }) as Diagnostic[])[2];
 		const edits = () => {
 			const fixes = run('codeAction', {
@@ -298,10 +315,14 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 		assert.deepEqual(edits(), []);
 	});
 
-	test.for(['./nested/widget', './linked'])(
-		`stdio ${compilerBackend} locates and edits an unsaved nested class imported via %s`,
+	test.for([
+		{ specifier: './nested/widget', nested: true },
+		{ specifier: './linked', nested: true },
+		{ specifier: './linked', nested: false },
+	])(
+		`stdio ${compilerBackend} locates and edits an unsaved class via $specifier (nested config: $nested)`,
 		{ timeout: 30_000 },
-		async (specifier, t) => {
+		async ({ specifier, nested }, t) => {
 			const dir = mkdtempSync(join(tmpdir(), 'litlupe-nested-'));
 			t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
 			mkdirSync(join(dir, 'nested'));
@@ -309,7 +330,9 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 				join(dir, 'tsconfig.json'),
 				'{"files":["app.ts"],"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler"}}',
 			);
-			writeFileSync(join(dir, 'nested/tsconfig.json'), '{}');
+			if (nested) {
+				writeFileSync(join(dir, 'nested/tsconfig.json'), '{}');
+			}
 
 			function file(name: string, text: string) {
 				const path = join(dir, name);
@@ -331,7 +354,13 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 			const { client, open, shutdown, nextDiagnostics } = await openServer(t, dir, compilerBackend);
 			const [diagnostic] = await open(app);
 			assert.equal(diagnostic.source, 'litlupe(no-unknown-property)');
-			await open(widget);
+			// The editor may also request diagnostics from the real path when
+			// the owner's program contains only the symlink.
+			widget.text += 'html`<x-missing></x-missing>`;';
+			assert.deepEqual(
+				(await open(widget)).map((d) => d.source),
+				['litlupe(no-unknown-tag-name)'],
+			);
 			const prefix = '// ' + 'unsaved '.repeat(12) + '\n';
 			const start = { line: 0, character: 0 };
 			const current = TextDocument.create(widget.uri, widget.languageId, 8, prefix + widget.text);
@@ -481,15 +510,7 @@ for (const compilerBackend of ['typescript6', 'automatic'] as const) {
 			context: { diagnostics: [] },
 		};
 		const fixes = () =>
-			(
-				engine.run(
-					'codeAction',
-					params,
-					[app, duplicate],
-					{ strict: true },
-					() => false,
-				) as CodeAction[]
-			).map((a) => a.title);
+			(analyze(engine, [app, duplicate], 'codeAction', params) as CodeAction[]).map((a) => a.title);
 		const title = "Document attribute 'item-id: string' on Widget";
 		const original = duplicate.text;
 		assert.deepEqual(fixes(), [
