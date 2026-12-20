@@ -3,6 +3,7 @@ package io.github.litlupe
 import com.intellij.driver.client.service
 import com.intellij.driver.client.utility
 import com.intellij.driver.model.OnDispatcher.EDT
+import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.singleProject
@@ -304,23 +305,13 @@ class EventListenerTest : EditorTest(Fixture.EVENTS) {
 }
 
 class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
+    private val nestedKey = "nested/src/widget.ts"
+
     @Test
     fun declareAcrossFiles() =
         scenario {
             val button = original.getValue("button.ts")
-            val accessors =
-                listOf(
-                    "\t#numItems: number | undefined;",
-                    "",
-                    "\tget numItems() {",
-                    "\t\treturn this.#numItems;",
-                    "\t}",
-                    "",
-                    "\tset numItems(value: number | undefined) {",
-                    "\t\tthis.#numItems = value;",
-                    "\t}",
-                ).joinToString("\n")
-            val implemented = original + ("button.ts" to button.replaceFirst("{", "{\n$accessors\n"))
+            val implemented = original + ("button.ts" to button.replaceFirst("{", "{\n${accessors("numItems")}\n"))
             val doc = "changes.\n * @prop {Number} numItems\n */"
             val documented = original + ("button.ts" to button.replaceFirst("changes. */", doc))
             val comment = "// Keep this unsaved edit"
@@ -341,67 +332,191 @@ class BindingDeclarationTest : EditorTest(Fixture.DECLARATION) {
                         """.trimIndent() + "\n"
                 )
 
-            fun verify(files: Map<String, String>) {
-                checkFiles(files)
-                awaitDiagnostics { messages ->
-                    ("Unknown property 'numitems'" in messages) == (files == original) &&
-                        ("Unknown attribute 'is-ready'" in messages) == (files != both)
-                }
-            }
-
-            fun confirmHistory(
-                name: String,
-                expected: Map<String, String>,
-            ) {
-                // IDEA asks for confirmation because the command changed another file.
-                timed("Confirm $name") {
-                    driver.invokeAction("\$$name", now = false, component = editorComponent())
-                    driver.ui.dialog(title = name) {
-                        val ok = okButton.component
-                        driver.withContext(EDT) { utility<Probe>().confirm(ok) }
-                    }
-                }
-                actions.appendText("Confirmed $name\n")
-                verify(expected)
-            }
-
-            fun applyFix(
-                token: String,
-                title: String,
-                before: Map<String, String>,
-                after: Map<String, String>,
-                unsaved: Path? = null,
-            ) {
-                at(token, 3)
-                choose("ShowIntentionActions", title, unsaved = unsaved) {
-                    verify(after)
-                }
-                confirmHistory("Undo", before)
-                confirmHistory("Redo", after)
-            }
-
-            verify(original)
+            verifyDeclaration(original)
             applyFix(".numItems", "Add getter and setter 'numItems: number' to SaveButton", original, implemented)
             confirmHistory("Undo", original)
             applyFix(".numItems", "Document property 'numItems: number' on SaveButton", original, documented)
+            declareUnsavedPanel(comment, pending, both)
+            declareAcrossNestedServer(both)
+        }
 
-            val panel = driver.openEditor("panel.ts")
-            withFocusedEditor(panel) {
-                driver.withContext(EDT) { panel.getCaretModel().moveToOffset(0) }
-                driver.invokeAction("EditorEnter", component = editorComponent(panel))
-                waitFor("Blank line above imports", operationTimeout, pollInterval) {
-                    panel.getDocument().getText().startsWith("\n")
-                }
-                driver.withContext(EDT) {
-                    panel.getCaretModel().moveToOffset(0)
-                    utility<Probe>().type(panel, comment)
-                }
-                // Keep the Mac display reserved through acceptance so focus loss cannot save the target.
-                app = timed("Reopen editor") { driver.openEditor("app.ts") }
-                val path = src / "panel.ts"
-                check(panel.getDocument().getText() == pending.getValue("panel.ts"))
-                check(path.readText() == original.getValue("panel.ts"))
-                applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", pending, both, path)
+    private fun accessors(name: String) =
+        listOf(
+            "\t#$name: number | undefined;",
+            "",
+            "\tget $name() {",
+            "\t\treturn this.#$name;",
+            "\t}",
+            "",
+            "\tset $name(value: number | undefined) {",
+            "\t\tthis.#$name = value;",
+            "\t}",
+        ).joinToString("\n")
+
+    private fun verifyDeclaration(files: Map<String, String>) {
+        checkFiles(files)
+        awaitDiagnostics { messages ->
+            ("Unknown property 'numitems'" in messages) == (files == original) &&
+                ("Unknown attribute 'is-ready'" in messages) == ("accessor isReady" !in files.getValue("panel.ts")) &&
+                ("Unknown property 'nestedcount'" in messages) == ("#nestedCount" !in files.getValue(nestedKey)) &&
+                ("Unknown property 'nestedready'" in messages) == ("nestedReady" !in files.getValue(nestedKey))
+        }
+    }
+
+    private fun confirmHistory(
+        name: String,
+        expected: Map<String, String>,
+    ) {
+        // IDEA asks for confirmation because the command changed another file.
+        timed("Confirm $name") {
+            driver.invokeAction("\$$name", now = false, component = editorComponent())
+            driver.ui.dialog(title = name) {
+                val ok = okButton.component
+                driver.withContext(EDT) { utility<Probe>().confirm(ok) }
             }
         }
+        actions.appendText("Confirmed $name\n")
+        verifyDeclaration(expected)
+    }
+
+    private fun applyFix(
+        token: String,
+        title: String,
+        before: Map<String, String>,
+        after: Map<String, String>,
+        unsaved: Path? = null,
+    ) {
+        at(token, 3)
+        choose("ShowIntentionActions", title, unsaved = unsaved) {
+            verifyDeclaration(after)
+        }
+        confirmHistory("Undo", before)
+        confirmHistory("Redo", after)
+    }
+
+    private fun declareUnsavedPanel(
+        comment: String,
+        pending: Map<String, String>,
+        both: Map<String, String>,
+    ) {
+        val panel = driver.openEditor("panel.ts")
+        withFocusedEditor(panel) {
+            driver.withContext(EDT) { panel.getCaretModel().moveToOffset(0) }
+            driver.invokeAction("EditorEnter", component = editorComponent(panel))
+            waitFor("Blank line above imports", operationTimeout, pollInterval) {
+                panel.getDocument().getText().startsWith("\n")
+            }
+            driver.withContext(EDT) {
+                panel.getCaretModel().moveToOffset(0)
+                utility<Probe>().type(panel, comment)
+            }
+            // Keep the Mac display reserved through acceptance so focus loss cannot save the target.
+            app = timed("Reopen editor") { driver.openEditor("app.ts") }
+            val path = src / "panel.ts"
+            check(panel.getDocument().getText() == pending.getValue("panel.ts"))
+            check(path.readText() == original.getValue("panel.ts"))
+            applyFix("?is-ready", "Add reactive property 'isReady: boolean' to InfoPanel", pending, both, path)
+        }
+    }
+
+    private fun declareAcrossNestedServer(base: Map<String, String>) {
+        val nestedComment = "// Keep nested unsaved edit"
+        val nestedSaved =
+            base + (nestedKey to "$nestedComment\n${original.getValue(nestedKey).replace("nestedOld", "nestedReady")}")
+        val nestedImplemented =
+            nestedSaved + (
+                nestedKey to nestedSaved.getValue(nestedKey).replaceFirst("{", "{\n${accessors("nestedCount")}\n")
+            )
+        val nestedProject = project / "nested"
+        val widget = driver.openEditor(nestedKey)
+        timed("Backend wait") { driver.awaitBackend(widget, nestedProject) }
+        session.processes.verify(nestedProject)
+        withFocusedEditor(widget) {
+            driver.withContext(EDT) { widget.getCaretModel().moveToOffset(0) }
+            driver.invokeAction("EditorEnter", component = editorComponent(widget))
+            waitFor("Blank line above nested class", operationTimeout, pollInterval) {
+                widget.getDocument().getText().startsWith("\n")
+            }
+            driver.withContext(EDT) {
+                widget.getCaretModel().moveToOffset(0)
+                utility<Probe>().type(widget, nestedComment)
+                val propOffset = widget.getDocument().getText().indexOf("nestedOld")
+                check(propOffset >= 0)
+                widget.getCaretModel().moveToOffset(propOffset)
+                utility<Probe>().type(widget, "nestedReady", replace = "nestedOld")
+            }
+            app = timed("Reopen editor") { driver.openEditor("app.ts") }
+            verifyCrossServerRefusals(widget, nestedSaved.getValue(nestedKey))
+        }
+        // Saving lets the parent server see the updated nested file so the fix and rename succeed cleanly.
+        verifyDeclaration(nestedSaved)
+        applyFix(
+            ".nestedCount",
+            "Add getter and setter 'nestedCount: number' to NestedWidget",
+            nestedSaved,
+            nestedImplemented,
+        )
+        val nestedRenamed =
+            nestedImplemented +
+                ("app.ts" to nestedImplemented.getValue("app.ts").replace("nested-widget", "nested-renamed")) +
+                (nestedKey to nestedImplemented.getValue(nestedKey).replace("nested-widget", "nested-renamed"))
+        at("<nested-widget", 5)
+        choose("RenameElement", "Rename Lit element across project") {
+            confirmNestedRename("nested-renamed")
+            verifyDeclaration(nestedRenamed)
+        }
+        action("\$Undo")
+        verifyDeclaration(nestedImplemented)
+    }
+
+    private fun confirmNestedRename(name: String) {
+        val title = "Rename Lit element across project"
+        timed("Confirm rename to $name") {
+            driver.ui.dialog(title = title) {
+                val input = textField()
+                check(input.text == "nested-widget")
+                input.text = name
+                driver.withContext(EDT) { utility<Probe>().confirm(input.component) }
+            }
+        }
+    }
+
+    private fun verifyCrossServerRefusals(
+        widget: Editor,
+        unsavedWidget: String,
+    ) {
+        val nestedPath = project.fixtureSource(nestedKey)
+        check(widget.getDocument().getText() == unsavedWidget)
+        check(nestedPath.readText() == original.getValue(nestedKey))
+        awaitDiagnostics { "Unknown property 'nestedready'" in it }
+
+        fun history() = driver.withContext(EDT) { utility<RenameProbe>().history(app) }
+        val beforeHistory = history()
+        at(".nestedCount", 3)
+        val items = popup("ShowIntentionActions", "Change property to '.nestedCounts'")
+        val crossServerFixes =
+            listOf(
+                "Add getter and setter 'nestedCount: number' to NestedWidget",
+                "Document property 'nestedCount: number' on NestedWidget",
+            )
+        for (fix in crossServerFixes) {
+            check(items.none { it.equals(fix, ignoreCase = true) }) { "Stale cross-server fix $fix in $items" }
+        }
+        check(history() == beforeHistory)
+        check(widget.getDocument().getText() == unsavedWidget)
+        check(nestedPath.readText() == original.getValue(nestedKey))
+
+        val renameTitle = "Rename Lit element across project"
+        at("<nested-widget", 5)
+        choose("RenameElement", renameTitle, unsaved = nestedPath) {
+            confirmNestedRename("nested-renamed")
+            val message = "Could not safely rename <nested-widget>. Check the project and try again."
+            waitFor(message, operationTimeout, pollInterval) {
+                driver.withContext(EDT) { utility<RenameProbe>().dismissError(renameTitle, message) }
+            }
+        }
+        check(history() == beforeHistory)
+        check(widget.getDocument().getText() == unsavedWidget)
+        check(nestedPath.readText() == original.getValue(nestedKey))
+    }
 }

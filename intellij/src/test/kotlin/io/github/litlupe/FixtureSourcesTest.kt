@@ -63,9 +63,12 @@ class FixtureSourcesTest {
         assertEquals(sources(Path.of("src/testLitLupeUi/fixture/src")), sources(src(RENAME)))
         assertTrue(PACKAGE !in (root / "package.json").readText())
         assertTrue(PACKAGE in (root / RENAME.path / "package.json").readText())
+        assertTrue(PACKAGE in (root / DECLARATION.nested!! / "package.json").readText())
+        assertTrue("nested/src/widget.ts" in fixtures.original.getValue(DECLARATION))
         val server = "node_modules/@litlupe/language-server/lib/cli.js"
         (root / server).writeText("changed")
         for (input in Fixture.entries - STARTUP) assertEquals("server", (root / input.path / server).readText())
+        assertEquals("server", (root / DECLARATION.nested!! / server).readText())
     }
 
     @Test fun failedEditIsReportedOnceAndLaterChangesStillFail() {

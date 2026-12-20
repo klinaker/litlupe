@@ -33,6 +33,7 @@ internal class LitLspClientDescriptor(
     override val lspCustomization =
         object : LspCustomization() {
             override val diagnosticsCustomizer = LitDiagnosticsSupport
+            override val codeActionsCustomizer = LitCodeActionsSupport
         }
 
     override fun createCommandLine(): GeneralCommandLine {
