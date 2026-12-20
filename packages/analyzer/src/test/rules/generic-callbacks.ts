@@ -208,30 +208,7 @@ ${assignment}
 html\`<x-picker .items=\${items} .${binding}></x-picker>\`;`,
 	)
 	.join('')}`;
-			const ts = getCurrentTsModule();
-			const fileName = '/fixture.ts';
-			// Use a direct assignment in the same native program as the Lit binding.
-			const fixture =
-				getCurrentCompilerBackend() === 'typescript71'
-					? create71Fixture(text, [], { noLib: false, lib: ['esnext', 'dom'], strictFunctionTypes })
-					: undefined;
-			const compiled = fixture
-				? undefined
-				: compileFiles({ fileName, text }, { strictFunctionTypes });
-			const context = new DefaultLitLupeContext({
-				ts,
-				compiler: fixture?.compiler,
-				getProgram: () => compiled!.program,
-			});
-			const diagnostics = new LitLupe(context).getDiagnosticsInFile(fileName);
-			const native = fixture
-				? fixture.snapshot
-						.getConfiguredProject('/tsconfig.json')!
-						.program.getSemanticDiagnostics(fileName)
-						.map(({ code, pos }) => [code, pos])
-				: compiled!.program
-						.getSemanticDiagnostics(compiled!.sourceFile)
-						.map(({ code, start }) => [code, start]);
+			const { native, diagnostics } = compareAssignments(text, [], { strictFunctionTypes });
 			expect(native).toEqual(
 				checks.filter((c) => !c.valid).map((c) => [2322, text.indexOf(c.assignment)]),
 			);
@@ -249,4 +226,193 @@ html\`<x-picker .items=\${items} .${binding}></x-picker>\`;`,
 			}
 		},
 	);
+}
+
+function compareAssignments(
+	text: string,
+	files: [string, string][] = [],
+	options: { strictFunctionTypes?: boolean; verbatimModuleSyntax?: boolean } = {},
+) {
+	const ts = getCurrentTsModule();
+	const fileName = '/fixture.ts';
+	// Use a direct assignment in the same native program as the Lit binding.
+	const fixture =
+		getCurrentCompilerBackend() === 'typescript71'
+			? create71Fixture(text, files, {
+					noLib: false,
+					lib: ['esnext', 'dom'],
+					module: 'esnext',
+					...options,
+				})
+			: undefined;
+	const compiled = fixture
+		? undefined
+		: compileFiles(
+				[{ fileName, text }, ...files.map(([fileName, text]) => ({ fileName, text }))],
+				options,
+			);
+	const context = new DefaultLitLupeContext({
+		ts,
+		compiler: fixture?.compiler,
+		getProgram: () => compiled!.program,
+	});
+	const diagnostics = new LitLupe(context).getDiagnosticsInFile(fileName);
+	const native = fixture
+		? fixture.snapshot
+				.getConfiguredProject('/tsconfig.json')!
+				.program.getSemanticDiagnostics(fileName)
+				.map(({ code, pos }) => [code, pos])
+		: compiled!.program
+				.getSemanticDiagnostics(compiled!.sourceFile)
+				.map(({ code, start }) => [code, start]);
+	return { native, diagnostics };
+}
+
+const prelude = `
+export {};
+declare function html(parts: TemplateStringsArray, ...values: unknown[]): unknown;
+`;
+
+const listFiles: [string, string][] = [
+	[
+		'/list.d.ts',
+		`
+		export class VirtualList<T = unknown> extends HTMLElement {
+			items: T[];
+			renderItem: (row: T, index: number) => string;
+		}
+		declare global { interface HTMLElementTagNameMap { 'virtual-list': VirtualList } }
+	`,
+	],
+	[
+		'/stub.ts',
+		`
+		export class Stub extends HTMLElement {
+			items: unknown[] = [];
+			renderItem!: (row: unknown, index: number) => string;
+		}
+		customElements.define('virtual-list', Stub);
+	`,
+	],
+];
+
+tsTest('Infers nested rows from the imported tag map despite an unrelated registration', () => {
+	for (const useStub of [false, true]) {
+		const receiver = useStub ? "import('./stub.js').Stub" : 'List<T[]>';
+		const text =
+			prelude +
+			`
+		import './${useStub ? 'stub' : 'list'}.js';
+		type List<T> = import('./list.js').VirtualList<T>;
+		class View<T> {
+			#rows: T[][] = [];
+			render() {
+				const row = (value: T[], index: number) => String(value[index]);
+				const wrong = (value: string[], index: number) => String(value[index]);
+				const ok: ${receiver}['renderItem'] = row;
+				const bad: ${receiver}['renderItem'] = wrong;
+				return html\`
+					<virtual-list .items=\${this.#rows} .renderItem=\${row}></virtual-list>
+					<virtual-list .items=\${this.#rows} .renderItem=\${wrong}></virtual-list>
+				\`;
+			}
+		}
+	`;
+		const { native, diagnostics } = compareAssignments(text, listFiles);
+		// A type reference alone must not override a registration imported at runtime.
+		const rejected = useStub ? ['row', 'wrong'] : ['wrong'];
+		expect(native).toEqual(
+			(useStub ? ['ok:', 'bad:'] : ['bad:']).map((marker) => [2322, text.indexOf(marker)]),
+		);
+		expect(diagnostics.map((d) => [d.source, d.location.start])).toEqual(
+			rejected.map((name) => [
+				'no-incompatible-type-binding',
+				text.indexOf('renderItem=${' + name + '}'),
+			]),
+		);
+	}
+});
+
+for (const [statement, verbatimModuleSyntax, registered] of [
+	["import './stub.js';", false, true],
+	["export { Stub } from './stub.js';", false, true],
+	["export * from './stub.js';", false, true],
+	["import type { Stub } from './stub.js'; export type Rows = Stub['items'];", true, false],
+	["import { type Stub } from './stub.js'; export type Rows = Stub['items'];", false, false],
+	["import { type Stub } from './stub.js'; export type Rows = Stub['items'];", true, true],
+	["export type { Stub } from './stub.js';", true, false],
+	["export { type Stub } from './stub.js';", false, false],
+	["export { type Stub } from './stub.js';", true, true],
+] as const) {
+	tsTest(
+		`Respects runtime registrations for ${statement} (verbatimModuleSyntax=${verbatimModuleSyntax})`,
+		() => {
+			const receiver = registered
+				? "import('./stub.js').Stub"
+				: "import('./list.js').VirtualList<string>";
+			const text =
+				prelude +
+				`
+			import './list.js';
+			${statement}
+			declare const rows: string[];
+			const row = (value: string) => value;
+			const check: ${receiver}['renderItem'] = row;
+			html\`<virtual-list .items=\${rows} .renderItem=\${row}></virtual-list>\`;
+		`;
+			const { native, diagnostics } = compareAssignments(text, listFiles, { verbatimModuleSyntax });
+			expect(native).toEqual(registered ? [[2322, text.indexOf('check:')]] : []);
+			expect(diagnostics.map((d) => [d.source, d.location.start])).toEqual(
+				registered ? [['no-incompatible-type-binding', text.indexOf('renderItem=')]] : [],
+			);
+		},
+	);
+}
+
+for (const [form, registration] of [
+	[
+		'declaration',
+		"class TestDataGrid extends DataGrid<Person> {} customElements.define('test-data-grid', TestDataGrid);",
+	],
+	['inline class', "customElements.define('test-data-grid', class extends DataGrid<Person> {});"],
+	[
+		'variable',
+		"const TestDataGrid = class extends DataGrid<Person> {}; customElements.define('test-data-grid', TestDataGrid);",
+	],
+] as const) {
+	tsTest(`Specializes inherited instance properties on a concrete receiver (${form})`, () => {
+		const text =
+			prelude +
+			`
+			type Person = {name: string};
+			class DataGrid<TData> extends HTMLElement {
+				menu?: (data: TData[]) => string;
+				name?: 'first' | 'last';
+				length!: number | null;
+			}
+			${registration}
+			type Grid = ${form === 'inline class' ? 'DataGrid<Person>' : 'InstanceType<typeof TestDataGrid>'};
+			const people = (rows: Person[]) => rows[0].name;
+			const wrong = (rows: string[]) => rows[0];
+			const ok: Grid['menu'] = people;
+			const bad: Grid['menu'] = wrong;
+			const empty: Grid['name'] = undefined;
+			const invalid: Grid['name'] = 'bad';
+			const length: Grid['length'] = null;
+			html\`
+				<test-data-grid .menu=\${people} .name=\${undefined} .length=\${null}></test-data-grid>
+				<test-data-grid .menu=\${wrong} .name=\${'bad'}></test-data-grid>
+			\`;
+		`;
+		const { native, diagnostics } = compareAssignments(text);
+		expect(native).toEqual([
+			[2322, text.indexOf('bad:')],
+			[2322, text.indexOf('invalid:')],
+		]);
+		expect(diagnostics.map((d) => [d.source, d.location.start])).toEqual([
+			['no-incompatible-type-binding', text.indexOf('menu=${wrong}')],
+			['no-incompatible-type-binding', text.indexOf("name=${'bad'}")],
+		]);
+		expect(diagnostics[0].message).toContain('Person[]');
+	});
 }

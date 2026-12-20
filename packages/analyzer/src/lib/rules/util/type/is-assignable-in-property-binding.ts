@@ -3,6 +3,7 @@ import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-
 import type { AssignabilityTypes } from './is-assignable-to-type.js';
 
 import { rangeFromHtmlNodeAttr } from '../../../analyze/util/range-util.js';
+import { bindingTarget } from './binding-target.js';
 import { isAssignableBindingUnderSecuritySystem } from './is-assignable-binding-under-security-system.js';
 import { isAssignableToType } from './is-assignable-to-type.js';
 
@@ -23,9 +24,15 @@ export function isAssignableInPropertyBinding(
 	}
 
 	if (!isAssignableToType({ typeA, typeB }, context)) {
+		// A display conversion can recover the base signature instead of the
+		// instantiated one on a concrete subclass. Keep the receiver's native type.
+		const op = context.operation;
+		const { target, tag } = bindingTarget(htmlAttr, context);
+		const owner = (tag ?? context.htmlStore.getHtmlTag(htmlAttr.htmlNode))?.declaration;
+		const inherited = owner && target?.declaration && target.declaration.declaration !== owner;
 		context.report({
 			location: rangeFromHtmlNodeAttr(htmlAttr),
-			message: `Type '${context.operation.typeText(typeB)}' is not assignable to '${context.operation.typeText(typeA)}'`,
+			message: `Type '${op.typeText(typeB)}' is not assignable to '${op.typeText(typeA, inherited ? 'native' : 'display')}'`,
 		});
 
 		return false;

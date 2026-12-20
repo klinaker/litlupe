@@ -4,6 +4,7 @@ import type { RuleModuleContext } from '../../../analyze/types/rule/rule-module-
 
 import { htmlType } from '../../../analyze/util/html-type.js';
 import { getDirective } from '../directive/get-directive.js';
+import { bindingTarget } from './binding-target.js';
 import { inferTypeFromAssignment } from './infer-type-from-assignment.js';
 import { resolveGenericComponentType } from './resolve-generic-component-type.js';
 
@@ -28,9 +29,9 @@ export function extractBindingTypes(
 	if (cached != null) {
 		return cached;
 	}
-	const target = context.htmlStore.getHtmlAttrTarget(assignment.htmlAttr);
+	const { target, tag } = bindingTarget(assignment.htmlAttr, context);
 	const inferred =
-		target == null ? undefined : resolveGenericComponentType(assignment, target, context);
+		target == null ? undefined : resolveGenericComponentType(assignment, target, context, tag);
 	const typeA =
 		inferred?.type ??
 		(target == null ? operation.typeFromSpec({ kind: 'any' }) : htmlType(target, operation));

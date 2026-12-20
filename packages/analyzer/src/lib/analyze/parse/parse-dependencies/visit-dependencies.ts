@@ -66,6 +66,30 @@ export function visitIndirectImportsFromSourceFile(
 	);
 }
 
+/** Classify a static import or re-export, including inline type specifiers. */
+export function isTypeOnlyDependency(node: CompilerNode, op: LitCompilerOperation): boolean {
+	const clause = op.node(node, 'importClause');
+	if (op.value(clause ?? node, 'isTypeOnly')) {
+		return true;
+	}
+	if (clause && op.node(clause, 'name')) {
+		return false; // A default import can accompany type-only named bindings.
+	}
+	const bindings = clause
+		? op.node(clause, 'namedBindings')
+		: op.children(node).find((child) => op.is(child, 'NamedExports'));
+	if (!bindings) {
+		return false;
+	}
+	const elements = op.nodes(bindings, 'elements');
+	// With verbatim emit, `import { type X }` leaves `import {} from ...`.
+	return (
+		elements.length > 0 &&
+		elements.every((element) => op.value(element, 'isTypeOnly')) &&
+		!op.usesVerbatimModuleSyntax?.()
+	);
+}
+
 function directImports(
 	file: CompilerNode,
 	operation: LitCompilerOperation,
@@ -78,22 +102,8 @@ function directImports(
 		const visit = (node: CompilerNode): boolean => {
 			let specifier: CompilerNode | undefined;
 			if (operation.is(node, 'ImportDeclaration') || operation.is(node, 'ExportDeclaration')) {
-				const clause = operation.node(node, 'importClause');
-				if (
-					operation.value(node, 'isTypeOnly') ||
-					(clause != null && operation.value(clause, 'isTypeOnly'))
-				) {
+				if (isTypeOnlyDependency(node, operation)) {
 					return true;
-				}
-				const bindings = clause == null ? undefined : operation.node(clause, 'namedBindings');
-				if (bindings != null && operation.is(bindings, 'NamedImports')) {
-					const elements = operation.nodes(bindings, 'elements');
-					if (
-						elements.length > 0 &&
-						elements.every((element) => operation.value(element, 'isTypeOnly'))
-					) {
-						return true;
-					}
 				}
 				const parent = operation.parent(node);
 				if (parent != null && operation.is(parent, 'SourceFile')) {
