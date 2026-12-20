@@ -11,11 +11,13 @@ internal class ServerProcesses(
     plugins: Path,
 ) : AutoCloseable {
     private val scripts =
-        Fixture.entries.associate { input ->
-            val project = root / input.path
-            val base = if (input == Fixture.STARTUP) plugins / "litlupe/server" else project
-            project to (base / "node_modules/@litlupe/language-server/lib/cli.js").toFile().canonicalPath
-        }
+        Fixture.entries
+            .flatMap { input -> listOfNotNull(input.path, input.nested).map { input to it } }
+            .associate { (input, dir) ->
+                val project = root / dir
+                val base = if (input == Fixture.STARTUP) plugins / "litlupe/server" else project
+                project to (base / "node_modules/@litlupe/language-server/lib/cli.js").toFile().canonicalPath
+            }
     private val observed = mutableSetOf<ProcessHandle>()
 
     private fun ProcessHandle.args() = info().arguments().orElse(emptyArray())

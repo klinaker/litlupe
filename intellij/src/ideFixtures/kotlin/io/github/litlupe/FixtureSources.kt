@@ -56,6 +56,16 @@ internal fun savedSources(dir: Path) =
         if (e.cause is NoSuchFileException) null else throw e
     }
 
+internal fun savedSources(
+    project: Path,
+    nested: Boolean,
+): Map<String, String>? {
+    val main = savedSources(project / "src") ?: return null
+    if (!nested) return main
+    val extra = savedSources(project / "nested/src") ?: return null
+    return main + extra.mapKeys { (name, _) -> "nested/src/$name" }
+}
+
 private val eventTemplates =
     $$"""
     import { html as view, svg } from 'lit';
@@ -69,6 +79,48 @@ private val eventTemplates =
     const alias = view`<input @input=${handler} badalias ?disabled=${false} .value=${'ok'} @blur=${42} />`;
     const icon = svg`<circle @click=${handler} badsvg @focus=${handler}${handler} />`;
     """.trimIndent() + "\n"
+
+private val nestedWidgetSource =
+    """
+    export class NestedWidget extends HTMLElement {
+    	nestedCounts = 0;
+    	nestedOld = false;
+    }
+
+    customElements.define('nested-widget', NestedWidget);
+    """.trimIndent() + "\n"
+
+private val panelSource =
+    """
+    import { LitElement } from 'lit';
+    import { customElement } from 'lit/decorators.js';
+
+    @customElement('info-panel')
+    export class InfoPanel extends LitElement {}
+    """.trimIndent() + "\n"
+
+private fun prepareDeclaration(
+    file: Path,
+    text: String,
+    binding: String,
+) {
+    file.resolveSibling("panel.ts").writeText(panelSource)
+    file.parent.parent
+        .resolve("nested/src")
+        .createDirectories()
+        .resolve("widget.ts")
+        .writeText(nestedWidgetSource)
+    val templates =
+        $$"""
+        const panel = html`<info-panel ?is-ready=${true}></info-panel>`;
+        const nested = html`<nested-widget .nestedCount=${42} .nestedReady=${true}></nested-widget>`;
+        """.trimIndent() + "\n"
+    file.writeText(
+        "import './panel.js';\nimport '../nested/src/widget.js';\n" +
+            text.replaceFirst(binding, "$binding .numItems=\${42}") +
+            templates,
+    )
+}
 
 enum class Fixture {
     STARTUP,
@@ -85,6 +137,7 @@ enum class Fixture {
     // Keep automatic startup at the project root. Other cases get independent server
     // installations, tsconfigs and documents.
     val path get() = if (this == STARTUP) "" else "cases/$name/"
+    val nested get() = if (this == DECLARATION) "${path}nested/" else null
 
     fun prepare(file: Path) {
         val text = file.readText()
@@ -133,20 +186,7 @@ enum class Fixture {
             }
 
             DECLARATION -> {
-                file.resolveSibling("panel.ts").writeText(
-                    """
-                    import { LitElement } from 'lit';
-                    import { customElement } from 'lit/decorators.js';
-
-                    @customElement('info-panel')
-                    export class InfoPanel extends LitElement {}
-                    """.trimIndent() + "\n",
-                )
-                file.writeText(
-                    "import './panel.js';\n" +
-                        text.replaceFirst(binding, "$binding .numItems=\${42}") +
-                        "const panel = html`<info-panel ?is-ready=\${true}></info-panel>`;\n",
-                )
+                prepareDeclaration(file, text, binding)
             }
         }
     }
@@ -160,11 +200,17 @@ internal class FixtureSources(
     init {
         // Copy the pristine consumer before preparing any case, including STARTUP at the root.
         // Each local server resolves its dependencies from the verified root installation.
-        val paths = configFiles + listOf("src", "node_modules/@litlupe/language-server")
+        val serverPaths = configFiles + listOf("node_modules/@litlupe/language-server")
+        val paths = serverPaths + listOf("src")
         for (input in Fixture.entries) {
             if (input == Fixture.STARTUP) continue
             for (path in paths) {
                 check((root / path).toFile().copyRecursively((root / input.path / path).toFile()))
+            }
+            input.nested?.let { nested ->
+                for (path in serverPaths) {
+                    check((root / path).toFile().copyRecursively((root / nested / path).toFile()))
+                }
             }
         }
         // The root must use the bundle even with an undeclared server in node_modules.
@@ -173,15 +219,22 @@ internal class FixtureSources(
 
     private fun src(input: Fixture) = root / input.path / "src"
 
+    private fun currentSources(input: Fixture): Map<String, String> {
+        val main = sources(src(input))
+        val nested = input.nested ?: return main
+        return main + sources(root / nested / "src").mapKeys { (name, _) -> "nested/src/$name" }
+    }
+
     val original =
         Fixture.entries.associateWith { input ->
             input.prepare(src(input) / "app.ts")
-            sources(src(input))
+            currentSources(input)
         }
     private val expected = original.toMutableMap()
     private val shared =
         Fixture.entries
-            .flatMap { input -> configFiles.map { root / input.path / it } }
+            .flatMap { input -> listOfNotNull(input.path, input.nested) }
+            .flatMap { dir -> configFiles.map { root / dir / it } }
             .associateWith { it.readBytes() }
 
     operator fun get(input: Fixture) = expected.getValue(input)
@@ -245,7 +298,7 @@ internal class FixtureSources(
         // The save poll already compared this entire tree, including temporary files.
         for (input in Fixture.entries.filterNot { it == justSaved }) {
             val wanted = get(input)
-            val actual = sources(src(input))
+            val actual = currentSources(input)
             if (actual == wanted) continue
             val names = (wanted.keys + actual.keys).filter { wanted[it] != actual[it] }
             changes.add("$input: $names")

@@ -22,6 +22,8 @@ import kotlin.io.path.appendText
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.div
+import kotlin.io.path.pathString
+import kotlin.io.path.relativeTo
 import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -146,7 +148,8 @@ sealed class EditorTest(
     ): Editor {
         val ideaProject = singleProject()
         val manager = service<FileEditorManager>(ideaProject)
-        val path = src / name
+        val path = project.fixtureSource(name)
+        val relative = path.relativeTo(session.root).pathString
         // The Trial tab can take selection even after activation. Driver's default openFile
         // waits for analysis while the editor is hidden, so poll selection and analysis together.
         val editor =
@@ -157,7 +160,7 @@ sealed class EditorTest(
                 getter = {
                     val selected = withContext(EDT) { manager.getSelectedTextEditor() }
                     if (selected == null || Path.of(selected.getVirtualFile().getPath()) != path) {
-                        openFile("${input.path}src/$name", waitForCodeAnalysis = false)
+                        openFile(relative, waitForCodeAnalysis = false)
                         null
                     } else {
                         selected.takeIf {
@@ -310,7 +313,11 @@ sealed class EditorTest(
                 "$name document contents",
                 operationTimeout,
                 pollInterval,
-                getter = { driver.withReadAction(EDT) { utility<Probe>().documentText((src / name).toString()) } },
+                getter = {
+                    driver.withReadAction(EDT) {
+                        utility<Probe>().documentText(project.fixtureSource(name).toString())
+                    }
+                },
                 checker = { it == expected.getValue(name) },
             )
         }
@@ -320,7 +327,7 @@ sealed class EditorTest(
             "saved source tree",
             operationTimeout,
             pollInterval,
-            getter = { savedSources(src) },
+            getter = { savedSources(project, input.nested != null) },
             checker = { it == expected },
         )
         session.fixtures.verify(report, justSaved = input)
@@ -331,6 +338,9 @@ sealed class EditorTest(
         }
     }
 }
+
+internal fun Path.fixtureSource(name: String): Path =
+    if (name.startsWith("nested/")) this / name else this / "src" / name
 
 // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
 private fun Driver.saveDocuments() = withContext(EDT) { utility<Probe>().saveDocuments() }
