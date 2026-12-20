@@ -30,10 +30,9 @@ class CssInjectionTest : EditorTest(Fixture.CSS) {
             check(language == "CSS") { "Expected injected CSS at colour, got $language" }
 
             awaitCssState(source, typoPresent = true)
-            at("colour", 0)
-            withFocusedEditor {
-                driver.withContext(EDT) { utility<Probe>().type(app, "color", replace = "colour") }
-            }
+            // Typing the full property opens CSS completion, which suspends highlighting.
+            at("colour", 4)
+            action("EditorDelete")
             checkFiles(original + ("app.ts" to fixed))
             awaitCssState(fixed, typoPresent = false)
             action("\$Undo")

@@ -59,6 +59,15 @@ public final class EditorProbe {
         return status.getBackend();
     }
 
+    public static void closeEditorsAndStopServers(Project project) {
+        WriteIntentReadAction.run(() -> {
+            var manager = FileEditorManager.getInstance(project);
+            for (var file : manager.getOpenFiles()) manager.closeFile(file);
+            if (manager.getOpenFiles().length != 0) throw new IllegalStateException("Fixture editors still open");
+            project.getService(Projects.class).restart();
+        });
+    }
+
     public static boolean hasStatus(Project project, String config) {
         return project.getService(Projects.class).getStatuses().containsKey(config);
     }

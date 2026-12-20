@@ -286,6 +286,17 @@ private fun IDETestContext.configureIde(): DriverOptions {
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
     // On first shutdown, IU-263 can try to persist the Windows-only profiler on macOS.
     val settings = (paths.configDir / "options").createDirectories()
+    // Modal rename dialogs can deactivate the frame while a cross-server edit must stay unsaved.
+    (settings / "ide.general.xml").writeText(
+        """
+        <application>
+          <component name="GeneralSettings">
+            <option name="autoSaveFiles" value="false" />
+            <option name="autoSaveIfInactive" value="false" />
+          </component>
+        </application>
+        """.trimIndent(),
+    )
     (settings / "profilerRunConfigurations.xml").writeText(
         """
         <application>

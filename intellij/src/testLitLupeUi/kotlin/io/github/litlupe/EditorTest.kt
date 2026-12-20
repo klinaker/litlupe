@@ -59,6 +59,8 @@ interface NotificationProbe {
 
 @Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
 interface ProjectProbe {
+    fun closeEditorsAndStopServers(project: Project)
+
     fun hasStatus(
         project: Project,
         config: String,
@@ -171,6 +173,14 @@ sealed class EditorTest(
             timed("Scenario") {
                 session.fixtures.scenario(input, report, saveOnFailure = driver::saveDocuments) {
                     check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
+                    // IDEA caps the project at ten LSP clients. Only the ordered startup cases share editors.
+                    if (input !in listOf(Fixture.STARTUP, Fixture.SETTINGS, Fixture.BROKEN_PIN) &&
+                        processes.running().isNotEmpty()
+                    ) {
+                        processes.capture()
+                        withContext(EDT) { utility<ProjectProbe>().closeEditorsAndStopServers(singleProject()) }
+                        processes.awaitExit()
+                    }
                     if (awaitInitialBackend) {
                         app = timed("Open editor") { openEditor("app.ts", 1.minutes) }
                         timed("Backend wait") { awaitBackend(app, project) }
