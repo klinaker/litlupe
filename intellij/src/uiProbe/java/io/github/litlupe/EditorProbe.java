@@ -234,19 +234,24 @@ public final class EditorProbe {
             .collect(Collectors.joining("\n"));
     }
 
-    public static boolean selectCompletion(Editor editor, String name) throws ReflectiveOperationException {
-        if (!(LookupManager.getActiveLookup(editor) instanceof LookupImpl lookup) || lookup.isCalculating()) return false;
-        // IU 263 resolves visible rows concurrently. Accepting while a resolve is in flight
-        // invalidates that request. Only the private result distinguishes a pending request
-        // from a completed response that legitimately omitted detail.
-        var resolved = LspCompletionObject.class.getDeclaredField("resolvedCompletionItem");
-        resolved.setAccessible(true);
-        for (var item : lookup.getVisibleItems()) {
-            if (item.getObject() instanceof LspCompletionObject lsp && resolved.get(lsp) == null) return false;
+    public static boolean selectCompletion(Editor editor, String name, String label, boolean waitResolved)
+            throws ReflectiveOperationException {
+        if (!(LookupManager.getActiveLookup(editor) instanceof LookupImpl lookup)) return false;
+        if (waitResolved) {
+            if (lookup.isCalculating()) return false;
+            // IU 263 resolves visible rows concurrently. Accepting while a resolve is in flight
+            // invalidates that request. Only the private result distinguishes a pending request
+            // from a completed response that legitimately omitted detail.
+            var resolved = LspCompletionObject.class.getDeclaredField("resolvedCompletionItem");
+            resolved.setAccessible(true);
+            for (var item : lookup.getVisibleItems()) {
+                if (item.getObject() instanceof LspCompletionObject lsp && resolved.get(lsp) == null) return false;
+            }
         }
         for (var item : lookup.getItems()) {
             if (name.equals(item.getLookupString()) && item.getObject() instanceof LspCompletionObject lsp
-                    && lsp.getCompletionItem().getDetail() != null) {
+                    && (label.isEmpty() || label.equals(lsp.getCompletionItem().getLabel()))
+                    && (!waitResolved || lsp.getCompletionItem().getDetail() != null)) {
                 lookup.setCurrentItem(item);
                 return true;
             }

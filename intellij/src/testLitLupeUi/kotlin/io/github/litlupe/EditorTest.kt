@@ -78,6 +78,8 @@ interface Probe {
     fun selectCompletion(
         editor: Editor,
         name: String,
+        label: String = "",
+        waitResolved: Boolean = true,
     ): Boolean
 }
 

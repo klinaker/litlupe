@@ -113,6 +113,7 @@ class SettingsUiTest : EditorTest(Fixture.SETTINGS) {
         val events = if (severity == null) emptyList() else text.ranges("clik")
         awaitHighlights("LitLupe enabled=$enabled, no-unknown-event=$severity") { snapshot ->
             snapshot.nativeWarning(text, "badattr") &&
+                snapshot.noNativeWarning(text, "@clik") &&
                 snapshot.lines().count { it.startsWith("$typeError TS2322") } == 1 &&
                 snapshot.hasHighlights(events, "Unknown event '", severity ?: "WARNING") &&
                 listOf("unknown-attr", "badattr").all { name ->

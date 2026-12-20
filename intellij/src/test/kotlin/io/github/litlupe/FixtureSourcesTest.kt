@@ -63,6 +63,9 @@ class FixtureSourcesTest {
         assertEquals(sources(Path.of("src/testLitLupeUi/fixture/src")), sources(src(RENAME)))
         assertTrue(PACKAGE !in (root / "package.json").readText())
         assertTrue(PACKAGE in (root / RENAME.path / "package.json").readText())
+        assertTrue("badattr" in (src(QUICK_FIX) / "app.ts").readText())
+        assertTrue("const button = html`<button =" in (src(COMPLETION) / "app.ts").readText())
+        assertTrue("</sa>" in (src(COMPLETION) / "app.ts").readText())
         assertTrue(PACKAGE in (root / DECLARATION.nested!! / "package.json").readText())
         assertTrue("nested/src/widget.ts" in fixtures.original.getValue(DECLARATION))
         val server = "node_modules/@litlupe/language-server/lib/cli.js"
@@ -189,5 +192,36 @@ class FixtureSourcesTest {
         assertFalse(native.replace("WARNING", "ERROR").nativeWarning(text, "@input"))
         assertFalse(native.replace("HtmlUnknownAttribute", "LSP").nativeWarning(text, "@input"))
         assertFalse(native.nativeWarning(" $text", "@input"))
+
+        // noNativeWarning rejects both live range warnings and stale message warnings.
+        val fixedField = "<input ?disabled=\${false} badattr>"
+        val badattrRange = fixedField.ranges("badattr").single()
+        val disabledRange = fixedField.ranges("?disabled").single()
+        val cleanSnapshot = "$badattrRange Attribute badattr is not allowed here\tWARNING\tHtmlUnknownAttribute"
+        assertTrue(cleanSnapshot.nativeWarning(fixedField, "badattr"))
+        assertTrue(cleanSnapshot.noNativeWarning(fixedField, "?disabled"))
+        assertTrue(cleanSnapshot.noNativeWarning(fixedField, "disabld"))
+
+        val spuriousDisabled =
+            listOf(
+                cleanSnapshot,
+                "$disabledRange Attribute ?disabled is not allowed here\tWARNING\tHtmlUnknownAttribute",
+            ).joinToString("\n")
+        assertFalse(spuriousDisabled.noNativeWarning(fixedField, "?disabled"))
+
+        val staleDisabld =
+            listOf(
+                cleanSnapshot,
+                "7..14 Attribute disabld is not allowed here\tWARNING\tHtmlUnknownAttribute",
+            ).joinToString("\n")
+        assertFalse(staleDisabld.noNativeWarning(fixedField, "disabld"))
+
+        val eventText = "<button @clik=\${() => {}} badattr></button>"
+        val clikRange = eventText.ranges("@clik").single()
+        val spuriousClik = "$clikRange Attribute @clik is not allowed here\tWARNING\tHtmlUnknownAttribute"
+        assertFalse(spuriousClik.noNativeWarning(eventText, "@clik"))
+        assertTrue(
+            "$clikRange Unknown event 'clik'.\tWARNING\tLSP".noNativeWarning(eventText, "@clik"),
+        )
     }
 }

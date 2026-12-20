@@ -143,25 +143,83 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
     fun completeProperty() =
         scenario {
             val partial = original.getValue("app.ts")
+            val afterBusy = partial.replace(".bu>", ".busy>")
+            val typedEvent = afterBusy.replace("<button =\${handler}>", "<button @cl=\${handler}>")
+            val afterEvent = afterBusy.replace("<button =\${handler}>", "<button @click=\${handler}>")
+            val afterClosing = afterEvent.replace("</sa>", "</save-button>")
+
+            // Deterministic resolved-row completion on a prewritten prefix.
             at(".bu></save-button>", 3)
             check(app.getDocument().getText() == partial)
             withFocusedEditor {
-                chooseBusy()
-                checkFiles(original + ("app.ts" to partial.replace(".bu>", ".busy>")))
+                chooseCompletion("busy", ".busy", waitResolved = true, invoke = true)
+                checkFiles(original + ("app.ts" to afterBusy))
+            }
+
+            // Typing triggers auto-popup on '@' and accepts '@click' early while resolves may still be in flight.
+            at("=\${handler}", 0)
+            withFocusedEditor {
+                driver.withContext(EDT) { utility<Probe>().type(app, "@") }
+                driver.withContext(EDT) { utility<Probe>().type(app, "cl") }
+                check(app.getDocument().getText() == typedEvent)
+                chooseCompletion("click", "@click", waitResolved = false, invoke = false)
+                waitFor("accepted @click completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == afterEvent
+                }
+                val expectedCaret = afterEvent.indexOf("@click=\${handler}") + "@click".length
+                val actualCaret = driver.withContext(EDT) { app.getCaretModel().getOffset() }
+                check(actualCaret == expectedCaret) { "Expected caret at $expectedCaret, got $actualCaret" }
+                action("\$Undo")
+                waitFor("Undo @click completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == typedEvent
+                }
+                action("\$Redo")
+                waitFor("Redo @click completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == afterEvent
+                }
+            }
+
+            // Closing-tag completion replaces the existing trailing '>' without duplicating brackets.
+            at("</sa>", 4)
+            withFocusedEditor {
+                chooseCompletion("</save-button>", "</save-button>", waitResolved = true, invoke = true)
+                waitFor("accepted </save-button> completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == afterClosing
+                }
+                val expectedTag = "<save-button .busy=\${true}></save-button>"
+                val expectedCaret = afterClosing.indexOf(expectedTag) + expectedTag.length
+                val actualCaret = driver.withContext(EDT) { app.getCaretModel().getOffset() }
+                check(actualCaret == expectedCaret) { "Expected caret at $expectedCaret, got $actualCaret" }
+                action("\$Undo")
+                waitFor("Undo </save-button> completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == afterEvent
+                }
+                action("\$Redo")
+                waitFor("Redo </save-button> completion", operationTimeout, pollInterval) {
+                    app.getDocument().getText() == afterClosing
+                }
+                checkFiles(original + ("app.ts" to afterClosing))
             }
         }
 
-    private fun chooseBusy() {
-        action("CodeCompletion")
+    private fun chooseCompletion(
+        name: String,
+        label: String,
+        waitResolved: Boolean,
+        invoke: Boolean,
+    ) {
+        if (invoke) action("CodeCompletion")
         try {
             timed("Completion wait") {
-                waitFor("busy completion", operationTimeout, pollInterval) {
-                    driver.withContext(EDT) { utility<Probe>().selectCompletion(app, "busy") }
+                waitFor("$name completion (waitResolved=$waitResolved)", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) {
+                        utility<Probe>().selectCompletion(app, name, label, waitResolved)
+                    }
                 }
             }
         } finally {
             val entries = driver.withContext(EDT) { utility<Probe>().completions(app) }
-            actions.appendText("Completion lookup:\n$entries\n")
+            actions.appendText("Completion lookup ($name, waitResolved=$waitResolved):\n$entries\n")
         }
         action("EditorChooseLookupItem")
     }
@@ -172,16 +230,23 @@ class QuickFixTest : EditorTest(Fixture.QUICK_FIX) {
     fun correctBindingsAndTag() =
         scenario {
             val source = original.getValue("app.ts")
-            val field = source.replaceFirst("<input disabld=\${false}>", "<input ?disabled=\${false}>")
+            val field = source.replaceFirst("<input disabld=\${false} badattr>", "<input ?disabled=\${false} badattr>")
             val pair = "<save-buton .busy=\${true}></save-buton>"
             val correctedPair = "<save-button .busy=\${true}></save-button>"
             val fixed = field.replaceFirst(pair, correctedPair)
 
             fun verify(text: String) {
                 checkFiles(original + ("app.ts" to text))
+                val hasDisabld = "disabld" in text
                 awaitDiagnostics {
-                    it.hasHighlights(text.ranges("unknown-attr") + text.ranges("disabld"), "Unknown attribute '") &&
-                        it.hasHighlights(text.ranges("save-buton", "<"), "Unknown tag <")
+                    it.hasHighlights(
+                        text.ranges("unknown-attr") + text.ranges("badattr") + text.ranges("disabld"),
+                        "Unknown attribute '",
+                    ) &&
+                        it.hasHighlights(text.ranges("save-buton", "<"), "Unknown tag <") &&
+                        it.nativeWarning(text, "badattr") &&
+                        (if (hasDisabld) it.nativeWarning(text, "disabld") else it.noNativeWarning(text, "disabld")) &&
+                        it.noNativeWarning(text, "?disabled")
                 }
             }
 

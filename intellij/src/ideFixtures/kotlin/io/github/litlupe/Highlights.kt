@@ -26,3 +26,14 @@ internal fun String.nativeWarning(
     token: String,
 ) = token in text &&
     hasHighlights(text.ranges(token), "Attribute $token is not allowed here", source = "HtmlUnknownAttribute")
+
+internal fun String.noNativeWarning(
+    text: String,
+    token: String,
+): Boolean {
+    val ranges = text.ranges(token).toSet()
+    return lines().none { line ->
+        line.endsWith("\tHtmlUnknownAttribute") &&
+            (line.substringBefore(' ') in ranges || "Attribute $token is not allowed here" in line)
+    }
+}
