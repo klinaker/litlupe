@@ -8,7 +8,7 @@ import type {
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -788,3 +788,111 @@ test(
 		await vi.waitFor(() => assert.deepEqual(serverChildren(f.pid), []), { timeout: 5_000 });
 	},
 );
+
+for (const compilerBackend of ['typescript6', 'automatic'] as const) {
+	test(
+		`stdio ${compilerBackend} returns original item for stale completionItem/resolve when requested and emits exact typing edits`,
+		{ timeout: 30_000 },
+		async (t) => {
+			const dir = mkdtempSync(path.join(tmpdir(), 'litlupe-resolve-'));
+			t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+			symlinkSync(
+				path.resolve(import.meta.dirname, '../node_modules'),
+				path.join(dir, 'node_modules'),
+				'junction',
+			);
+			writeFileSync(
+				path.join(dir, 'tsconfig.json'),
+				JSON.stringify({
+					compilerOptions: { target: 'ES2022', module: 'NodeNext', strict: true, noEmit: true },
+					include: ['*.ts'],
+				}),
+			);
+			writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+			writeFileSync(
+				path.join(dir, 'button.ts'),
+				'export class SaveButton extends HTMLElement {}\ncustomElements.define("save-button", SaveButton);\n',
+			);
+			const source = [
+				"import { html } from 'lit';",
+				"import './button.js';",
+				'const handler = () => {};',
+				'const event = html`<button @cl=${handler}></button>`;',
+				'const close = html`<save-button>${1}</sa>`;',
+				'',
+			].join('\n');
+			const appPath = path.join(dir, 'app.ts');
+			writeFileSync(appPath, source);
+			const uri = pathToFileURL(appPath).href;
+
+			const stdio = startStdioClient();
+			t.onTestFinished(() => stdio.dispose());
+			const { client, nextDiagnostics } = stdio;
+			await client.sendRequest('initialize', {
+				processId: null,
+				rootUri: pathToFileURL(dir).href,
+				capabilities: { experimental: { litlupe: 1, litlupeStaleResolveReturnsItem: true } },
+				initializationOptions: { compilerBackend, strict: true },
+			});
+			await client.sendNotification('initialized', {});
+			const opened = nextDiagnostics(uri);
+			await client.sendNotification('textDocument/didOpen', {
+				textDocument: { uri, languageId: 'typescript', version: 1, text: source },
+			});
+			await opened;
+
+			const lines = source.split('\n');
+			const eventCompletions = await client.sendRequest<{ items: CompletionItem[] }>(
+				'textDocument/completion',
+				{
+					textDocument: { uri },
+					position: { line: 3, character: lines[3].indexOf('@cl') + 3 },
+				},
+			);
+			const clickItem = eventCompletions.items.find((item) => item.label === '@click');
+			assert.ok(clickItem?.textEdit && 'range' in clickItem.textEdit, JSON.stringify(clickItem));
+			assert.equal(clickItem.textEdit.newText, 'click');
+			assert.deepEqual(clickItem.textEdit.range, {
+				start: { line: 3, character: lines[3].indexOf('@cl') + 1 },
+				end: { line: 3, character: lines[3].indexOf('@cl') + 3 },
+			});
+
+			const closingCompletions = await client.sendRequest<{ items: CompletionItem[] }>(
+				'textDocument/completion',
+				{
+					textDocument: { uri },
+					position: { line: 4, character: lines[4].indexOf('</sa>') + 4 },
+				},
+			);
+			const closingItem = closingCompletions.items.find((item) => item.label === '</save-button>');
+			assert.ok(closingItem?.textEdit && 'range' in closingItem.textEdit);
+			assert.equal(closingItem.textEdit.newText, '</save-button>');
+			assert.deepEqual(closingItem.textEdit.range, {
+				start: { line: 4, character: lines[4].indexOf('</sa>') },
+				end: { line: 4, character: lines[4].indexOf('</sa>') + '</sa>'.length },
+			});
+
+			// Resolve concurrently with a didChange so an in-flight resolve gets invalidated cleanly.
+			const inFlight = client.sendRequest<CompletionItem>('completionItem/resolve', clickItem);
+			const updated = source.replace('@cl=', '@click=');
+			const changed = nextDiagnostics(uri);
+			await client.sendNotification('textDocument/didChange', {
+				textDocument: { uri, version: 2 },
+				contentChanges: [{ text: updated }],
+			});
+			const inFlightResult = await inFlight;
+			assert.equal(inFlightResult.label, '@click');
+			await changed;
+
+			// A resolve sent after the document version moved on returns the original item without -32801.
+			const staleResult = await client.sendRequest<CompletionItem>(
+				'completionItem/resolve',
+				closingItem,
+			);
+			assert.equal(staleResult.label, '</save-button>');
+			assert.equal(staleResult.detail, undefined);
+
+			await stdio.shutdown();
+		},
+	);
+}
