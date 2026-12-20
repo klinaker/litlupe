@@ -5,4 +5,10 @@
     <vendor>klinaker</vendor>
     <depends>com.intellij.modules.lang</depends>
     <depends>io.github.litlupe</depends>
+
+    <projectListeners>
+        <listener
+            class="io.github.litlupe.NotificationProbe"
+            topic="com.intellij.notification.Notifications"/>
+    </projectListeners>
 </idea-plugin>

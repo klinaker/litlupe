@@ -58,12 +58,12 @@ internal fun savedSources(dir: Path) =
 
 internal fun savedSources(
     project: Path,
-    nested: Boolean,
+    subproject: String? = null,
 ): Map<String, String>? {
     val main = savedSources(project / "src") ?: return null
-    if (!nested) return main
-    val extra = savedSources(project / "nested/src") ?: return null
-    return main + extra.mapKeys { (name, _) -> "nested/src/$name" }
+    if (subproject == null) return main
+    val extra = savedSources(project / subproject / "src") ?: return null
+    return main + extra.mapKeys { (name, _) -> "$subproject/src/$name" }
 }
 
 private val eventTemplates =
@@ -122,6 +122,79 @@ private fun prepareDeclaration(
     )
 }
 
+private val interpolationTemplate =
+    $$"""
+    const before = 'prefix';
+
+    export const afterInterpolation = html`${before}<save-button .busy=${true}></save-button>`;
+    """.trimIndent() + "\n"
+
+private val cssTemplate =
+    $$"""
+    const gap = css`8px`;
+    const styles = css`
+        :host {
+            padding: ${gap};
+            colour: red;
+        }
+    `;
+    """.trimIndent() + "\n"
+
+private val fallbackTsConfig =
+    """
+    {
+        "compilerOptions": {
+            "target": "es5",
+            "module": "ESNext",
+            "moduleResolution": "Bundler",
+            "strict": true,
+            "noEmit": true
+        },
+        "include": ["src"]
+    }
+    """.trimIndent() + "\n"
+
+private val explicitTsConfig =
+    """
+    {
+        "compilerOptions": {
+            "target": "ES2022",
+            "module": "NodeNext",
+            "strict": true,
+            "noEmit": true
+        },
+        "include": ["src"]
+    }
+    """.trimIndent() + "\n"
+
+private fun prepareFallback(
+    file: Path,
+    text: String,
+) {
+    file.writeText(text.replaceFirst(".busy=", ".busi="))
+    val caseDir = file.parent.parent
+    (caseDir / "tsconfig.json").writeText(fallbackTsConfig)
+    val explicit = caseDir / "explicit"
+    check((caseDir / "src").toFile().copyRecursively((explicit / "src").toFile()))
+    (explicit / "tsconfig.json").writeText(explicitTsConfig)
+    (explicit / ".litluperc.json").writeText(
+        """{ "compilerBackend": "typescript6", "strict": true }""" + "\n",
+    )
+}
+
+private fun prepareBrokenPin(
+    file: Path,
+    text: String,
+) {
+    file.writeText(text.replaceFirst(".busy=", ".busi="))
+    val manifest = file.parent.parent / "package.json"
+    val valid = manifest.readText()
+    val pin = Regex("""("@litlupe/language-server"\s*:\s*)"[^"]+"""")
+    val broken = valid.replace(pin, """$1"^99.0.0"""")
+    check(broken != valid) { "Missing @litlupe/language-server dependency in $manifest" }
+    manifest.writeText(broken)
+}
+
 enum class Fixture {
     STARTUP,
     RENAME,
@@ -132,12 +205,23 @@ enum class Fixture {
     EVENTS,
     DECLARATION,
     SETTINGS,
+    CSS,
+    FALLBACK,
+    BROKEN_PIN,
     ;
 
     // Keep automatic startup at the project root. Other cases get independent server
     // installations, tsconfigs and documents.
     val path get() = if (this == STARTUP) "" else "cases/$name/"
     val nested get() = if (this == DECLARATION) "${path}nested/" else null
+    val subproject
+        get() =
+            when (this) {
+                DECLARATION -> "nested"
+                FALLBACK -> "explicit"
+                else -> null
+            }
+    val mutableConfig get() = this == BROKEN_PIN
 
     fun prepare(file: Path) {
         val text = file.readText()
@@ -145,13 +229,18 @@ enum class Fixture {
         check(binding in text) { "Missing $binding in $file" }
         when (this) {
             RENAME, NAVIGATION -> {
-                return
+                file.appendText(interpolationTemplate)
             }
 
             STARTUP, QUICK_FIX -> {
                 file.writeText(text.replaceFirst(".busy=", ".busi=") + "const typeError: string = 42;\n")
                 if (this == STARTUP) {
-                    file.appendText("const list = html`<p>Items<ul></ul></p>`;\n")
+                    file.appendText(
+                        $$"""
+                        const list = html`<p>Items<ul></ul></p>`;
+                        const rootListener = html`<button @inpt=${() => {}} badroot></button>`;
+                        """.trimIndent() + "\n",
+                    )
                 } else {
                     file.appendText(
                         $$"""
@@ -188,13 +277,28 @@ enum class Fixture {
             DECLARATION -> {
                 prepareDeclaration(file, text, binding)
             }
+
+            CSS -> {
+                val htmlImport = "import { html } from 'lit';"
+                check(htmlImport in text) { "Missing $htmlImport in $file" }
+                file.writeText(text.replace(htmlImport, "import { css, html } from 'lit';") + cssTemplate)
+            }
+
+            FALLBACK -> {
+                prepareFallback(file, text)
+            }
+
+            BROKEN_PIN -> {
+                prepareBrokenPin(file, text)
+            }
         }
     }
 }
 
 internal class FixtureSources(
-    private val root: Path,
+    directory: Path,
 ) {
+    private val root = directory.normalize()
     private val configFiles = listOf("package.json", "tsconfig.json", ".litluperc.json")
 
     init {
@@ -221,8 +325,8 @@ internal class FixtureSources(
 
     private fun currentSources(input: Fixture): Map<String, String> {
         val main = sources(src(input))
-        val nested = input.nested ?: return main
-        return main + sources(root / nested / "src").mapKeys { (name, _) -> "nested/src/$name" }
+        val subproject = input.subproject ?: return main
+        return main + sources(root / input.path / subproject / "src").mapKeys { (name, _) -> "$subproject/src/$name" }
     }
 
     val original =
@@ -232,12 +336,37 @@ internal class FixtureSources(
         }
     private val expected = original.toMutableMap()
     private val shared =
-        Fixture.entries
-            .flatMap { input -> listOfNotNull(input.path, input.nested) }
-            .flatMap { dir -> configFiles.map { root / dir / it } }
-            .associateWith { it.readBytes() }
+        buildMap {
+            for (input in Fixture.entries) {
+                for (dir in listOfNotNull(input.path, input.nested)) {
+                    for (name in configFiles) {
+                        val file = root / dir / name
+                        put(file, file.readBytes())
+                    }
+                }
+                val subproject = input.subproject
+                if (subproject != null && input.nested == null) {
+                    for (name in listOf("tsconfig.json", ".litluperc.json")) {
+                        val file = root / input.path / subproject / name
+                        put(file, file.readBytes())
+                    }
+                }
+            }
+        }.toMutableMap()
 
     operator fun get(input: Fixture) = expected.getValue(input)
+
+    fun expectConfig(
+        input: Fixture,
+        relativePath: String,
+        bytes: ByteArray,
+    ) {
+        require(input.mutableConfig) { "Config for $input is immutable" }
+        val caseDir = root / input.path
+        val file = (caseDir / relativePath).normalize()
+        check(file.startsWith(caseDir) && file in shared) { "Untracked config file $file for $input" }
+        shared[file] = bytes.copyOf()
+    }
 
     fun expect(
         input: Fixture,

@@ -230,9 +230,10 @@ fun inspectJar(
     variant: String,
 ) {
     ZipFile(file).use { jar ->
+        val probeClass = Regex("""io/github/litlupe/(Editor|Settings|Notification)Probe(\$.*)?\.class""")
         check(
             jar.entries().asSequence().none {
-                it.name.endsWith("/EditorProbe.class") || "node_modules/" in it.name || "server/" in it.name ||
+                probeClass.matches(it.name) || "node_modules/" in it.name || "server/" in it.name ||
                     it.name.endsWith(".js") || it.name.substringAfterLast('/').substringBefore('.') == "tsc"
             },
         ) { "Unexpected server or UI test files in $file" }

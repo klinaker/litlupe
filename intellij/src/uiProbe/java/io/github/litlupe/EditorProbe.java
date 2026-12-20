@@ -1,8 +1,10 @@
 package io.github.litlupe;
 
 import com.intellij.codeInsight.daemon.impl.DaemonCodeAnalyzerImpl;
+import com.intellij.codeInsight.documentation.DocumentationEditorPane;
 import com.intellij.codeInsight.lookup.LookupManager;
 import com.intellij.codeInsight.lookup.impl.LookupImpl;
+import com.intellij.codeInsight.template.impl.TemplateManagerImpl;
 import com.intellij.lang.injection.InjectedLanguageManager;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.WriteAction;
@@ -18,10 +20,13 @@ import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.ui.popup.ListPopup;
 import com.intellij.openapi.ui.popup.util.PopupUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.platform.lsp.impl.features.completion.LspCompletionObject;
 import com.intellij.platform.lsp.impl.features.highlighting.LspHighlightingApplier;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.refactoring.rename.Renamer;
+import com.intellij.refactoring.rename.inplace.InplaceRefactoring;
+import com.intellij.ui.EditorTextField;
 import com.intellij.ui.components.JBHtmlPane;
 import com.intellij.util.ui.UIUtil;
 
@@ -41,13 +46,33 @@ import java.util.stream.Collectors;
 
 /** Driver calls these methods on the IDE event thread. Actions always go through IDEA. */
 public final class EditorProbe {
-    public static String backend(Editor editor, String config) {
+    public static String backend(Editor editor, String config, String expectedOwnerRoot) {
         var status = editor.getProject().getService(Projects.class).getStatuses().get(config);
         if (status == null) return "";
         var root = Path.of(config).getParent();
-        if (status.getOwner() == null || !root.equals(status.getOwner().getRoot())) return "Unexpected server for " + config;
-        if (!root.resolve(".litluperc.json").toString().equals(status.getFile())) return "Unexpected config " + status.getFile();
+        if (status.getOwner() == null || !Path.of(expectedOwnerRoot).equals(status.getOwner().getRoot())) {
+            return "Unexpected server for " + config + ": " + status.getOwner();
+        }
+        if (!root.resolve(".litluperc.json").toString().equals(status.getFile())) {
+            return "Unexpected config " + status.getFile();
+        }
         return status.getBackend();
+    }
+
+    public static boolean hasStatus(Project project, String config) {
+        return project.getService(Projects.class).getStatuses().containsKey(config);
+    }
+
+    public static String ownerRoot(Project project, String path) {
+        var file = LocalFileSystem.getInstance().findFileByNioFile(Path.of(path));
+        if (file == null) return "";
+        var owner = project.getService(Projects.class).owner(file);
+        return owner == null ? "" : owner.getRoot().toString();
+    }
+
+    public static void writeFile(String path, String content) throws IOException {
+        var file = Objects.requireNonNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(Path.of(path)));
+        WriteAction.run(() -> VfsUtil.saveText(file, content));
     }
 
     // Avoid a global Swing hierarchy search for every action in a multi-tab session.
@@ -99,6 +124,35 @@ public final class EditorProbe {
             }
         }
         return false;
+    }
+
+    public static String documentation() throws BadLocationException {
+        for (var window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            for (var pane : UIUtil.uiTraverser(window).filter(DocumentationEditorPane.class)) {
+                if (!pane.isShowing()) continue;
+                var popup = PopupUtil.getPopupContainerFor(pane);
+                if (popup == null || !popup.isVisible()) continue;
+                return pane.getText(0, pane.getDocument().getLength()).replace("\u200B", "");
+            }
+        }
+        return null;
+    }
+
+    public static boolean closeDocumentation() {
+        boolean closed = false;
+        for (var window : Window.getWindows()) {
+            if (!window.isShowing()) continue;
+            for (var pane : UIUtil.uiTraverser(window).filter(DocumentationEditorPane.class)) {
+                if (!pane.isShowing()) continue;
+                var popup = PopupUtil.getPopupContainerFor(pane);
+                if (popup != null && popup.isVisible()) {
+                    popup.cancel();
+                    closed = true;
+                }
+            }
+        }
+        return closed;
     }
 
     public static String documentText(String path) {
@@ -209,6 +263,60 @@ public final class EditorProbe {
 
     public static void confirm(Component field) {
         Objects.requireNonNull(DialogWrapper.findInstance(field)).performOKAction();
+    }
+
+    public static boolean completeNativeRename(Editor editor, String oldName, String newName) {
+        var litTitle = "Rename Lit element across project";
+        var list = focusedList();
+        var popup = list == null ? null : PopupUtil.getPopupContainerFor(list);
+        if (popup != null && popup.isVisible()) {
+            var model = list.getModel();
+            var options = new ArrayList<String>();
+            for (int i = 0; i < model.getSize(); i++) {
+                options.add(optionText(model.getElementAt(i)));
+            }
+            throw new IllegalStateException("Unexpected rename chooser for " + oldName + ": " + options);
+        }
+        var dialog = DialogWrapper.findInstanceFromFocus();
+        if (dialog != null) {
+            if (litTitle.equals(dialog.getTitle())) {
+                throw new IllegalStateException("Unexpected Lit rename dialog");
+            }
+            if (dialog instanceof com.intellij.refactoring.rename.RenameRefactoringDialog
+                    || dialog instanceof com.intellij.refactoring.rename.ui.RenameDialog
+                    || "Rename".equals(dialog.getTitle())) {
+                for (var field : UIUtil.uiTraverser(dialog.getContentPane()).filter(EditorTextField.class)) {
+                    if (field.isShowing() && oldName.equals(field.getText())) {
+                        field.setText(newName);
+                        dialog.performOKAction();
+                        return true;
+                    }
+                }
+                for (var field : UIUtil.uiTraverser(dialog.getContentPane()).filter(JTextComponent.class)) {
+                    if (field.isShowing() && field.isEditable() && oldName.equals(field.getText())) {
+                        field.setText(newName);
+                        dialog.performOKAction();
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if (InplaceRefactoring.getActiveInplaceRenamer(editor) == null) return false;
+        var state = TemplateManagerImpl.getTemplateState(editor);
+        if (state == null || state.isFinished() || state.getCurrentVariableRange() == null) return false;
+        WriteIntentReadAction.run(() -> {
+            var range = state.getCurrentVariableRange();
+            if (!oldName.equals(editor.getDocument().getText(range))) {
+                throw new IllegalStateException("Expected to rename " + oldName + " at " + range);
+            }
+            editor.getSelectionModel().setSelection(range.getStartOffset(), range.getEndOffset());
+            if (!((EditorImpl)editor).type(newName).isDone()) {
+                throw new IllegalStateException("Typing rejected: " + newName);
+            }
+            state.gotoEnd(false);
+        });
+        return true;
     }
 
     public static boolean focus(Component component) {

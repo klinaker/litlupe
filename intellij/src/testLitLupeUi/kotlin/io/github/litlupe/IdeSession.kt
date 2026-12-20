@@ -141,6 +141,7 @@ internal class IdeSession : AutoCloseable {
     fun runScenario(
         project: Path,
         evidence: Path,
+        expectation: ServerExpectation = ServerExpectation.TYPESCRIPT71,
         test: Driver.(ServerProcesses) -> Unit,
     ) {
         try {
@@ -148,7 +149,7 @@ internal class IdeSession : AutoCloseable {
             session.driver.withContext {
                 try {
                     test(processes)
-                    processes.verify(project)
+                    processes.verify(project, expectation)
                 } catch (failure: Throwable) {
                     runCatching { takeScreenshot(evidence.name) }.onFailure(failure::addSuppressed)
                     throw failure

@@ -4,6 +4,14 @@ import com.intellij.driver.sdk.waitFor
 import java.nio.file.Path
 import kotlin.io.path.div
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+enum class ServerExpectation {
+    TYPESCRIPT71,
+    TYPESCRIPT6,
+    NONE,
+}
 
 /** Only follow descendants of this test JVM running the exact installed scripts. */
 internal class ServerProcesses(
@@ -33,18 +41,47 @@ internal class ServerProcesses(
 
     private fun children(server: ProcessHandle) = server.descendants().use { it.toList() }
 
+    fun script(project: Path): String = scripts.getValue(project)
+
     fun running() =
         servers(scripts.values).associateWith { process ->
             process.args().single { it in scripts.values }
         }
 
-    fun verify(project: Path) {
+    fun verify(
+        project: Path,
+        expectation: ServerExpectation = ServerExpectation.TYPESCRIPT71,
+    ) {
         val script = scripts.getValue(project)
         val matches = servers(listOf(script))
+        if (expectation == ServerExpectation.NONE) {
+            check(matches.isEmpty()) { "Expected no server running $script, found $matches" }
+            return
+        }
         val server = matches.singleOrNull() ?: error("Expected one server running $script, found $matches")
+        observed.add(server)
+        if (expectation == ServerExpectation.TYPESCRIPT6) {
+            var quietSince: TimeMark? = null
+            waitFor(
+                "no TypeScript --api child of $server for one second",
+                10.seconds,
+                pollInterval,
+                getter = {
+                    val descendants = children(server)
+                    observed.addAll(descendants)
+                    check(server.isAlive) { "Server $server exited during fallback verification" }
+                    descendants.filter { "--api" in it.args() }
+                },
+                checker = { compilers ->
+                    quietSince = if (compilers.isEmpty()) quietSince ?: TimeSource.Monotonic.markNow() else null
+                    quietSince?.let { it.elapsedNow() >= 1.seconds } == true
+                },
+            )
+            println("Server $server ($script), no native compiler children")
+            return
+        }
         val compilers = children(server).filter { "--api" in it.args() }
         check(compilers.isNotEmpty()) { "No TypeScript --api child of $server" }
-        observed.add(server)
         observed.addAll(compilers)
         println("Server $server ($script), compiler children $compilers")
     }

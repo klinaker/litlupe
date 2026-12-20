@@ -40,6 +40,39 @@ interface DiagnosticProbe {
     ): String
 
     fun showsTooltip(message: String): Boolean
+
+    fun documentation(): String?
+
+    fun closeDocumentation(): Boolean
+}
+
+@Remote("io.github.litlupe.NotificationProbe", plugin = "io.github.litlupe.uiProbe")
+interface NotificationProbe {
+    fun snapshot(project: Project): String
+
+    fun invokeAction(
+        project: Project,
+        contentSubstring: String,
+        actionText: String,
+    ): Boolean
+}
+
+@Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
+interface ProjectProbe {
+    fun hasStatus(
+        project: Project,
+        config: String,
+    ): Boolean
+
+    fun ownerRoot(
+        project: Project,
+        path: String,
+    ): String
+
+    fun writeFile(
+        path: String,
+        content: String,
+    )
 }
 
 @Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
@@ -47,6 +80,7 @@ interface Probe {
     fun backend(
         editor: Editor,
         config: String,
+        expectedOwnerRoot: String,
     ): String?
 
     fun content(editor: Editor): Component?
@@ -96,6 +130,12 @@ interface RenameProbe {
         title: String,
         message: String,
     ): Boolean
+
+    fun completeNativeRename(
+        editor: Editor,
+        oldName: String,
+        newName: String,
+    ): Boolean
 }
 
 val operationTimeout = 30.seconds
@@ -119,23 +159,31 @@ sealed class EditorTest(
             ).createDirectories()
     protected val actions = report / "actions.txt"
 
-    protected fun scenario(test: () -> Unit) {
+    protected fun scenario(
+        expectation: ServerExpectation = ServerExpectation.TYPESCRIPT71,
+        awaitInitialBackend: Boolean = true,
+        test: () -> Unit,
+    ) {
         actions.writeText("${javaClass.simpleName} using $pluginArchive\n")
         (session.root.parent / "versions.txt").copyTo(report / "versions.txt")
-        session.runScenario(project, report) { processes ->
+        session.runScenario(project, report, expectation) { processes ->
             driver = this
             timed("Scenario") {
                 session.fixtures.scenario(input, report, saveOnFailure = driver::saveDocuments) {
                     check(Path.of(singleProject().getBasePath()).toRealPath() == session.root)
-                    app = timed("Open editor") { openEditor("app.ts", 1.minutes) }
-                    timed("Backend wait") { awaitBackend(app, project) }
-                    println("LitLupe reports TypeScript 7.1 at $project")
-                    actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
-                    // A TS file can schedule a second indexing pass for node_modules.
-                    app = timed("Recheck editor") { openEditor("app.ts", 5.minutes) }
-                    check(app.getDocument().getText() == original.getValue("app.ts")) { "Stale editor for $project" }
-                    processes.verify(project)
-                    if (input != Fixture.COMPLETION) awaitDiagnostics()
+                    if (awaitInitialBackend) {
+                        app = timed("Open editor") { openEditor("app.ts", 1.minutes) }
+                        timed("Backend wait") { awaitBackend(app, project) }
+                        println("LitLupe reports TypeScript 7.1 at $project")
+                        actions.appendText("LitLupe reports TypeScript 7.1 at $project\n")
+                        // A TS file can schedule a second indexing pass for node_modules.
+                        app = timed("Recheck editor") { openEditor("app.ts", 5.minutes) }
+                        check(app.getDocument().getText() == original.getValue("app.ts")) {
+                            "Stale editor for $project"
+                        }
+                        processes.verify(project, expectation)
+                        if (input != Fixture.COMPLETION) awaitDiagnostics()
+                    }
                     test()
                 }
             }
@@ -145,10 +193,11 @@ sealed class EditorTest(
     protected fun Driver.openEditor(
         name: String,
         timeout: Duration = operationTimeout,
+        target: Fixture = input,
     ): Editor {
         val ideaProject = singleProject()
         val manager = service<FileEditorManager>(ideaProject)
-        val path = project.fixtureSource(name)
+        val path = (session.root / target.path).fixtureSource(name)
         val relative = path.relativeTo(session.root).pathString
         // The Trial tab can take selection even after activation. Driver's default openFile
         // waits for analysis while the editor is hidden, so poll selection and analysis together.
@@ -180,18 +229,22 @@ sealed class EditorTest(
             checkNotNull(utility<Probe>().content(editor)) { "Expected a visible, selected editor in $src" }
         }
 
-    protected fun action(id: String) {
-        timed("Invoke $id") { driver.invokeAction(id, component = editorComponent()) }
+    protected fun action(
+        id: String,
+        editor: Editor = app,
+    ) {
+        timed("Invoke $id") { driver.invokeAction(id, component = editorComponent(editor)) }
         actions.appendText("$id\n")
     }
 
     protected fun at(
         token: String,
         inside: Int,
+        editor: Editor = app,
     ) {
-        val offset = app.getDocument().getText().indexOf(token)
+        val offset = editor.getDocument().getText().indexOf(token)
         check(offset >= 0) { "Missing $token" }
-        driver.withContext(EDT) { app.getCaretModel().moveToOffset(offset + inside) }
+        driver.withContext(EDT) { editor.getCaretModel().moveToOffset(offset + inside) }
         actions.appendText("Caret at $token + $inside\n")
     }
 
@@ -233,9 +286,10 @@ sealed class EditorTest(
         label: String,
         unsaved: Path? = null,
         awaitResult: (() -> Unit)? = null,
-    ) = withFocusedEditor {
+        editor: Editor = app,
+    ) = withFocusedEditor(editor) {
         val accept = awaitResult != null
-        action(actionId)
+        action(actionId, editor)
         val items =
             timed("Popup $actionId") {
                 waitFor(
@@ -256,14 +310,17 @@ sealed class EditorTest(
         checkNotNull(items).lines()
     }
 
-    protected fun awaitDiagnostics(additional: (String) -> Boolean = { true }) {
-        val text = expected.getValue("app.ts")
+    protected fun awaitDiagnostics(
+        editor: Editor = app,
+        text: String = expected.getValue("app.ts"),
+        additional: (String) -> Boolean = { true },
+    ) {
         val typo = ".busi=" in text
         val start = text.indexOf(if (typo) ".busi=" else ".busy=") + 1
         check(start > 0) { "Missing property binding in $text" }
         val property = "$start..${start + 4} Unknown property "
         val error = text.indexOf("typeError")
-        awaitHighlights("LitLupe diagnostics at $start (typo present = $typo)") { snapshot ->
+        awaitHighlights("LitLupe diagnostics at $start (typo present = $typo)", editor) { snapshot ->
             val lines = snapshot.lines()
             "Unknown attribute 'unknown-attr'" in snapshot &&
                 additional(snapshot) &&
@@ -278,6 +335,7 @@ sealed class EditorTest(
 
     protected fun awaitHighlights(
         description: String,
+        editor: Editor = app,
         accepts: (String) -> Boolean,
     ) {
         val messages =
@@ -286,7 +344,7 @@ sealed class EditorTest(
                     description,
                     operationTimeout,
                     pollInterval,
-                    getter = { driver.withReadAction(EDT) { utility<DiagnosticProbe>().diagnostics(app) } },
+                    getter = { driver.withReadAction(EDT) { utility<DiagnosticProbe>().diagnostics(editor) } },
                     checker = accepts,
                 )
             }
@@ -297,13 +355,16 @@ sealed class EditorTest(
     protected fun checkFiles(
         expected: Map<String, String>,
         allBuffers: Boolean = false,
+        target: Fixture = input,
+        editor: Editor = app,
     ) = timed("Save and verify") {
-        val changed = session.fixtures.expect(input, expected)
+        val targetProject = session.root / target.path
+        val changed = session.fixtures.expect(target, expected)
         waitFor(
             "app.ts editor contents",
             operationTimeout,
             pollInterval,
-            getter = { app.getDocument().getText() },
+            getter = { editor.getDocument().getText() },
             checker = { it == expected.getValue("app.ts") },
         )
         // Cross-file fixes and their Undo/Redo leave app.ts untouched.
@@ -315,7 +376,7 @@ sealed class EditorTest(
                 pollInterval,
                 getter = {
                     driver.withReadAction(EDT) {
-                        utility<Probe>().documentText(project.fixtureSource(name).toString())
+                        utility<Probe>().documentText(targetProject.fixtureSource(name).toString())
                     }
                 },
                 checker = { it == expected.getValue(name) },
@@ -327,12 +388,12 @@ sealed class EditorTest(
             "saved source tree",
             operationTimeout,
             pollInterval,
-            getter = { savedSources(project, input.nested != null) },
+            getter = { savedSources(targetProject, target.subproject) },
             checker = { it == expected },
         )
-        session.fixtures.verify(report, justSaved = input)
+        session.fixtures.verify(report, justSaved = target)
         // Let highlighting and XML intentions see each document version before Undo or Redo.
-        val file = app.getVirtualFile()
+        val file = editor.getVirtualFile()
         waitFor("analysis of saved app.ts", operationTimeout, pollInterval) {
             driver.isCodeAnalysisFinished(file = file)
         }
@@ -340,7 +401,7 @@ sealed class EditorTest(
 }
 
 internal fun Path.fixtureSource(name: String): Path =
-    if (name.startsWith("nested/")) this / name else this / "src" / name
+    if (name.startsWith("nested/") || name.startsWith("explicit/")) this / name else this / "src" / name
 
 // SaveAll also schedules a settings save that can be cancelled by IDE shutdown.
 private fun Driver.saveDocuments() = withContext(EDT) { utility<Probe>().saveDocuments() }
@@ -348,14 +409,18 @@ private fun Driver.saveDocuments() = withContext(EDT) { utility<Probe>().saveDoc
 internal fun Driver.awaitBackend(
     app: Editor,
     project: Path,
+    expected: String = "typescript71",
+    ownerRoot: Path = project,
 ) {
     waitFor(
-        "LitLupe TypeScript 7.1 project at $project",
+        "LitLupe $expected project at $project",
         1.minutes,
         pollInterval,
         getter = {
-            withReadAction(EDT) { utility<Probe>().backend(app, (project / "tsconfig.json").toString()) }
+            withReadAction(EDT) {
+                utility<Probe>().backend(app, (project / "tsconfig.json").toString(), ownerRoot.toString())
+            }
         },
-        checker = { it == "typescript71" },
+        checker = { it == expected },
     )
 }
