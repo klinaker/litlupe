@@ -1,6 +1,5 @@
 import type {
 	LitLupeConfig,
-	LitCodeFix,
 	LitCompletion,
 	LitCompletionDetails,
 	LitDefinition,
@@ -30,7 +29,7 @@ import {
 	type WorkspaceEdit,
 } from 'vscode-languageserver/node';
 
-import type { RenamePlan } from './worker-protocol.js';
+import type { CodeActionPlan, EditSources, RenamePlan } from './worker-protocol.js';
 
 import { fileIdentity, filePathFromUri } from './project-config.js';
 
@@ -200,17 +199,19 @@ export function translateDefinition(
 }
 
 export function translateCodeActions(
-	fixes: LitCodeFix[],
-	defaultFileName: string,
-	documentForFile: DocumentForFile,
-	versionForUri?: (uri: string) => number | null,
+	plan: CodeActionPlan | null,
+	documents: TextDocument[],
+	versioned: boolean,
 ): CodeAction[] {
+	if (!plan) {
+		return [];
+	}
+	const { fixes, sources } = plan;
+	const valid = validatedSources(sources, openByIdentity(documents));
 	return fixes.flatMap((fix): CodeAction[] => {
+		const documentForFile = editTargets(valid);
 		const changes: Record<string, TextEdit[]> = {};
-		for (const [fileName, actions] of Map.groupBy(
-			fix.actions,
-			(a) => a.fileName ?? defaultFileName,
-		)) {
+		for (const [fileName, actions] of Map.groupBy(fix.actions, (a) => a.fileName)) {
 			const document = documentForFile(fileName);
 			if (document == null) {
 				return [];
@@ -226,74 +227,100 @@ export function translateCodeActions(
 				edits.push(TextEdit.replace(rangeFromOffsets(document, start, end), newText));
 			}
 		}
-		const edit = workspaceEdit(changes, versionForUri);
+		const edit = workspaceEdit(changes, documents, versioned);
 		return [{ title: fix.message, kind: CodeActionKind.QuickFix, edit }];
 	});
 }
 
-// Validate after the worker replies. An open editor in another project takes precedence
-// over disk, even when the expected tag also happens to be present at the old offsets.
 export function renameWorkspaceEdit(
 	plan: RenamePlan,
 	newName: string,
 	documents: TextDocument[],
 	versioned: boolean,
 ): WorkspaceEdit | null {
-	const open = new Map<string, TextDocument>();
+	const open = openByIdentity(documents);
+	// A second editor can hide a registration from the worker's entire rename plan.
+	if (open.values().some((document) => document === null)) {
+		return null;
+	}
+	const changes = translateRenameEdits(
+		plan.locations,
+		newName,
+		editTargets(validatedSources(plan.sources, open)),
+	);
+	return Object.keys(changes).length ? workspaceEdit(changes, documents, versioned) : null;
+}
+
+type ValidatedSources = Map<string, { key: string; document: TextDocument }>;
+
+function openByIdentity(documents: TextDocument[]) {
+	const open = new Map<string, TextDocument | null>();
 	for (const document of documents) {
 		const file = filePathFromUri(document.uri);
 		if (!file) {
 			continue;
 		}
 		const key = fileIdentity(file);
-		if (open.has(key)) {
-			return null;
-		}
-		open.set(key, document);
+		open.set(key, open.has(key) ? null : document);
 	}
-	const targets = new Set<string>();
-	const changes = translateRenameEdits(plan.locations, newName, (fileName) => {
-		const source = plan.sources.get(fileName);
+	return open;
+}
+
+// Recheck each source once after the worker replies. An open editor in any
+// project takes precedence over disk, even when the old offsets still match.
+function validatedSources(
+	sources: EditSources,
+	open: ReadonlyMap<string, TextDocument | null>,
+): ValidatedSources {
+	const valid: ValidatedSources = new Map();
+	for (const [fileName, source] of sources) {
 		const key = fileIdentity(fileName);
-		if (targets.has(key)) {
-			return undefined;
-		}
-		targets.add(key);
 		const document = open.get(key);
-		if (!source || (document?.version ?? null) !== source.version) {
-			return undefined;
+		if (document === null || (document?.version ?? null) !== source.version) {
+			continue;
 		}
-		if (document) {
-			return document.getText() === source.text ? document : undefined;
+		const target = document ?? diskDocument(fileName);
+		if (target?.getText() === source.text) {
+			valid.set(fileName, { key, document: target });
 		}
-		try {
-			const text = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
-			return text === source.text
-				? TextDocument.create(pathToFileURL(fileName).href, 'typescript', 0, text)
-				: undefined;
-		} catch {
-			return undefined;
-		}
-	});
-	if (!Object.keys(changes).length) {
-		return null;
 	}
-	return workspaceEdit(
-		changes,
-		versioned ? (uri) => documents.find((doc) => doc.uri === uri)?.version ?? null : undefined,
-	);
+	return valid;
+}
+
+export function diskDocument(fileName: string) {
+	try {
+		const text = readFileSync(fileName, 'utf8').replace(/^\uFEFF/, '');
+		return TextDocument.create(pathToFileURL(fileName).href, 'typescript', 0, text);
+	} catch {
+		return undefined;
+	}
+}
+
+// Each alternative fix has its own set of targets. Never merge edits from
+// distinct compiler paths that resolve to the same physical file.
+function editTargets(valid: ValidatedSources): DocumentForFile {
+	const targets = new Set<string>();
+	return (fileName) => {
+		const target = valid.get(fileName);
+		if (!target || targets.has(target.key)) {
+			return undefined;
+		}
+		targets.add(target.key);
+		return target.document;
+	};
 }
 
 function workspaceEdit(
 	changes: Record<string, TextEdit[]>,
-	versionForUri?: (uri: string) => number | null,
+	documents: TextDocument[],
+	versioned: boolean,
 ): WorkspaceEdit {
-	if (!versionForUri) {
+	if (!versioned) {
 		return { changes };
 	}
 	return {
 		documentChanges: Object.entries(changes).map(([uri, edits]) => ({
-			textDocument: { uri, version: versionForUri(uri) },
+			textDocument: { uri, version: documents.find((doc) => doc.uri === uri)?.version ?? null },
 			edits,
 		})),
 	};

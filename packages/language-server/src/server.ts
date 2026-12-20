@@ -6,7 +6,6 @@ import type {
 	CompletionList,
 	Hover,
 	Location,
-	CodeAction,
 	Diagnostic,
 } from 'vscode-languageserver/node';
 
@@ -18,7 +17,7 @@ import {
 	configPaths,
 	type ProjectOptions,
 } from '@litlupe/analyzer/config';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -31,10 +30,11 @@ import {
 } from 'vscode-languageserver/node';
 
 import type { TransportFactory } from './project-scheduler.js';
-import type { DocumentSnapshot, Operation, RenamePlan, WorkerEvent } from './worker-protocol.js';
+import type { CodeActionPlan, Operation, RenamePlan, WorkerEvent } from './worker-protocol.js';
 
 import manifest from '../package.json' with { type: 'json' };
 import {
+	customHtmlDataFiles,
 	filePathFromUri,
 	fileIdentity,
 	findProjectConfig,
@@ -43,29 +43,24 @@ import {
 	resolveWorkspaceRoot,
 	withWorkspaceCwd,
 } from './project-config.js';
+import {
+	compilerInputs,
+	ProjectDocuments,
+	isProjectConfig,
+	type DocumentProject,
+} from './project-documents.js';
 import { ProjectScheduler, AnalysisCancelled } from './project-scheduler.js';
 import { pollFiles, ProjectWatch } from './project-watch.js';
-import { renameWorkspaceEdit } from './translate.js';
+import { renameWorkspaceEdit, translateCodeActions } from './translate.js';
 
 export { findProjectConfig } from './project-config.js';
 
 export const WATCHED_FILES_GLOB = '**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}';
 
-interface OpenBuffer {
-	snapshot: DocumentSnapshot;
-	file: string;
-	key: string;
-	owner?: string;
-}
-
-interface ProjectState {
-	session: ProjectScheduler;
-	active?: string;
+interface ProjectState extends DocumentProject {
 	shared?: ProjectOptions;
 	configFiles: Map<string, string | undefined>;
 	configWatch: ReturnType<typeof pollFiles>;
-	inputs: Map<string, string>;
-	aliases: Set<string>;
 }
 
 export function startLitLanguageServer(
@@ -74,7 +69,6 @@ export function startLitLanguageServer(
 ): void {
 	const documents = new TextDocuments(TextDocument);
 	const projects = new Map<string, ProjectState>();
-	const buffers = new Map<string, OpenBuffer>();
 	const fallbackProjects = new Set<string>();
 	const closingWorkers = new Set<Promise<void>>();
 	let config: ProjectOptions = {};
@@ -85,14 +79,11 @@ export function startLitLanguageServer(
 	let dynamicWatchedFiles = false;
 	let shuttingDown = false;
 	let metadata = false;
-	// A nearer config can appear outside the compiler graph, including for excluded files.
-	const routing = new ProjectWatch(
-		(uri, event) => {
-			const file = filePathFromUri(event.uri);
-			if (file && isProjectConfig(file)) {
-				sessionFor(uri);
-			}
-		},
+	const buffers = new ProjectDocuments(
+		projects,
+		projectSession,
+		forget,
+		({ uri, version }) => connection.sendDiagnostics({ uri, version, diagnostics: [] }),
 		(message) => connection.console.warn(message),
 	);
 	const watchers = new ProjectWatch(
@@ -142,13 +133,21 @@ export function startLitLanguageServer(
 		}
 		const previous = state.configFiles;
 		const { plugin, files } = readTsConfig(project);
-		state.configFiles = files;
 		const settings = withWorkspaceCwd(mergeConfig(plugin, state.shared, config), workspaceRoot);
+		for (const file of customHtmlDataFiles(settings)) {
+			try {
+				files.set(file, readFileSync(file, 'utf8'));
+			} catch {
+				// Keep watching missing data so creating it refreshes the same settings.
+				files.set(file, undefined);
+			}
+		}
+		state.configFiles = files;
 		const wasDisabled = state.session.settings.disable;
 		state.session.configure(settings);
 		if (settings.disable && !wasDisabled) {
 			for (const document of documents.all()) {
-				if (buffers.get(document.uri)?.owner === project) {
+				if (buffers.owner(document.uri) === project) {
 					connection.sendDiagnostics({
 						uri: document.uri,
 						version: document.version,
@@ -179,7 +178,7 @@ export function startLitLanguageServer(
 	function watchInputs(project: string, state: ProjectState) {
 		const files =
 			state.active === 'typescript71'
-				? [...state.inputs.values()].filter((file) => !state.configFiles.has(file))
+				? state.inputs.files().filter((file) => !state.configFiles.has(file))
 				: [];
 		watchers.update(project, files, dynamicWatchedFiles ? workspaceRoot : undefined);
 	}
@@ -192,21 +191,6 @@ export function startLitLanguageServer(
 		projects.delete(project);
 		state.configWatch.close();
 		watchers.update(project, []);
-	}
-
-	function importedDocuments(project: string): DocumentSnapshot[] {
-		const inputs = projects.get(project)?.inputs;
-		const result: DocumentSnapshot[] = [];
-		for (const { snapshot, file, key, owner } of buffers.values()) {
-			const input = inputs?.get(key);
-			if (input && owner !== project) {
-				// Compilers can name the same workspace file through a symlink.
-				result.push(
-					input === file ? snapshot : { ...snapshot, inputUri: pathToFileURL(input).href },
-				);
-			}
-		}
-		return result;
 	}
 
 	function createWorkerTransport(project: string): TransportFactory {
@@ -229,22 +213,7 @@ export function startLitLanguageServer(
 				}
 				if (event.type === 'inputs') {
 					if (state) {
-						const previous = state.inputs;
-						state.inputs = event.files;
-						// A watched symlink may no longer resolve to its previously published key.
-						state.aliases = new Set(
-							event.files
-								.entries()
-								.filter(([key, file]) => key !== file)
-								.map(([, file]) => file),
-						);
-						for (const { key, owner } of buffers.values()) {
-							// Also replay when a retargeted symlink loses its old open buffer.
-							if (owner !== project && previous.get(key) !== state.inputs.get(key)) {
-								state.session.discoveredImport();
-								break;
-							}
-						}
+						buffers.replaceInputs(project, state, event.files);
 					}
 					if (state?.active === 'typescript71') {
 						watchInputs(project, state);
@@ -277,8 +246,7 @@ export function startLitLanguageServer(
 					disposed = true;
 					const state = projects.get(project);
 					if (state) {
-						state.inputs.clear();
-						state.aliases.clear();
+						state.inputs = compilerInputs();
 						state.active = undefined;
 						if (!shuttingDown) {
 							watchInputs(project, state);
@@ -298,59 +266,15 @@ export function startLitLanguageServer(
 		};
 	}
 
-	function findOwner(uri: string, file: string, previous?: string) {
-		const candidates: string[] = [];
-		const project = findProjectConfig(file, candidates);
-		if (!dynamicWatchedFiles && (project !== previous || !previous)) {
-			routing.update(uri, candidates);
-		}
-		return project;
-	}
-
-	function sessionFor(uri: string, changed = false): ProjectScheduler | undefined {
-		const buffer = buffers.get(uri);
-		if (!buffer || shuttingDown) {
-			return undefined;
-		}
-		const project = findOwner(uri, buffer.file, buffer.owner);
-		const previous = buffer.owner;
-		const session = project ? projectSession(project) : undefined;
-		buffer.owner = project;
-		if (previous && previous !== project) {
-			releaseDocument(previous, uri);
-		}
-		if (project !== previous || changed) {
-			session?.update(buffer.snapshot);
-			if (!session || session.settings.disable) {
-				connection.sendDiagnostics({ uri, version: buffer.snapshot.version, diagnostics: [] });
-			}
-		}
-		return session;
-	}
-
-	function releaseDocument(project: string, uri: string) {
-		const state = projects.get(project);
-		state?.session.close(uri);
-		// A recreated config must start from its new settings even inside the idle grace period.
-		if (
-			state &&
-			!existsSync(project) &&
-			!Array.from(buffers.values()).some((buffer) => buffer.owner === project)
-		) {
-			void state.session.dispose();
-			forget(project);
-		}
-	}
-
 	function projectSession(project: string): ProjectScheduler {
 		let state = projects.get(project);
 		if (!state) {
 			const session = new ProjectScheduler(
 				createTransport?.(project) ?? createWorkerTransport(project),
 				{
-					imports: () => importedDocuments(project),
+					imports: () => buffers.imports(project),
 					diagnostics: (document, result) => {
-						if (!shuttingDown && buffers.get(document.uri)?.owner === project) {
+						if (!shuttingDown && buffers.owner(document.uri) === project) {
 							connection.sendDiagnostics({
 								uri: document.uri,
 								version: document.version,
@@ -379,8 +303,7 @@ export function startLitLanguageServer(
 			const configWatch = pollFiles(() => configure(project));
 			state = {
 				session,
-				inputs: new Map(),
-				aliases: new Set(),
+				inputs: compilerInputs(),
 				configFiles: new Map(),
 				configWatch,
 			};
@@ -407,10 +330,10 @@ export function startLitLanguageServer(
 		if (token.isCancellationRequested) {
 			throw new ResponseError(-32800, 'Request cancelled');
 		}
-		if (config.disable || !documents.get(uri)) {
+		if (shuttingDown || config.disable || !documents.get(uri)) {
 			return empty;
 		}
-		const session = sessionFor(uri);
+		const session = buffers.sessionFor(uri);
 		if (!session || session.settings.disable) {
 			return empty;
 		}
@@ -439,6 +362,7 @@ export function startLitLanguageServer(
 		configurationSupported = params.capabilities.workspace?.configuration === true;
 		dynamicWatchedFiles =
 			params.capabilities.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
+		buffers.setClientWatches(dynamicWatchedFiles);
 		updateConfig(readPartial(params.initializationOptions));
 		return {
 			serverInfo: { name: 'LitLupe', version: manifest.version },
@@ -468,9 +392,7 @@ export function startLitLanguageServer(
 				.catch((error) => {
 					connection.console.warn(logErrorMessage(error));
 					dynamicWatchedFiles = false;
-					for (const [uri, buffer] of buffers) {
-						findOwner(uri, buffer.file);
-					}
+					buffers.setClientWatches(false);
 					for (const [project, state] of projects) {
 						watchSettings(project, state);
 						watchInputs(project, state);
@@ -506,9 +428,9 @@ export function startLitLanguageServer(
 		const key = fileIdentity(file);
 		const isConfig = isProjectConfig(file);
 		if (isConfig) {
-			for (const uri of buffers.keys()) {
-				sessionFor(uri);
-			}
+			buffers.refreshOwners();
+		} else {
+			buffers.refreshIdentity(file, key);
 		}
 		const owner = isConfig ? undefined : findProjectConfig(file);
 		return [...projects]
@@ -520,8 +442,7 @@ export function startLitLanguageServer(
 				// A deleted child config is not an input of its new parent just because it is nearby.
 				return (
 					owner === project ||
-					state.inputs.has(key) ||
-					state.aliases.has(file) ||
+					state.inputs.contains(key, file) ||
 					(created && !isConfig && file.startsWith(path.dirname(project) + path.sep))
 				);
 			})
@@ -546,53 +467,13 @@ export function startLitLanguageServer(
 		}
 	});
 
-	function notifyConsumers({ file, key, owner, snapshot }: OpenBuffer, opened = false) {
-		for (const [project, state] of projects) {
-			if (project === owner) {
-				continue;
-			}
-			if (state.inputs.has(key)) {
-				state.session.importChanged();
-			} else if (
-				opened &&
-				!dynamicWatchedFiles &&
-				state.active !== 'typescript6' &&
-				file.startsWith(path.dirname(project) + path.sep)
-			) {
-				// A newly created nested file may satisfy a previously unresolved import.
-				state.session.changedFiles([{ uri: snapshot.uri, type: 1 }]);
-			}
-		}
-	}
-
 	documents.onDidChangeContent(({ document }) => {
 		const { uri, version, languageId } = document;
-		const file = filePathFromUri(uri);
-		if (!file) {
-			return;
-		}
-		const previous = buffers.get(uri);
-		const buffer = {
-			file,
-			key: previous?.key ?? fileIdentity(file),
-			owner: previous?.owner,
-			snapshot: { uri, version, languageId, text: document.getText() },
-		};
-		buffers.set(uri, buffer);
-		sessionFor(uri, true);
-		notifyConsumers(buffer, !previous);
+		buffers.update({ uri, version, languageId, text: document.getText() });
 	});
-	documents.onDidSave(({ document }) => sessionFor(document.uri));
+	documents.onDidSave(({ document }) => buffers.sessionFor(document.uri));
 	documents.onDidClose(({ document }) => {
-		const buffer = buffers.get(document.uri);
-		buffers.delete(document.uri);
-		routing.update(document.uri, []);
-		if (buffer?.owner) {
-			releaseDocument(buffer.owner, document.uri);
-		}
-		if (buffer) {
-			notifyConsumers(buffer);
-		}
+		buffers.close(document.uri);
 		connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 	});
 	connection.onCompletion((params, token) =>
@@ -624,20 +505,21 @@ export function startLitLanguageServer(
 		);
 		return plan && renameWorkspaceEdit(plan, params.newName, documents.all(), versionedRename);
 	});
-	connection.onCodeAction((params, token) =>
-		request<CodeAction[]>(
+	connection.onCodeAction(async (params, token) => {
+		const plan = await request<CodeActionPlan | null>(
 			'codeAction',
 			params.textDocument.uri,
-			{ ...params, documentChanges },
+			params,
 			token,
-			[],
-		),
-	);
+			null,
+		);
+		return translateCodeActions(plan, documents.all(), documentChanges);
+	});
 	connection.onSignatureHelp(() => ({ signatures: [] }));
 	connection.onShutdown(async () => {
 		shuttingDown = true;
 		watchers.close();
-		routing.close();
+		buffers.dispose();
 		for (const state of projects.values()) {
 			state.configWatch.close();
 		}
@@ -648,10 +530,6 @@ export function startLitLanguageServer(
 	});
 	documents.listen(connection);
 	connection.listen();
-}
-
-function isProjectConfig(file: string): boolean {
-	return /^(?:ts|js)config\.json$/.test(path.basename(file));
 }
 
 function logErrorMessage(error: unknown): string {

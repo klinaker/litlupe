@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 
 export const CONFIGURATION_SECTION = 'litlupe';
 
+export function customHtmlDataFiles({ customHtmlData }: ProjectOptions): string[] {
+	const items = Array.isArray(customHtmlData) ? customHtmlData : [customHtmlData];
+	return items.filter((item) => typeof item === 'string').map((file) => path.resolve(file));
+}
+
 export function resolveWorkspaceRoot(params: InitializeParams): string | undefined {
 	const folder = params.workspaceFolders?.[0];
 	if (folder != null) {

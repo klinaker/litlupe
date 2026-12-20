@@ -1,4 +1,4 @@
-import type { LitRenameLocation } from '@litlupe/analyzer';
+import type { LitCodeFix, LitRenameLocation } from '@litlupe/analyzer';
 import type { ProjectOptions } from '@litlupe/analyzer/config';
 import type { FileEvent } from 'vscode-languageserver/node';
 
@@ -20,9 +20,16 @@ export interface DocumentSnapshot {
 	text: string;
 }
 
+export type EditSources = Map<string, { text: string; version: number | null }>;
+
+export interface CodeActionPlan {
+	fixes: LitCodeFix[];
+	sources: EditSources;
+}
+
 export interface RenamePlan {
 	locations: LitRenameLocation[];
-	sources: Map<string, { text: string; version: number | null }>;
+	sources: EditSources;
 }
 
 export interface Work {
@@ -41,7 +48,7 @@ export interface Work {
 export type WorkerEvent =
 	| { type: 'ready'; backend?: 'typescript6' | 'typescript71' }
 	| { type: 'changed'; file?: string }
-	| { type: 'inputs'; files: Map<string, string> }
+	| { type: 'inputs'; files: Map<string, string[]> }
 	| { type: 'fallback'; reason: string }
 	| { type: 'backendFailure'; reason: string }
 	| {

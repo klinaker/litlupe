@@ -35,6 +35,7 @@ import {
 import { ProjectCompilerBackend } from '../lib/project-compiler-backend.js';
 import { readPartial } from '../lib/project-config.js';
 import { ProjectScheduler } from '../lib/project-scheduler.js';
+import { translateCodeActions } from '../lib/translate.js';
 import { TypeScript71Backend, typescript71Executable } from '../lib/typescript71-backend.js';
 
 function project(t: TestContext, compilerOptions: Record<string, unknown> = {}) {
@@ -525,7 +526,9 @@ for (const setting of ['automatic', 'typescript6'] as const) {
 		assert.deepEqual(run('completion', at), { isIncomplete: false, items: [] });
 		const item = { label: 'title', data: { uri, position, name: 'title' } };
 		assert.deepEqual(run('resolve', item), item);
-		assert.deepEqual(run('codeAction', { ...at, range: { start: position, end: position } }), []);
+		const plan = run('codeAction', { ...at, range: { start: position, end: position } });
+		assert.equal(plan, null);
+		assert.deepEqual(translateCodeActions(plan, [], false), []);
 
 		const expectDiagnostic = (uri: string) => {
 			const diagnostics = run('diagnostics', { uri });
