@@ -39,27 +39,57 @@ public final class SettingsProbe {
         return null;
     }
 
-    private static JButton button(Component root, String text) {
+    private static JButton findButton(Component root, String text) {
         for (var button : UIUtil.uiTraverser(root).filter(JButton.class)) {
             if (button.isShowing() && text.equals(button.getText())) return button;
         }
+        return null;
+    }
+
+    private static JButton button(Component root, String text) {
+        var button = findButton(root, text);
+        if (button != null) return button;
         throw new IllegalStateException("Missing Settings button " + text);
     }
 
-    private static void verifyStatus(Window window, Path root) {
-        boolean backend = false, config = false;
+    private static JButton statusLink(Window window, Path configFile, String expectedBackend) {
+        boolean backend = false;
+        JButton link = null;
+        var configFileName = configFile.getFileName().toString();
+        var rcPath = configFile.getParent().resolve(".litluperc.json").toString();
         for (var label : UIUtil.uiTraverser(window).filter(JLabel.class)) {
             if (!label.isShowing()) continue;
-            if (root.resolve("tsconfig.json").toString().equals(label.getToolTipText())) {
-                backend = label.getText().endsWith("tsconfig.json  ·  typescript71");
+            if (configFile.toString().equals(label.getToolTipText())) {
+                backend = label.getText().endsWith(configFileName + "  ·  " + expectedBackend);
             }
-            if (root.resolve(".litluperc.json").toString().equals(label.getToolTipText())) {
-                config = label.getText().endsWith(".litluperc.json")
+            if (rcPath.equals(label.getToolTipText()) && label.getText().endsWith(".litluperc.json")
                     && label.getLabelFor() instanceof JButton open && "Open".equals(open.getText())
-                    && open.isShowing() && open.isEnabled();
+                    && open.isShowing() && open.isEnabled()) {
+                if (link != null) throw new IllegalStateException("Ambiguous Open button for " + rcPath);
+                link = open;
             }
         }
-        if (!backend || !config) throw new IllegalStateException("Missing backend or config link for " + root);
+        return backend ? link : null;
+    }
+
+    public static boolean verifyAndOpenConfig(String expectedStatuses, String configToOpen) {
+        var box = startup();
+        if (box == null) return false;
+        var window = SwingUtilities.getWindowAncestor(box);
+        JButton target = null;
+        for (var entry : expectedStatuses.split("\n")) {
+            if (entry.isBlank()) continue;
+            int split = entry.lastIndexOf('=');
+            var config = Path.of(entry.substring(0, split));
+            var link = statusLink(window, config, entry.substring(split + 1));
+            if (link == null) return false;
+            if (config.resolveSibling(".litluperc.json").toString().equals(configToOpen)) target = link;
+        }
+        var cancel = findButton(window, "Cancel");
+        if (target == null || cancel == null || !cancel.isEnabled()) return false;
+        target.doClick(0);
+        cancel.doClick(0);
+        return true;
     }
 
     private static JComboBox<?> eventRule(Window window) {
@@ -75,7 +105,7 @@ public final class SettingsProbe {
         throw new IllegalStateException("Missing no-unknown-event selector");
     }
 
-    public static boolean change(String root, String action) {
+    public static boolean change(String roots, String action) {
         var box = startup();
         if (box == null) return false;
         var window = SwingUtilities.getWindowAncestor(box);
@@ -83,7 +113,13 @@ public final class SettingsProbe {
         if (!box.isEnabled() || box.isSelected() != expectedEnabled) {
             throw new IllegalStateException("Unexpected automatic startup state before " + action);
         }
-        if (box.isSelected()) verifyStatus(window, Path.of(root));
+        if (box.isSelected()) {
+            for (var root : roots.split("\n")) {
+                if (!root.isBlank() && statusLink(window, Path.of(root).resolve("tsconfig.json"), "typescript71") == null) {
+                    return false;
+                }
+            }
+        }
         switch (action) {
             case "Restart" -> button(window, action).doClick(0);
             case "Disable", "Enable" -> box.doClick(0);

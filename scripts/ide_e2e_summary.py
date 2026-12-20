@@ -7,7 +7,10 @@ from pathlib import Path
 EXPECTED = {
     ("io.github.litlupe.StartupTest", "automaticStartup()"),
     ("io.github.litlupe.BindingDeclarationTest", "declareAcrossFiles()"),
+    ("io.github.litlupe.BrokenPinTest", "mismatchWarningAndRecovery()"),
+    ("io.github.litlupe.CompilerFallbackTest", "fallbackNotificationAndExplicitTs6()"),
     ("io.github.litlupe.CompletionTest", "completeProperty()"),
+    ("io.github.litlupe.CssInjectionTest", "cssDiagnosticsAroundInterpolation()"),
     ("io.github.litlupe.EventListenerTest", "correctListener()"),
     ("io.github.litlupe.MissingImportTest", "importElement()"),
     ("io.github.litlupe.NavigationTest", "declarations()"),
