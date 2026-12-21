@@ -68,15 +68,18 @@ To run a single scenario from this directory, filter by class name.
 
 | Scenario                 | What the editor checks                                                                                                                                                          |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StartupTest`            | Automatic startup and diagnostic tooltip text                                                                                                                                   |
-| `SettingsUiTest`         | Apply and reset event severity overrides, restart servers and toggle automatic startup in Settings                                                                              |
-| `NavigationTest`         | Go to Declaration from both tag names and a property                                                                                                                            |
+| `StartupTest`            | Automatic startup, diagnostic tooltip text and a root event typo shared with `SettingsUiTest`                                                                                   |
+| `SettingsUiTest`         | Apply and reset event severity overrides across two open editors, restart servers, toggle automatic startup in Settings and apply quick fixes in both files                     |
+| `BrokenPinTest`          | Warn on a mismatched nested server pin without bundled takeover, preserve parent diagnostics and recover automatically after repairing `package.json` via VFS                   |
+| `CompilerFallbackTest`   | Warn once on ES5 fallback to TypeScript 6, open Settings from the notification, open `.litluperc.json`, apply a fix and stay quiet for explicit TypeScript 6                    |
+| `CssInjectionTest`       | Verify multiline CSS injection, exact `colour` diagnostic range around interpolation without native errors, clear on edit and restore on Undo                                   |
+| `NavigationTest`         | Quick Documentation on tag and property, Go to Declaration from tags (including after interpolation) and properties, and native Go to Declaration/Rename inside `${before}`     |
 | `CompletionTest`         | Accept a property from the completion popup                                                                                                                                     |
 | `QuickFixTest`           | Correct a property, add the `?` modifier and change one pair of tag names through Context Actions, including Undo and Redo                                                      |
 | `MissingImportTest`      | Import a component from the suggested module                                                                                                                                    |
 | `EventListenerTest`      | Correct an event and check native warnings while typing and undoing a second expression. The analyzer is configured for `html` and `view`. Native inspection also covers `svg`. |
 | `BindingDeclarationTest` | Apply and undo cross-file edits while preserving an unsaved line in the destination                                                                                             |
-| `RenameTest`             | Reject a collision, cancel a read-only prompt and rename across files from either tag name                                                                                      |
+| `RenameTest`             | Reject a collision, cancel a read-only prompt and rename across files from opening and closing tags, including after interpolation                                              |
 
 By default the suite installs the unsigned variant matching the Gradle JVM’s OS and architecture, packs the language server and its dependencies, and starts one isolated IDEA instance. The scenarios run sequentially. Startup uses the bundled server at the project root, even though the fixture has an undeclared server in `node_modules`. Each other scenario has its own source tree, configuration and local server installation, with dependencies resolved from the root.
 
@@ -84,7 +87,9 @@ The harness waits for edited documents before saving and checks every scenario's
 
 The Settings scenario runs immediately after startup in the full suite. It checks that changing rule severities keeps the same server processes, that old servers and compilers exit on restart or disable, and that each installation recovers with one client and one server. It restores automatic startup and inherited settings before the other scenarios run. Keep the [CI scenario list](../scripts/ide_e2e_summary.py) in sync with test method names.
 
-The harness closes the project and waits for the server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
+Startup, Settings and broken-pin recovery share open editors. Before each independent scenario, the harness closes the previous editors and waits for LitLupe servers and compilers to exit so the project stays below IDEA’s ten-client limit. The isolated profile disables automatic saves on idle and focus loss to preserve unsaved edits across dialogs.
+
+The harness closes the project and waits for the remaining server and compiler processes to exit before quitting IDEA. A shutdown failure fails the suite even if every editor action passed.
 
 Use separate checkouts for concurrent runs. Tests that interact with popups bring the test window to the foreground.
 

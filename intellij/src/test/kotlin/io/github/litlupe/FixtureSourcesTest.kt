@@ -1,8 +1,11 @@
 package io.github.litlupe
 
+import io.github.litlupe.Fixture.BROKEN_PIN
 import io.github.litlupe.Fixture.COMPLETION
+import io.github.litlupe.Fixture.CSS
 import io.github.litlupe.Fixture.DECLARATION
 import io.github.litlupe.Fixture.EVENTS
+import io.github.litlupe.Fixture.FALLBACK
 import io.github.litlupe.Fixture.NAVIGATION
 import io.github.litlupe.Fixture.QUICK_FIX
 import io.github.litlupe.Fixture.RENAME
@@ -24,6 +27,7 @@ import kotlin.io.path.appendText
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.div
+import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -40,7 +44,7 @@ class FixtureSourcesTest {
         check(Path.of("src/testLitLupeUi/fixture").toFile().copyRecursively(root.toFile()))
         (root / "node_modules/@litlupe/language-server/lib").createDirectories().resolve("cli.js").writeText("server")
         (root / "package.json").writeText("""{"devDependencies":{"@litlupe/language-server":"1.0.3"}}""")
-        fixtures = FixtureSources(root)
+        fixtures = FixtureSources(root / ".")
     }
 
     @Test fun releaseMustMatchBuildFilesAndContents() {
@@ -60,7 +64,19 @@ class FixtureSourcesTest {
 
     @Test fun pristineCopiesIncludeIndependentServerPackages() {
         assertTrue(".busi=" in (src(STARTUP) / "app.ts").readText())
-        assertEquals(sources(Path.of("src/testLitLupeUi/fixture/src")), sources(src(RENAME)))
+        assertTrue("@inpt=" in (src(STARTUP) / "app.ts").readText())
+        val base = sources(Path.of("src/testLitLupeUi/fixture/src"))
+        assertEquals(base - "app.ts", sources(src(RENAME)) - "app.ts")
+        assertTrue("afterInterpolation" in (src(RENAME) / "app.ts").readText())
+        assertTrue("afterInterpolation" in (src(NAVIGATION) / "app.ts").readText())
+        val css = (src(CSS) / "app.ts").readText()
+        assertTrue("import { css, html } from 'lit';" in css && "colour: red;" in css)
+        assertTrue(""""target": "es5"""" in (root / FALLBACK.path / "tsconfig.json").readText())
+        assertTrue("typescript6" in (root / FALLBACK.path / "explicit/.litluperc.json").readText())
+        assertFalse((root / FALLBACK.path / "explicit/package.json").exists())
+        assertTrue("explicit/src/app.ts" in fixtures.original.getValue(FALLBACK))
+        assertTrue("\"^99.0.0\"" in (root / BROKEN_PIN.path / "package.json").readText())
+        assertTrue(".busi=" in (src(BROKEN_PIN) / "app.ts").readText())
         assertTrue(PACKAGE !in (root / "package.json").readText())
         assertTrue(PACKAGE in (root / RENAME.path / "package.json").readText())
         assertTrue("badattr" in (src(QUICK_FIX) / "app.ts").readText())
@@ -72,6 +88,56 @@ class FixtureSourcesTest {
         (root / server).writeText("changed")
         for (input in Fixture.entries - STARTUP) assertEquals("server", (root / input.path / server).readText())
         assertEquals("server", (root / DECLARATION.nested!! / server).readText())
+    }
+
+    @Test fun cssRequiresTheBaseLitImport() {
+        val file = src(CSS) / "app.ts"
+        val missingImport = file.readText().substringAfter('\n')
+        file.writeText(missingImport)
+        assertThrows(IllegalStateException::class.java) { CSS.prepare(file) }
+        assertEquals(missingImport, file.readText())
+    }
+
+    @Test fun mutableConfigRejectsUnauthorizedAndSiblingEdits() {
+        for (immutable in listOf(SETTINGS, STARTUP, FALLBACK)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                fixtures.expectConfig(immutable, "package.json", "{}".toByteArray())
+            }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            fixtures.expectConfig(BROKEN_PIN, "unknown.json", "{}".toByteArray())
+        }
+        assertThrows(IllegalStateException::class.java) {
+            fixtures.expectConfig(BROKEN_PIN, "../../package.json", "{}".toByteArray())
+        }
+
+        val manifest = root / BROKEN_PIN.path / "package.json"
+        val broken = manifest.readText()
+        manifest.writeText(broken.replace("^99.0.0", "^1.0.3"))
+        val unauthorized = assertThrows(IllegalStateException::class.java) { fixtures.verify(report / "unauth") }
+        assertTrue(manifest.toString() in unauthorized.message!!)
+        assertEquals(broken, manifest.readText())
+
+        val repaired = broken.replace("^99.0.0", "^1.0.3")
+        manifest.writeText(repaired)
+        fixtures.expectConfig(BROKEN_PIN, "package.json", repaired.toByteArray())
+        fixtures.verify(report / "repaired")
+
+        manifest.writeText("$repaired ")
+        val afterRepair = assertThrows(IllegalStateException::class.java) { fixtures.verify(report / "after") }
+        assertTrue(manifest.toString() in afterRepair.message!!)
+        assertEquals(repaired, manifest.readText())
+
+        val explicitRc = root / FALLBACK.path / "explicit/.litluperc.json"
+        val explicitText = explicitRc.readText()
+        val siblingFailure =
+            assertThrows(IllegalStateException::class.java) {
+                fixtures.scenario(BROKEN_PIN, report / "sibling") {
+                    explicitRc.appendText(" ")
+                }
+            }
+        assertTrue(explicitRc.toString() in siblingFailure.message!!)
+        assertEquals(explicitText, explicitRc.readText())
     }
 
     @Test fun failedEditIsReportedOnceAndLaterChangesStillFail() {

@@ -141,6 +141,7 @@ internal class IdeSession : AutoCloseable {
     fun runScenario(
         project: Path,
         evidence: Path,
+        expectation: ServerExpectation = ServerExpectation.TYPESCRIPT71,
         test: Driver.(ServerProcesses) -> Unit,
     ) {
         try {
@@ -148,7 +149,7 @@ internal class IdeSession : AutoCloseable {
             session.driver.withContext {
                 try {
                     test(processes)
-                    processes.verify(project)
+                    processes.verify(project, expectation)
                 } catch (failure: Throwable) {
                     runCatching { takeScreenshot(evidence.name) }.onFailure(failure::addSuppressed)
                     throw failure
@@ -285,6 +286,17 @@ private fun IDETestContext.configureIde(): DriverOptions {
     Path.of(System.getProperty("litlupe.probe")).copyTo(probe / "probe.jar")
     // On first shutdown, IU-263 can try to persist the Windows-only profiler on macOS.
     val settings = (paths.configDir / "options").createDirectories()
+    // Modal rename dialogs can deactivate the frame while a cross-server edit must stay unsaved.
+    (settings / "ide.general.xml").writeText(
+        """
+        <application>
+          <component name="GeneralSettings">
+            <option name="autoSaveFiles" value="false" />
+            <option name="autoSaveIfInactive" value="false" />
+          </component>
+        </application>
+        """.trimIndent(),
+    )
     (settings / "profilerRunConfigurations.xml").writeText(
         """
         <application>

@@ -33,9 +33,16 @@ class RenameTest : EditorTest(Fixture.RENAME) {
             } finally {
                 driver.withContext(EDT) { utility<RenameProbe>().writable(target, true) }
             }
-            for (tag in listOf("</save-button", "<save-button")) {
+            val targets =
+                listOf(
+                    "</save-button" to 5,
+                    "<save-button" to 5,
+                    "\${before}<save-button" to "\${before}".length + 5,
+                    ".busy=\${true}></save-button>" to ".busy=\${true}>".length + 5,
+                )
+            for ((tag, inside) in targets) {
                 println("Project rename from $tag")
-                at(tag, 5)
+                at(tag, inside)
                 rename("save-confirm") { checkFiles(renamed) }
                 action("\$Undo")
                 checkFiles(original)
@@ -112,30 +119,100 @@ class NavigationTest : EditorTest(Fixture.NAVIGATION) {
     @Test
     fun declarations() =
         scenario {
-            val manager = driver.service<FileEditorManager>(driver.singleProject())
-            val button = original.getValue("button.ts")
-            for ((source, declaration) in listOf(
-                "<save-button" to "SaveButton",
-                "</save-button" to "SaveButton",
-                ".busy" to "busy",
-            )) {
-                println("Go to Declaration from $source")
-                at(source, 3)
-                action("GotoDeclaration")
-                val offset = button.indexOf(declaration)
-                check(offset >= 0)
-                timed("Declaration wait") {
-                    waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
-                        driver.withContext(EDT) {
-                            val target = manager.getSelectedTextEditor() ?: return@withContext false
-                            Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
-                                target.getCaretModel().getOffset() == offset
-                        }
+            verifyQuickDocumentation()
+            verifyDeclarations()
+            verifyNativeRenameInsideInterpolation()
+        }
+
+    private fun verifyQuickDocumentation() {
+        val cases =
+            listOf(
+                Triple(
+                    "<save-button",
+                    listOf("<save-button>", "A button for saving changes."),
+                    "Block repeated saves.",
+                ),
+                Triple(".busy", listOf("Block repeated saves."), "A button for saving changes."),
+            )
+        for ((token, expected, excluded) in cases) {
+            at(token, 3)
+            withFocusedEditor {
+                action("QuickJavaDoc")
+                timed("Quick Documentation wait") {
+                    waitFor("Quick Documentation for $token", operationTimeout, pollInterval) {
+                        val content = driver.withContext(EDT) { utility<DiagnosticProbe>().documentation() }
+                        content != null && expected.all { it in content } && excluded !in content
                     }
                 }
-                app = timed("Reopen editor") { driver.openEditor("app.ts") }
+                actions.appendText("Verified Quick Documentation for $token\n")
+                driver.withContext(EDT) { utility<DiagnosticProbe>().closeDocumentation() }
+                waitFor("Quick Documentation closed", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<DiagnosticProbe>().documentation() == null }
+                }
             }
         }
+    }
+
+    private fun verifyDeclarations() {
+        val manager = driver.service<FileEditorManager>(driver.singleProject())
+        val button = original.getValue("button.ts")
+        val after = "\${before}"
+        val closeAfter = ".busy=\${true}></save-button>"
+        val targets =
+            listOf(
+                Triple("<save-button", 3, "SaveButton"),
+                Triple("</save-button", 3, "SaveButton"),
+                Triple(".busy", 3, "busy"),
+                Triple("$after<save-button", after.length + 3, "SaveButton"),
+                Triple(closeAfter, ".busy=\${true}>".length + 3, "SaveButton"),
+            )
+        for ((token, inside, declaration) in targets) {
+            println("Go to Declaration from $token")
+            at(token, inside)
+            action("GotoDeclaration")
+            val offset = button.indexOf(declaration)
+            check(offset >= 0)
+            timed("Declaration wait") {
+                waitFor("button.ts at $declaration ($offset)", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) {
+                        val target = manager.getSelectedTextEditor() ?: return@withContext false
+                        Path.of(target.getVirtualFile().getPath()) == src / "button.ts" &&
+                            target.getCaretModel().getOffset() == offset
+                    }
+                }
+            }
+            app = timed("Reopen editor") { driver.openEditor("app.ts") }
+        }
+        val appSource = original.getValue("app.ts")
+        val beforeOffset = appSource.indexOf("before = 'prefix'")
+        check(beforeOffset >= 0)
+        at(after, 3)
+        action("GotoDeclaration")
+        waitFor("app.ts at before ($beforeOffset)", operationTimeout, pollInterval) {
+            driver.withContext(EDT) {
+                val target = manager.getSelectedTextEditor() ?: return@withContext false
+                Path.of(target.getVirtualFile().getPath()) == src / "app.ts" &&
+                    target.getCaretModel().getOffset() == beforeOffset
+            }
+        }
+    }
+
+    private fun verifyNativeRenameInsideInterpolation() {
+        val source = original.getValue("app.ts")
+        val renamed = source.replace("const before", "const prefixText").replace("\${before}", "\${prefixText}")
+        at("\${before}", 3)
+        withFocusedEditor {
+            driver.invokeAction("RenameElement", now = false, component = editorComponent())
+            timed("Native rename inside interpolation") {
+                waitFor("native rename completed", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<RenameProbe>().completeNativeRename(app, "before", "prefixText") }
+                }
+            }
+        }
+        checkFiles(original + ("app.ts" to renamed))
+        action("\$Undo")
+        checkFiles(original)
+    }
 }
 
 class CompletionTest : EditorTest(Fixture.COMPLETION) {

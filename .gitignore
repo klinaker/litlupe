@@ -1,6 +1,7 @@
 .idea
 node_modules
 .fallow/
+__pycache__/
 *.tgz
 *.log
 pnpm-publish-summary.json
