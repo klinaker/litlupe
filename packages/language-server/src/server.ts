@@ -76,6 +76,7 @@ export function startLitLanguageServer(
 	let configurationSupported = false;
 	let documentChanges = false;
 	let versionedRename = false;
+	let staleResolveReturnsItem = false;
 	let dynamicWatchedFiles = false;
 	let shuttingDown = false;
 	let metadata = false;
@@ -359,6 +360,8 @@ export function startLitLanguageServer(
 		versionedRename =
 			documentChanges &&
 			(!metadata || params.capabilities.experimental?.litlupeRenameDocumentChanges === true);
+		staleResolveReturnsItem =
+			params.capabilities.experimental?.litlupeStaleResolveReturnsItem === true;
 		configurationSupported = params.capabilities.workspace?.configuration === true;
 		dynamicWatchedFiles =
 			params.capabilities.workspace?.didChangeWatchedFiles?.dynamicRegistration === true;
@@ -482,12 +485,25 @@ export function startLitLanguageServer(
 			items: [],
 		}),
 	);
-	connection.onCompletionResolve((item, token) => {
+	connection.onCompletionResolve(async (item, token) => {
 		const data = item.data as { uri?: string; version?: number } | undefined;
-		if (data?.uri && data.version !== documents.get(data.uri)?.version) {
+		if (!data?.uri) {
+			return item;
+		}
+		if (data.version !== documents.get(data.uri)?.version) {
+			if (staleResolveReturnsItem) {
+				return item;
+			}
 			throw new ResponseError(-32801, 'Completion belongs to an older document version');
 		}
-		return data?.uri ? request<CompletionItem>('resolve', data.uri, item, token, item) : item;
+		try {
+			return await request<CompletionItem>('resolve', data.uri, item, token, item);
+		} catch (error) {
+			if (staleResolveReturnsItem && error instanceof ResponseError && error.code === -32801) {
+				return item;
+			}
+			throw error;
+		}
 	});
 	connection.onHover((params, token) =>
 		request<Hover | null>('hover', params.textDocument.uri, params, token, null),

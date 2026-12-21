@@ -3,7 +3,6 @@ import type { DefaultTreeAdapterTypes, Token } from 'parse5';
 import type { HtmlNodeAttrAssignment } from '../../../../../types/html-node/html-node-attr-assignment-types.js';
 import type { HtmlNodeAttr } from '../../../../../types/html-node/html-node-attr-types.js';
 import type { Range } from '../../../../../types/range.js';
-import type { TemplateExpression as Expression } from '../../../virtual-document/virtual-document.js';
 import type { ParseHtmlContext } from './parse-html-context.js';
 
 import { HtmlNodeAttrAssignmentKind } from '../../../../../types/html-node/html-node-attr-assignment-types.js';
@@ -24,17 +23,17 @@ export function parseHtmlAttrAssignment(
 	const location = getAssignmentLocation(p5Node, p5Attr, htmlAttr, context);
 
 	if (location == null) {
-		// A null assignment location might be an element expression, which only
-		// has an attribute name and no attribute "assignment".
-		if (htmlAttr.name.match(/_+[0-9a-zA-Z]+_/)) {
-			// Here we have an element expression, which doesn't have an "assignment"
-			// in HTML. The parts will be in the range of the attribute name instead.
-			const values = context.getPartsAtOffsetRange(htmlAttr.location);
+		// Literal attributes can look like placeholders. Only a standalone
+		// interpolation in the original template is an element expression.
+		const parts = htmlAttr.name.startsWith('_')
+			? context.getPartsAtOffsetRange(htmlAttr.location)
+			: [];
+		if (parts.length === 1 && typeof parts[0] !== 'string') {
 			return {
 				kind: HtmlNodeAttrAssignmentKind.ELEMENT_EXPRESSION,
 				htmlAttr,
 				location: htmlAttr.location,
-				expression: values[0] as Expression,
+				expression: parts[0],
 			};
 		}
 		return { kind: HtmlNodeAttrAssignmentKind.BOOLEAN, htmlAttr };

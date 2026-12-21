@@ -46,6 +46,11 @@ function parseHtmlNodeAttr(
 	p5Attr: Token.Attribute,
 	context: ParseHtmlAttrContext,
 ): HtmlNodeAttr | undefined {
+	// While a binding name is being edited, parse5 folds the leading "=" and
+	// the interpolation placeholder into a single, synthetic attribute name.
+	if (p5Attr.name.startsWith('=')) {
+		return undefined;
+	}
 	const { htmlNode } = context;
 	const { name, modifier } = parseLitAttrName(p5Attr.name);
 

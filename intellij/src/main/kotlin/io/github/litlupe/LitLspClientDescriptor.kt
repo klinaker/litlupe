@@ -33,6 +33,7 @@ internal class LitLspClientDescriptor(
     override val lspCustomization =
         object : LspCustomization() {
             override val diagnosticsCustomizer = LitDiagnosticsSupport
+            override val completionCustomizer = LitCompletionSupport
             override val codeActionsCustomizer = LitCodeActionsSupport
         }
 
@@ -51,7 +52,13 @@ internal class LitLspClientDescriptor(
         get() =
             super.clientCapabilities.apply {
                 // Older bridges inherited IDEA's documentChanges capability but only handled changes for rename.
-                experimental = mapOf("litlupe" to 1, "litlupeRenameDocumentChanges" to true)
+                // IDEA's completion renderer does not catch LSP errors on in-flight resolve requests after edits.
+                experimental =
+                    mapOf(
+                        "litlupe" to 1,
+                        "litlupeRenameDocumentChanges" to true,
+                        "litlupeStaleResolveReturnsItem" to true,
+                    )
                 // Delegate watched files to the server, including dotfiles outside IDE indexing.
                 workspace?.didChangeWatchedFiles = null
             }

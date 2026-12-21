@@ -108,12 +108,22 @@ interface Probe {
     fun confirm(field: Component)
 
     fun focus(component: Component): Boolean
+}
 
+@Remote("io.github.litlupe.EditorProbe", plugin = "io.github.litlupe.uiProbe")
+interface CompletionProbe {
     fun completions(editor: Editor): String
+
+    fun showsCompletion(
+        editor: Editor,
+        label: String,
+    ): Boolean
 
     fun selectCompletion(
         editor: Editor,
         name: String,
+        label: String = "",
+        waitResolved: Boolean = true,
     ): Boolean
 }
 

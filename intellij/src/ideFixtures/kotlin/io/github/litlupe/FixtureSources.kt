@@ -80,6 +80,20 @@ private val eventTemplates =
     const icon = svg`<circle @click=${handler} badsvg @focus=${handler}${handler} />`;
     """.trimIndent() + "\n"
 
+private val completionTemplates =
+    $$"""
+    const handler = () => {};
+    const button = html`<button =${handler}></button>`;
+    const closing = html`<save-button .busy=${true}></sa>`;
+    """.trimIndent() + "\n"
+
+private val quickFixTemplates =
+    $$"""
+    const field = html`<input disabld=${false} badattr>`;
+    const typo = html`<save-buton .busy=${true}></save-buton>`;
+    const other = html`<save-buton></save-buton>`;
+    """.trimIndent() + "\n"
+
 private val nestedWidgetSource =
     """
     export class NestedWidget extends HTMLElement {
@@ -242,13 +256,7 @@ enum class Fixture {
                         """.trimIndent() + "\n",
                     )
                 } else {
-                    file.appendText(
-                        $$"""
-                        const field = html`<input disabld=${false}>`;
-                        const typo = html`<save-buton .busy=${true}></save-buton>`;
-                        const other = html`<save-buton></save-buton>`;
-                        """.trimIndent() + "\n",
-                    )
+                    file.appendText(quickFixTemplates)
                 }
             }
 
@@ -256,9 +264,9 @@ enum class Fixture {
                 file.writeText(text.replace("import './button.js';\n\n", ""))
             }
 
-            // Start with the prefix in the document so auto-popup cannot race explicit completion.
+            // Start with .bu present so auto-popup cannot race the deterministic resolved-row test.
             COMPLETION -> {
-                file.writeText(text.replaceFirst(binding, ".bu"))
+                file.writeText(text.replaceFirst(binding, ".bu") + "\n" + completionTemplates)
             }
 
             EVENTS -> {

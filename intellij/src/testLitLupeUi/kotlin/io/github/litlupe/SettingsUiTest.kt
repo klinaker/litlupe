@@ -164,11 +164,7 @@ class SettingsUiTest : EditorTest(Fixture.SETTINGS) {
             editor,
         ) { snapshot ->
             snapshot.nativeWarning(text, case.nativeAttr) &&
-                snapshot.hasHighlights(
-                    emptyList(),
-                    "Attribute @${case.typo} is not allowed here",
-                    source = "HtmlUnknownAttribute",
-                ) &&
+                snapshot.noNativeWarning(text, "@${case.typo}") &&
                 snapshot.lines().count { it.startsWith("$typeError TS2322") } == 1 &&
                 snapshot.hasHighlights(events, "Unknown event '", severity ?: "WARNING") &&
                 listOf("unknown-attr", case.nativeAttr).all { name ->
