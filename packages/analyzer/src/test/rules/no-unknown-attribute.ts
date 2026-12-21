@@ -173,3 +173,15 @@ tsTest("Don't infer public attributes from getAttribute implementation details",
 
 	hasDiagnostic(diagnostics, 'no-unknown-attribute');
 });
+
+tsTest('Missing binding names do not interrupt diagnostics or event completion', () => {
+	const source =
+		'const handler = () => {}; html`<button =${handler} badattr></button><button @=${handler}></button>`';
+	const { analyzer, sourceFile } = prepareAnalyzer(source, { strict: true });
+	const diagnostics = analyzer.getDiagnosticsInFile(sourceFile.fileName);
+	expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
+		"Unknown attribute 'badattr'.",
+	]);
+	const events = analyzer.getCompletionsAtPosition(sourceFile.fileName, source.indexOf('@=') + 1);
+	expect(events).toContainEqual(expect.objectContaining({ name: '@click', insert: 'click' }));
+});

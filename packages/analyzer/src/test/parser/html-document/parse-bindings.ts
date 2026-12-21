@@ -65,3 +65,8 @@ tsTest('Correctly parses boolean binding', () => {
 	const attr = res.findAttr((attr) => attr.name === 'required')!;
 	expect(attr.assignment!.kind).toBe(HtmlNodeAttrAssignmentKind.BOOLEAN);
 });
+
+tsTest('Literal attribute names resembling placeholders are not element bindings', () => {
+	const input = parseHtml('<input _0_ />').rootNodes[0];
+	expect(input.attributes[0].assignment?.kind).toBe(HtmlNodeAttrAssignmentKind.BOOLEAN);
+});
