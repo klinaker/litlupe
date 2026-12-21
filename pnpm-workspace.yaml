@@ -31,7 +31,7 @@ catalog:
   oxlint: 1.98.0
   parse5: 8.1.1
   ts-simple-type: 2.0.0-next.0
-  typescript: 6.0.3
+  typescript: 7.1.2
   typescript-7.1: npm:typescript@7.1.2
   vitest: 5.1.2
   vscode-css-languageservice: 6.3.10
