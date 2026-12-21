@@ -33,6 +33,7 @@ internal class LitLspClientDescriptor(
     override val lspCustomization =
         object : LspCustomization() {
             override val diagnosticsCustomizer = LitDiagnosticsSupport
+            override val completionCustomizer = LitCompletionSupport
             override val codeActionsCustomizer = LitCodeActionsSupport
         }
 

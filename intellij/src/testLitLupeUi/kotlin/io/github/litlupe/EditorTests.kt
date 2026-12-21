@@ -237,6 +237,11 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
             at("=\${handler}", 0)
             withFocusedEditor {
                 driver.withContext(EDT) { utility<Probe>().type(app, "@") }
+                // Typing again can cancel the pending auto-popup. Filter the actual lookup
+                // once IDEA displays the event, without waiting for documentation to resolve.
+                waitFor("automatic @click suggestion", operationTimeout, pollInterval) {
+                    driver.withContext(EDT) { utility<CompletionProbe>().showsCompletion(app, "@click") }
+                }
                 driver.withContext(EDT) { utility<Probe>().type(app, "cl") }
                 check(app.getDocument().getText() == typedEvent)
                 chooseCompletion("click", "@click", waitResolved = false, invoke = false)
@@ -290,12 +295,12 @@ class CompletionTest : EditorTest(Fixture.COMPLETION) {
             timed("Completion wait") {
                 waitFor("$name completion (waitResolved=$waitResolved)", operationTimeout, pollInterval) {
                     driver.withContext(EDT) {
-                        utility<Probe>().selectCompletion(app, name, label, waitResolved)
+                        utility<CompletionProbe>().selectCompletion(app, name, label, waitResolved)
                     }
                 }
             }
         } finally {
-            val entries = driver.withContext(EDT) { utility<Probe>().completions(app) }
+            val entries = driver.withContext(EDT) { utility<CompletionProbe>().completions(app) }
             actions.appendText("Completion lookup ($name, waitResolved=$waitResolved):\n$entries\n")
         }
         action("EditorChooseLookupItem")

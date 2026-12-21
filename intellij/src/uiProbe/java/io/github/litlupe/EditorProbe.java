@@ -351,6 +351,12 @@ public final class EditorProbe {
             .collect(Collectors.joining("\n"));
     }
 
+    public static boolean showsCompletion(Editor editor, String label) {
+        if (!(LookupManager.getActiveLookup(editor) instanceof LookupImpl lookup) || !lookup.isShown()) return false;
+        return lookup.getItems().stream().anyMatch(item ->
+            item.getObject() instanceof LspCompletionObject lsp && label.equals(lsp.getCompletionItem().getLabel()));
+    }
+
     public static boolean selectCompletion(Editor editor, String name, String label, boolean waitResolved)
             throws ReflectiveOperationException {
         if (!(LookupManager.getActiveLookup(editor) instanceof LookupImpl lookup)) return false;
