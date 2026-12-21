@@ -271,6 +271,9 @@ private fun IDETestContext.configureIde(): DriverOptions {
     PluginConfigurator(this)
         .disablePlugins("com.jetbrains.station", "org.jetbrains.completion.full.line", "com.intellij.kubernetes")
         .disablePlugins("com.intellij.database")
+        // The optional PostCSS injector can claim Lit templates after trial activation.
+        // Exercise the same CSS language as the platform tests throughout the session.
+        .disablePlugins("org.intellij.plugins.postcss")
         .installPluginFromPath(pluginArchive)
         .disablePlugins(
             // The fixture uses a local Node.js interpreter and no remote or JVM services.
