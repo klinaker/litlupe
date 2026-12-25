@@ -1,3 +1,4 @@
+import { findNodeAtLocation } from '@litlupe/web-component-analyzer';
 import { execFileSync } from 'child_process';
 import { dirname, resolve } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -155,6 +156,64 @@ import('./other');
 			expect(op.leadingComments(op.fileInfo(file).text, 0)).toHaveLength(1);
 			const imported = nodes.find((node) => op.is(node, 'CallExpression'))!;
 			expect(op.is(op.node(imported, 'expression')!, 'ImportKeyword')).toBe(true);
+		});
+	});
+
+	test('[ts7.1] Native traversal agrees with the shared traversal', () => {
+		const fixture = create71Fixture(`
+/** Docs {@link String}.
+ * @element my-element
+ * @param {string} value docs
+ */
+export class Example extends Array<string> { method(a?: string) { return [a, ...this]; } }
+declare global { interface HTMLElementTagNameMap { 'my-element': Example } }
+class Outer { inner = class Nested {}; }
+customElements.define('my-element', Example);
+;
+`);
+		fixture.compiler.withOperation((op) => {
+			const file = op.sourceFile('/fixture.ts')!;
+			const nodes = walk(op, file);
+			for (const node of nodes) {
+				const visited: CompilerNode[] = [];
+				op.forEachChild!(node, (child) => {
+					visited.push(child);
+				});
+				// Handles are structurally identical, so compare them by identity.
+				const children = op.children(node);
+				expect(visited).toHaveLength(children.length);
+				expect(visited.every((child, index) => child === children[index])).toBe(true);
+				for (const candidate of [node, ...op.nodes(node, 'jsDoc')]) {
+					const location = op.location(candidate);
+					expect(op.nodeAt(location)).toBe(findNodeAtLocation(location, op));
+				}
+			}
+			expect(op.nodeAt({ fileName: '/fixture.ts', start: 1, end: 2 })).toBeUndefined();
+			expect(op.nodeAt({ fileName: '/missing.ts', start: 0, end: 1 })).toBeUndefined();
+			const second = op.children(file)[1];
+			expect(op.forEachChild!(file, (child) => (child === second ? child : undefined))).toBe(
+				second,
+			);
+
+			const kinds = ['ClassDeclaration', 'InterfaceDeclaration', 'CallExpression'];
+			const matching = nodes.filter((node) => kinds.includes(op.kind(node)));
+			const all: CompilerNode[] = [];
+			op.visitNodes!(file, kinds, (node) => {
+				all.push(node);
+				return false;
+			});
+			expect(all).toHaveLength(4);
+			expect(all.every((node, index) => node === matching[index])).toBe(true);
+			let modules = 0;
+			op.visitNodes!(file, ['ModuleDeclaration', 'InterfaceDeclaration'], (node) => {
+				expect(op.kind(node)).toBe('ModuleDeclaration');
+				modules++;
+				return true;
+			});
+			expect(modules).toBe(1);
+			expect(() => op.visitNodes!(file, ['Typo'], () => false)).toThrow(
+				'Unsupported compiler syntax name in Typo',
+			);
 		});
 	});
 
