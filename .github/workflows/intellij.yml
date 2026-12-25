@@ -2,8 +2,16 @@ name: LitLupe IntelliJ
 
 on:
   pull_request:
+    # Skip changes that cannot affect the plugin. LICENSE.md ships in the plugin ZIP.
+    paths: &paths
+      - '**'
+      - '!**/*.md'
+      - '!.github/dependabot.yml'
+      - '!.github/CODEOWNERS'
+      - LICENSE.md
   push:
     branches: [main]
+    paths: *paths
   workflow_dispatch:
 
 permissions:
