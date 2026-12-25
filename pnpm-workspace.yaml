@@ -18,6 +18,11 @@ versioning:
   changelog:
     storage: repository
 
+# When the installed pnpm differs from packageManager, pnpm verifies the pinned version online.
+# Without network access the default backoff blocks every pnpm command for 140 seconds.
+fetchRetryMintimeout: 250
+fetchRetryMaxtimeout: 1000
+
 catalog:
   '@stylistic/eslint-plugin': 6.1.0
   ajv: 8.20.0
