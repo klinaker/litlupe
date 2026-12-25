@@ -1,3 +1,4 @@
+import org.gradle.process.JavaExecSpec
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginTask
 import org.jetbrains.intellij.platform.gradle.tasks.BuildPluginVariantsTask
@@ -213,16 +214,42 @@ tasks.withType<VerifyPluginTask>().configureEach {
     freeArgs.add("-ignore-os-arch")
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
 }
-val otherVerifiers =
-    (archives - host).map { (target, archive) ->
-        tasks.register<VerifyPluginTask>("verifyPlugin_$target") {
-            archiveFile.set(archive)
-            verificationReportsDirectory.set(layout.buildDirectory.dir("reports/verifier/$target"))
-        }
+
+// Plugin Verifier spends most of a run reading the IDE. The archives share the same classes,
+// so check them all in one process. The upstream task accepts only a single archive.
+abstract class VerifyArchivesTask : VerifyPluginTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val pluginArchives: ConfigurableFileCollection
+
+    override fun args(args: Iterable<*>): JavaExecSpec {
+        val list = temporaryDir.resolve("archives.txt")
+        list.writeText(pluginArchives.files.joinToString("\n") { it.path })
+        val archive = archiveFile.get().asFile.path
+        check(args.count { it == archive } == 1) { "Expected one plugin archive in $args" }
+        return super.args(args.map { if (it == archive) "@$list" else it })
     }
-tasks.named<VerifyPluginTask>("verifyPlugin") {
-    archiveFile.set(archives.getValue(host))
-    dependsOn(otherVerifiers)
+
+    override fun exec() {
+        val reports = verificationReportsDirectory.get().asFile
+        // A verdict from an earlier run must not stand in for a missing one.
+        reports.deleteRecursively()
+        super.exec()
+        val verdicts = reports.walk().count { it.name == "verification-verdict.txt" }
+        val expected = pluginArchives.files.size * ides.files.size
+        check(verdicts == expected) { "Expected $expected verdicts in $reports, found $verdicts" }
+    }
+}
+
+val verifyArchives =
+    tasks.register<VerifyArchivesTask>("verifyArchives") {
+        pluginArchives.from(archives.values)
+        archiveFile.set(archives.getValue(host))
+        verificationReportsDirectory.set(layout.buildDirectory.dir("reports/verifier"))
+    }
+tasks.named("verifyPlugin") {
+    enabled = false
+    dependsOn(verifyArchives)
 }
 
 fun inspectJar(
