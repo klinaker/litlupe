@@ -150,7 +150,8 @@ for entry in lib/cli.js lib/analysis-worker.js README.md LICENSE.md; do
 done
 if grep -E '^package/(node_modules|src|test)/' contents.txt; then exit 1; fi
 
-for mode in ts6 ts7 none pnpm; do
+test_consumer() {
+  local mode=$1
   echo "Installing LitLupe in fresh $mode consumer"
   mkdir "$consumer/$mode"
   cd "$consumer/$mode"
@@ -195,4 +196,18 @@ YAML
   fi
   export LITLUPE_FIXTURE_DIR="$(node -p 'process.cwd()')"
   (cd "$server" && node_modules/.bin/vitest run test/stdio.test.ts -t 'serves Lit operations')
+}
+
+# The consumers are independent, so test them together. Print each log in one piece.
+pids=()
+modes=(ts6 ts7 none pnpm)
+for mode in "${modes[@]}"; do
+  (test_consumer "$mode") > "$consumer/$mode.log" 2>&1 &
+  pids+=($!)
 done
+failed=0
+for i in "${!modes[@]}"; do
+  wait "${pids[$i]}" || { echo "The ${modes[$i]} consumer failed" >&2; failed=1; }
+  cat "$consumer/${modes[$i]}.log"
+done
+exit "$failed"
