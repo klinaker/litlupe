@@ -6,13 +6,20 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// Usage: node scripts/benchmark-server.mjs [--backend automatic|typescript6] PROJECT FILE [PEER_FILE ...]
+// Usage: node scripts/benchmark-server.mjs [--backend automatic|typescript6] [--trace <dir>] PROJECT FILE [PEER_FILE ...]
 // Files stay untouched: all mutations are LSP buffer overlays.
 const args = process.argv.slice(2);
 let compilerBackend = 'automatic';
-if (args[0] === '--backend') {
-	args.shift();
-	compilerBackend = args.shift();
+let traceDir = process.env.LITLUPE_TRACE;
+while (args[0]?.startsWith('--')) {
+	const flag = args.shift();
+	if (flag === '--backend') {
+		compilerBackend = args.shift();
+	} else if (flag === '--trace') {
+		traceDir = args.shift();
+	} else {
+		throw new Error(`Unknown option: ${flag}`);
+	}
 }
 if (!['automatic', 'typescript6'].includes(compilerBackend)) {
 	throw new Error('--backend must be automatic or typescript6');
@@ -20,7 +27,7 @@ if (!['automatic', 'typescript6'].includes(compilerBackend)) {
 const [projectArg, fileArg, ...peerArgs] = args;
 if (!projectArg || !fileArg) {
 	throw new Error(
-		'Usage: node scripts/benchmark-server.mjs [--backend automatic|typescript6] PROJECT FILE [PEER_FILE ...]',
+		'Usage: node scripts/benchmark-server.mjs [--backend automatic|typescript6] [--trace <dir>] PROJECT FILE [PEER_FILE ...]',
 	);
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +49,14 @@ const child = spawn(
 		script,
 		'--stdio',
 	],
-	{ stdio: 'pipe', env: { ...process.env, LITLUPE_PERFORMANCE: '1' } },
+	{
+		stdio: 'pipe',
+		env: {
+			...process.env,
+			LITLUPE_PERFORMANCE: '1',
+			...(traceDir ? { LITLUPE_TRACE: traceDir } : {}),
+		},
+	},
 );
 const exit = once(child, 'exit');
 // process.memoryUsage().rss includes Node workers, but excludes the native API child.
@@ -116,6 +130,9 @@ const timeout = setTimeout(() => {
 }, 180_000);
 
 function summary(values) {
+	if (values.length === 0) {
+		return { median: 0, p95: 0, max: 0 };
+	}
 	const sorted = [...values].sort((a, b) => a - b);
 	const middle = Math.floor(sorted.length / 2);
 	return {
@@ -217,6 +234,36 @@ try {
 		throw new Error('Burst lost latest text');
 	}
 	const burstMs = performance.now() - burstStart;
+	// Interleaved-typing / cancellation scenario: trigger diagnostics, let it start after the
+	// 150 ms debounce, then interrupt with a completion request before diagnostics finishes.
+	const interleavedCompletions = [];
+	let interleavedCancelled = 0;
+	for (let i = 0; i < 5; i++) {
+		version++;
+		const text = i % 2 ? invalid : original;
+		await client.sendNotification('textDocument/didChange', {
+			textDocument: { uri, version },
+			contentChanges: [{ text }],
+		});
+		await new Promise((resolve) => setTimeout(resolve, 160));
+		const t = performance.now();
+		try {
+			await client.sendRequest('textDocument/completion', {
+				textDocument: { uri },
+				position: location,
+			});
+			interleavedCompletions.push(performance.now() - t);
+		} catch {
+			interleavedCancelled++;
+		}
+	}
+	const interleavedFinal = await diagnostics(uri, version);
+	if (
+		interleavedFinal.diagnostics.some((d) => d.message.includes('litbenchmarkinvalidproperty')) !==
+		false
+	) {
+		throw new Error('Interleaved scenario lost final diagnostics');
+	}
 	const shutdownStart = performance.now();
 	await client.sendRequest('shutdown');
 	await client.sendNotification('exit');
@@ -263,6 +310,8 @@ try {
 				diagnosticsMs: summary(edits),
 				completionMs: summary(completions),
 				hoverMs: summary(hovers),
+				interleavedCompletionMs: summary(interleavedCompletions),
+				interleavedCancelled,
 				burstMs,
 				initializeMs,
 				shutdownMs,

@@ -53,6 +53,10 @@ export class ProjectCompilerBackend implements CompilerBackend {
 		return this.backend.kind;
 	}
 
+	get childPid(): number | undefined {
+		return this.backend.childPid;
+	}
+
 	private createTypeScript6(): TypeScript6Backend {
 		return new TypeScript6Backend(this.configFile, this.onDiskChange);
 	}
@@ -61,6 +65,7 @@ export class ProjectCompilerBackend implements CompilerBackend {
 		overlays: ReadonlyMap<string, string | null>,
 		run: () => T,
 		changes: readonly FileEvent[] = [],
+		onSnapshotReady?: () => void,
 	): T {
 		let entered = false;
 		try {
@@ -71,6 +76,7 @@ export class ProjectCompilerBackend implements CompilerBackend {
 					return run();
 				},
 				changes,
+				onSnapshotReady,
 			);
 		} catch (error) {
 			if (entered || !(error instanceof CompilerConfigRejected)) {
@@ -79,7 +85,7 @@ export class ProjectCompilerBackend implements CompilerBackend {
 			this.backend.dispose();
 			this.backend = this.createTypeScript6();
 			this.fallback(fallbackReason(error.message));
-			return this.backend.withSnapshot(overlays, run);
+			return this.backend.withSnapshot(overlays, run, [], onSnapshotReady);
 		}
 	}
 

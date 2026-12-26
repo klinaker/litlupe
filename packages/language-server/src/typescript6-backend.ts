@@ -60,6 +60,7 @@ export class TypeScript6Backend implements CompilerBackend {
 		overlays: ReadonlyMap<string, string | null>,
 		run: () => T,
 		changes: readonly FileEvent[] = [],
+		onSnapshotReady?: () => void,
 	): T {
 		// The server may observe an inherited config before the compiler's own
 		// polling watcher. Apply it before binding this request's program.
@@ -85,6 +86,7 @@ export class TypeScript6Backend implements CompilerBackend {
 		// Flush the batched watch notifications before binding the operation snapshot.
 		this.flushProgramUpdates();
 		this.snapshot = this.watch.getProgram().getProgram();
+		onSnapshotReady?.();
 		try {
 			return run();
 		} finally {

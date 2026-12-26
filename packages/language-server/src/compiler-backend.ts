@@ -10,11 +10,13 @@ export interface CompilerBackend {
 	readonly kind: 'typescript6' | 'typescript71';
 	readonly compiler: LitCompiler;
 	readonly inputs?: readonly string[];
+	readonly childPid?: number;
 	/** Apply an Overlay batch before leasing one immutable compiler Snapshot for a Work item. */
 	withSnapshot<T>(
 		overlays: ReadonlyMap<string, string | null>,
 		run: () => T,
 		changes?: readonly FileEvent[],
+		onSnapshotReady?: () => void,
 	): T;
 	dispose(): void;
 }

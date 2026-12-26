@@ -145,6 +145,10 @@ export class TypeScript71Project {
 		}
 	}
 
+	get childPid(): number | undefined {
+		return this.channel?.child.pid;
+	}
+
 	get hasLitLupePlugin(): boolean {
 		this.ensureLive();
 		const project = this.snapshot.getConfiguredProject(this.configFile)!;

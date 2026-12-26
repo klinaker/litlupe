@@ -61,3 +61,5 @@ export * from './lib/analyze/types/lit-rename-location.js';
 export * from './lib/analyze/types/lit-target-kind.js';
 
 export * from './lib/analyze/compiler-interface.js';
+
+export * from './lib/analyze/perf-tracer.js';

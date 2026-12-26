@@ -26,4 +26,31 @@
             id="io.github.litlupe.settings"
             displayName="LitLupe"/>
     </extensions>
+
+    <actions>
+        <group id="io.github.litlupe.ToolsGroup" text="LitLupe" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action
+                id="io.github.litlupe.StartTracing"
+                class="io.github.litlupe.LitStartTracingAction"
+                text="Start Performance Recording"
+                description="Start recording a LitLupe performance trace"/>
+            <action
+                id="io.github.litlupe.StopTracing"
+                class="io.github.litlupe.LitStopTracingAction"
+                text="Stop Performance Recording"
+                description="Stop recording and save the merged LitLupe performance trace"/>
+            <separator/>
+            <action
+                id="io.github.litlupe.ToggleRollingTrace"
+                class="io.github.litlupe.LitToggleRollingTraceAction"
+                text="Enable 60s Rolling Trace Buffer"
+                description="Keep a bounded 60-second in-memory trace buffer in the LitLupe server"/>
+            <action
+                id="io.github.litlupe.SaveRollingTrace"
+                class="io.github.litlupe.LitSaveRollingTraceAction"
+                text="Save Last 60s Trace"
+                description="Save the last 60 seconds of LitLupe performance events to a Perfetto trace"/>
+        </group>
+    </actions>
 </idea-plugin>

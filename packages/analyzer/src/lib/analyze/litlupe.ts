@@ -51,7 +51,9 @@ export class LitLupe {
 		if (document instanceof CssDocument) {
 			return this.litCssDocumentAnalyzer.getDefinitionAtOffset(document, offset, this.context);
 		} else if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getDefinitionAtOffset(document, offset, this.context);
+			return this.traceHtml('htmlService.getDefinition', () =>
+				this.litHtmlDocumentAnalyzer.getDefinitionAtOffset(document, offset, this.context),
+			);
 		}
 		return;
 	}
@@ -87,7 +89,9 @@ export class LitLupe {
 		if (document instanceof CssDocument) {
 			return this.litCssDocumentAnalyzer.getQuickInfoAtOffset(document, offset, this.context);
 		} else if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getQuickInfoAtOffset(document, offset, this.context);
+			return this.traceHtml('htmlService.getQuickInfo', () =>
+				this.litHtmlDocumentAnalyzer.getQuickInfoAtOffset(document, offset, this.context),
+			);
 		}
 		return;
 	}
@@ -153,7 +157,9 @@ export class LitLupe {
 		this.context.updateComponents(fileName);
 
 		if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getClosingTagAtOffset(document, offset);
+			return this.traceHtml('htmlService.getClosingTag', () =>
+				this.litHtmlDocumentAnalyzer.getClosingTagAtOffset(document, offset),
+			);
 		}
 		return;
 	}
@@ -203,7 +209,9 @@ export class LitLupe {
 		if (document instanceof CssDocument) {
 			return this.litCssDocumentAnalyzer.getCompletionsAtOffset(document, offset, this.context);
 		} else if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getCompletionsAtOffset(document, offset, this.context);
+			return this.traceHtml('htmlService.getCompletions', () =>
+				this.litHtmlDocumentAnalyzer.getCompletionsAtOffset(document, offset, this.context),
+			);
 		}
 		return;
 	}
@@ -267,10 +275,12 @@ export class LitLupe {
 
 		// Return fixes for intersecting document
 		if (document instanceof HtmlDocument) {
-			return this.litHtmlDocumentAnalyzer.getCodeFixesAtOffsetRange(
-				document,
-				sfRangeToDocumentRange(document, sourceFileRange),
-				this.context,
+			return this.traceHtml('htmlService.getCodeFixes', () =>
+				this.litHtmlDocumentAnalyzer.getCodeFixesAtOffsetRange(
+					document,
+					sfRangeToDocumentRange(document, sourceFileRange),
+					this.context,
+				),
 			);
 		}
 
@@ -316,7 +326,9 @@ export class LitLupe {
 			if (document instanceof CssDocument) {
 				return [];
 			} else if (document instanceof HtmlDocument) {
-				return this.litHtmlDocumentAnalyzer.getFormatEdits(document, settings);
+				return this.traceHtml('htmlService.format', () =>
+					this.litHtmlDocumentAnalyzer.getFormatEdits(document, settings),
+				);
 			}
 
 			return [];
@@ -440,16 +452,35 @@ export class LitLupe {
 		);
 	}
 
+	private traceHtml<T>(name: string, fn: () => T): T {
+		const tracer = this.context.tracer;
+		return tracer ? tracer.span(name, 'service.html', fn) : fn();
+	}
+
 	private getDocumentAndOffsetAtPosition(
 		fileName: string,
 		position: SourceFilePosition,
 	): { document: TextDocument | undefined; offset: DocumentOffset } {
-		const document = this.context.documentStore.getDocumentAtPosition(
-			fileName,
-			position,
-			this.context.config,
-			this.context.operation,
-		);
+		const tracer = this.context.tracer;
+		const document = tracer
+			? tracer.span(
+					'documentStore.getDocumentAtPosition',
+					'analyzer.parse',
+					() =>
+						this.context.documentStore.getDocumentAtPosition(
+							fileName,
+							position,
+							this.context.config,
+							this.context.operation,
+						),
+					{ file: tracer.sanitizePath(fileName) },
+				)
+			: this.context.documentStore.getDocumentAtPosition(
+					fileName,
+					position,
+					this.context.config,
+					this.context.operation,
+				);
 
 		return {
 			document,
@@ -458,10 +489,24 @@ export class LitLupe {
 	}
 
 	private getDocumentsInFile(fileName: string): TextDocument[] {
-		return this.context.documentStore.getDocumentsInFile(
-			fileName,
-			this.context.config,
-			this.context.operation,
+		const tracer = this.context.tracer;
+		if (!tracer) {
+			return this.context.documentStore.getDocumentsInFile(
+				fileName,
+				this.context.config,
+				this.context.operation,
+			);
+		}
+		return tracer.span(
+			'documentStore.getDocumentsInFile',
+			'analyzer.parse',
+			() =>
+				this.context.documentStore.getDocumentsInFile(
+					fileName,
+					this.context.config,
+					this.context.operation,
+				),
+			{ file: tracer.sanitizePath(fileName) },
 		);
 	}
 }

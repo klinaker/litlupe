@@ -30,6 +30,7 @@ import {
 } from 'vscode-languageserver/node';
 
 import type { TransportFactory } from './project-scheduler.js';
+import type { TracingNotificationParams } from './trace-controller.js';
 import type { CodeActionPlan, Operation, RenamePlan, WorkerEvent } from './worker-protocol.js';
 
 import manifest from '../package.json' with { type: 'json' };
@@ -51,6 +52,7 @@ import {
 } from './project-documents.js';
 import { ProjectScheduler, AnalysisCancelled } from './project-scheduler.js';
 import { pollFiles, ProjectWatch } from './project-watch.js';
+import { TraceController } from './trace-controller.js';
 import { renameWorkspaceEdit, translateCodeActions } from './translate.js';
 
 export { findProjectConfig } from './project-config.js';
@@ -80,6 +82,13 @@ export function startLitLanguageServer(
 	let dynamicWatchedFiles = false;
 	let shuttingDown = false;
 	let metadata = false;
+	const tracing = new TraceController(() => {
+		let depth = 0;
+		for (const state of projects.values()) {
+			depth += state.session.queueDepth;
+		}
+		return depth;
+	});
 	const buffers = new ProjectDocuments(
 		projects,
 		projectSession,
@@ -90,6 +99,10 @@ export function startLitLanguageServer(
 	const watchers = new ProjectWatch(
 		(project, event) => projects.get(project)?.session.changedFiles([event]),
 		(message) => connection.console.warn(message),
+		(dir) => {
+			const tracer = tracing.activeTracer;
+			tracer?.instant('watch.pollFallback', 'watch', { dir: tracer.sanitizePath(dir) });
+		},
 	);
 
 	function publish(project: string) {
@@ -121,11 +134,40 @@ export function startLitLanguageServer(
 		});
 	}
 
+	function clearProjectDiagnostics(project: string) {
+		for (const document of documents.all()) {
+			if (buffers.owner(document.uri) === project) {
+				connection.sendDiagnostics({
+					uri: document.uri,
+					version: document.version,
+					diagnostics: [],
+				});
+			}
+		}
+	}
+
+	function readProjectConfigFiles(
+		settings: ProjectOptions,
+		files: Map<string, string | undefined>,
+	) {
+		for (const file of customHtmlDataFiles(settings)) {
+			try {
+				files.set(file, readFileSync(file, 'utf8'));
+			} catch {
+				// Keep watching missing data so creating it refreshes the same settings.
+				files.set(file, undefined);
+			}
+		}
+		return files;
+	}
+
 	function configure(project: string) {
 		const state = projects.get(project);
 		if (!state) {
 			return;
 		}
+		const tracer = tracing.activeTracer;
+		const startUs = tracer?.nowUs();
 		const directory = path.dirname(project);
 		try {
 			state.shared = readConfig(directory, workspaceRoot);
@@ -135,33 +177,22 @@ export function startLitLanguageServer(
 		const previous = state.configFiles;
 		const { plugin, files } = readTsConfig(project);
 		const settings = withWorkspaceCwd(mergeConfig(plugin, state.shared, config), workspaceRoot);
-		for (const file of customHtmlDataFiles(settings)) {
-			try {
-				files.set(file, readFileSync(file, 'utf8'));
-			} catch {
-				// Keep watching missing data so creating it refreshes the same settings.
-				files.set(file, undefined);
-			}
-		}
-		state.configFiles = files;
+		state.configFiles = readProjectConfigFiles(settings, files);
 		const wasDisabled = state.session.settings.disable;
 		state.session.configure(settings);
 		if (settings.disable && !wasDisabled) {
-			for (const document of documents.all()) {
-				if (buffers.owner(document.uri) === project) {
-					connection.sendDiagnostics({
-						uri: document.uri,
-						version: document.version,
-						diagnostics: [],
-					});
-				}
-			}
+			clearProjectDiagnostics(project);
 		}
 		publish(project);
 		watchSettings(project, state);
 		// A client batch, the compiler and polling may observe the same change.
 		// Forward it on the first read, even when another settings file triggered it.
-		state.session.changedFiles(configChanges(previous, files));
+		state.session.changedFiles(configChanges(previous, state.configFiles));
+		if (tracer && startUs != null) {
+			tracer.complete('config.reload', 'config', startUs, {
+				project: tracer.sanitizePath(project),
+			});
+		}
 	}
 
 	function watchSettings(project: string, state: ProjectState) {
@@ -197,13 +228,27 @@ export function startLitLanguageServer(
 	function createWorkerTransport(project: string): TransportFactory {
 		return (receive, failed, compilerBackend) => {
 			const worker = new Worker(new URL('./analysis-worker.js', import.meta.url), {
-				workerData: { configFile: project, compilerBackend },
+				workerData: {
+					configFile: project,
+					compilerBackend,
+					trace: tracing.workerTraceConfig(),
+				},
 				stdout: true,
 				stderr: true,
 			});
+			tracing.registerWorker(worker);
 			let disposed = false;
-			const exited = new Promise<void>((resolve) => worker.once('exit', () => resolve()));
+			const exited = new Promise<void>((resolve) =>
+				worker.once('exit', () => {
+					tracing.unregisterWorker(worker);
+					resolve();
+				}),
+			);
 			worker.on('message', (event: WorkerEvent) => {
+				if (event.type === 'traceAck') {
+					tracing.handleWorkerTraceAck(event.requestId, event.error);
+					return;
+				}
 				if (disposed) {
 					return;
 				}
@@ -276,11 +321,17 @@ export function startLitLanguageServer(
 					imports: () => buffers.imports(project),
 					diagnostics: (document, result) => {
 						if (!shuttingDown && buffers.owner(document.uri) === project) {
+							const diagnostics = result as Diagnostic[];
 							connection.sendDiagnostics({
 								uri: document.uri,
 								version: document.version,
-								diagnostics: result as Diagnostic[],
+								diagnostics,
 							});
+							tracing.recordDiagnosticsPublished(
+								document.uri,
+								document.version,
+								diagnostics.length,
+							);
 						}
 					},
 					log: (message) => connection.console.log(message),
@@ -299,6 +350,8 @@ export function startLitLanguageServer(
 					paused: (reason) => {
 						connection.window.showWarningMessage(reason);
 					},
+					tracer: tracing.tracer,
+					projectLabel: tracing.tracer.sanitizePath(project),
 				},
 			);
 			const configWatch = pollFiles(() => configure(project));
@@ -321,6 +374,18 @@ export function startLitLanguageServer(
 		}
 	}
 
+	function activeSessionForRequest(uri: string) {
+		const doc = documents.get(uri);
+		if (shuttingDown || config.disable || !doc) {
+			return undefined;
+		}
+		const session = buffers.sessionFor(uri);
+		if (!session || session.settings.disable) {
+			return undefined;
+		}
+		return { doc, session };
+	}
+
 	async function request<T>(
 		operation: Exclude<Operation, 'diagnostics'>,
 		uri: string,
@@ -331,29 +396,39 @@ export function startLitLanguageServer(
 		if (token.isCancellationRequested) {
 			throw new ResponseError(-32800, 'Request cancelled');
 		}
-		if (shuttingDown || config.disable || !documents.get(uri)) {
+		const target = activeSessionForRequest(uri);
+		if (!target) {
 			return empty;
 		}
-		const session = buffers.sessionFor(uri);
-		if (!session || session.settings.disable) {
-			return empty;
-		}
-		const task = session.request(operation, uri, params);
+		const tracer = tracing.activeTracer;
+		const startUs = tracer?.nowUs();
+		const task = target.session.request(operation, uri, params);
 		const subscription = token.onCancellationRequested(task.cancel);
+		let outcome: 'ok' | 'cancelled' | 'stale' | 'error' = 'ok';
 		try {
 			return (await task.promise) as T;
 		} catch (error) {
 			if (error instanceof AnalysisCancelled) {
+				outcome = error.code === -32801 ? 'stale' : 'cancelled';
 				throw new ResponseError(error.code, error.message);
 			}
+			outcome = 'error';
 			throw error;
 		} finally {
 			subscription.dispose();
+			if (tracer && startUs != null) {
+				tracer.complete(`lsp.${operation}`, 'lsp', startUs, {
+					file: tracer.sanitizePath(uri),
+					documentVersion: target.doc.version,
+					outcome,
+				});
+			}
 		}
 	}
 
 	connection.onInitialize((params) => {
 		workspaceRoot = resolveWorkspaceRoot(params);
+		tracing.setRootDir(workspaceRoot);
 		metadata = params.capabilities.experimental?.litlupe === 1;
 		documentChanges = params.capabilities.workspace?.workspaceEdit?.documentChanges === true;
 		// Earlier LitLupe bridges inherit IDEA's general capability but only read changes for rename.
@@ -387,6 +462,9 @@ export function startLitLanguageServer(
 		};
 	});
 	connection.onInitialized(() => {
+		if (tracing.tracer.isActive) {
+			void connection.sendNotification('litlupe/tracingStatus', tracing.currentStatus());
+		}
 		if (dynamicWatchedFiles) {
 			void connection.client
 				.register(DidChangeWatchedFilesNotification.type, {
@@ -453,6 +531,8 @@ export function startLitLanguageServer(
 	}
 
 	connection.onDidChangeWatchedFiles(({ changes }) => {
+		const tracer = tracing.activeTracer;
+		const startUs = tracer?.nowUs();
 		const batches = new Map<string, typeof changes>();
 		for (const change of changes) {
 			const file = filePathFromUri(change.uri);
@@ -468,14 +548,33 @@ export function startLitLanguageServer(
 		for (const [project, batch] of batches) {
 			projects.get(project)?.session.changedFiles(batch);
 		}
+		if (tracer && startUs != null) {
+			tracer.complete('watch.batch', 'watch', startUs, {
+				fileCount: changes.length,
+				projectCount: batches.size,
+			});
+		}
+	});
+
+	connection.onNotification('litlupe/tracing', (params: TracingNotificationParams) => {
+		if (!params || typeof params.action !== 'string') {
+			return;
+		}
+		void tracing.handleNotification(params).then((status) => {
+			if (!shuttingDown) {
+				void connection.sendNotification('litlupe/tracingStatus', status);
+			}
+		});
 	});
 
 	documents.onDidChangeContent(({ document }) => {
 		const { uri, version, languageId } = document;
+		tracing.recordEdit(uri, version);
 		buffers.update({ uri, version, languageId, text: document.getText() });
 	});
 	documents.onDidSave(({ document }) => buffers.sessionFor(document.uri));
 	documents.onDidClose(({ document }) => {
+		tracing.clearEdit(document.uri);
 		buffers.close(document.uri);
 		connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
 	});
@@ -543,6 +642,7 @@ export function startLitLanguageServer(
 			[...projects.values()].map((state) => state.session.dispose()).concat([...closingWorkers]),
 		);
 		projects.clear();
+		tracing.dispose();
 	});
 	documents.listen(connection);
 	connection.listen();

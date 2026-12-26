@@ -1,4 +1,4 @@
-import type { LitLupeConfig, LitLupePluginContextHandler } from '@litlupe/analyzer';
+import type { LitLupeConfig, LitLupePluginContextHandler, PerfTracer } from '@litlupe/analyzer';
 import type { ProjectOptions } from '@litlupe/analyzer/config';
 import type {
 	CodeActionParams,
@@ -55,6 +55,7 @@ export class AnalysisEngine {
 		setting: CompilerBackendSetting = 'automatic',
 		fallback: (reason: string) => void = () => {},
 		backendFailed: (reason: string) => void = () => {},
+		private readonly tracer?: PerfTracer,
 	) {
 		this.backend = new ProjectCompilerBackend(
 			configFile,
@@ -75,6 +76,10 @@ export class AnalysisEngine {
 		return this.backend.kind;
 	}
 
+	get childPid() {
+		return this.backend.childPid;
+	}
+
 	private createContext(): DefaultLitLupeContext {
 		const handler: LitLupePluginContextHandler = {
 			compiler: this.backend.compiler,
@@ -84,6 +89,7 @@ export class AnalysisEngine {
 			recordTiming: (phase, ms) => {
 				this.timings[phase] = (this.timings[phase] ?? 0) + ms;
 			},
+			tracer: this.tracer,
 		};
 		const context = new DefaultLitLupeContext(handler);
 		context.updateConfig(this.config);
@@ -143,58 +149,32 @@ export class AnalysisEngine {
 	): unknown {
 		this.cancelled = cancelled;
 		this.timings = {};
-		const configKey = JSON.stringify(config);
-		const dataChanged =
-			changes?.length &&
-			customHtmlDataFiles(config).some((file) =>
-				changes.some(({ uri }) => filePathFromUri(uri) === file),
-			);
-		if (configKey !== this.configKey || dataChanged) {
-			this.config = makeConfig(analyzerConfig(config));
-			this.context.updateConfig(this.config);
-			this.configKey = configKey;
-		}
-		const { overlays, changedFiles } = this.synchronize(documents, incremental);
+		const tracer = this.tracer?.isActive ? this.tracer : undefined;
+		this.syncConfig(config, changes, tracer);
+		const { overlays, changedFiles } = this.syncOverlays(documents, incremental, tracer);
 		const start = performance.now();
+		const snapshotStartUs = tracer?.nowUs();
+		const onSnapshotReady = tracer
+			? () => {
+					tracer.complete('sync.compiler.snapshotUpdate', 'sync', snapshotStartUs!, {
+						backend: this.backend.kind,
+					});
+				}
+			: undefined;
 		return this.backend.withSnapshot(
 			overlays,
 			() => {
-				if (this.backend.kind === 'typescript71') {
-					const fileChanges = (changes ?? [])
-						.map((change) => ({ change, file: filePathFromUri(change.uri) }))
-						.filter((entry): entry is { change: FileEvent; file: string } => entry.file != null);
-					const reset = fileChanges.some(
-						({ change, file }) => change.type !== 2 || /\.jsonc?$/i.test(file),
-					);
-					this.context.invalidateFiles(
-						reset ? undefined : [...changedFiles, ...fileChanges.map(({ file }) => file)],
-					);
-					this.incrementalBackend = true;
-				} else if (this.incrementalBackend) {
-					this.context.invalidateFiles(undefined);
-					this.incrementalBackend = false;
-				}
+				this.invalidateCompilerFiles(changedFiles, changes, tracer);
 				this.timings.synchronize = performance.now() - start;
 				try {
 					if (cancelled()) {
 						throw new bundledTypeScript.OperationCanceledException();
 					}
-					switch (operation) {
-						case 'diagnostics':
-							return this.diagnostics((params as { uri: string }).uri);
-						case 'completion':
-							return this.completion(params as CompletionParams);
-						case 'resolve':
-							return this.resolve(params as CompletionItem);
-						case 'hover':
-							return this.hover(params as HoverParams);
-						case 'definition':
-							return this.definition(params as DefinitionParams);
-						case 'rename':
-							return this.rename(params as RenameParams);
-						case 'codeAction':
-							return this.codeAction(params as CodeActionParams);
-					}
+					return tracer
+						? tracer.span(`analysis.${operation}`, 'analysis', () =>
+								this.executeOperation(operation, params),
+							)
+						: this.executeOperation(operation, params);
 				} finally {
 					if (this.config.logging !== 'off' || process.env.LITLUPE_PERFORMANCE === '1') {
 						console.debug(
@@ -211,7 +191,103 @@ export class AnalysisEngine {
 				}
 			},
 			changes,
+			onSnapshotReady,
 		);
+	}
+
+	private syncConfig(
+		config: ProjectOptions,
+		changes: readonly FileEvent[] | undefined,
+		tracer: PerfTracer | undefined,
+	): void {
+		const configKey = JSON.stringify(config);
+		const dataChanged =
+			changes?.length &&
+			customHtmlDataFiles(config).some((file) =>
+				changes.some(({ uri }) => filePathFromUri(uri) === file),
+			);
+		if (configKey === this.configKey && !dataChanged) {
+			return;
+		}
+		const apply = () => {
+			this.config = makeConfig(analyzerConfig(config));
+			this.context.updateConfig(this.config);
+			this.configKey = configKey;
+		};
+		if (tracer) {
+			tracer.span('sync.configUpdate', 'sync', apply, { dataChanged: Boolean(dataChanged) });
+		} else {
+			apply();
+		}
+	}
+
+	private syncOverlays(
+		documents: DocumentSnapshot[],
+		incremental: boolean,
+		tracer: PerfTracer | undefined,
+	) {
+		if (!tracer) {
+			return this.synchronize(documents, incremental);
+		}
+		const startUs = tracer.nowUs();
+		const result = this.synchronize(documents, incremental);
+		let payloadBytes = 0;
+		for (const doc of documents) {
+			payloadBytes += doc.text.length;
+		}
+		tracer.complete('sync.overlaySync', 'sync', startUs, {
+			incremental,
+			docCount: documents.length,
+			changedFileCount: result.changedFiles.length,
+			payloadBytes,
+		});
+		return result;
+	}
+
+	private invalidateCompilerFiles(
+		changedFiles: readonly string[],
+		changes: readonly FileEvent[] | undefined,
+		tracer: PerfTracer | undefined,
+	): void {
+		const startUs = tracer?.nowUs();
+		let reset = false;
+		let fileCount = 0;
+		if (this.backend.kind === 'typescript71') {
+			const fileChanges = (changes ?? [])
+				.map((change) => ({ change, file: filePathFromUri(change.uri) }))
+				.filter((entry): entry is { change: FileEvent; file: string } => entry.file != null);
+			reset = fileChanges.some(({ change, file }) => change.type !== 2 || /\.jsonc?$/i.test(file));
+			const files = reset ? undefined : [...changedFiles, ...fileChanges.map(({ file }) => file)];
+			fileCount = files?.length ?? 0;
+			this.context.invalidateFiles(files);
+			this.incrementalBackend = true;
+		} else if (this.incrementalBackend) {
+			reset = true;
+			this.context.invalidateFiles(undefined);
+			this.incrementalBackend = false;
+		}
+		if (tracer && startUs != null) {
+			tracer.complete('sync.invalidateFiles', 'sync', startUs, { reset, fileCount });
+		}
+	}
+
+	private executeOperation(operation: Operation, params: unknown): unknown {
+		switch (operation) {
+			case 'diagnostics':
+				return this.diagnostics((params as { uri: string }).uri);
+			case 'completion':
+				return this.completion(params as CompletionParams);
+			case 'resolve':
+				return this.resolve(params as CompletionItem);
+			case 'hover':
+				return this.hover(params as HoverParams);
+			case 'definition':
+				return this.definition(params as DefinitionParams);
+			case 'rename':
+				return this.rename(params as RenameParams);
+			case 'codeAction':
+				return this.codeAction(params as CodeActionParams);
+		}
 	}
 
 	dispose(): void {

@@ -68,6 +68,7 @@ internal class Projects(
     private val notifiedFallbacks = ConcurrentHashMap.newKeySet<String>()
     private val generation = AtomicLong()
     private val statusStore = ProjectStatusStore()
+    val tracing = TracingCoordinator(project)
     val statuses: Map<String, ProjectStatus> get() = statusStore.statuses
 
     init {
@@ -96,6 +97,7 @@ internal class Projects(
         cache.clear()
         clients.clear()
         statusStore.clear()
+        tracing.reset()
         ApplicationManager.getApplication().invokeLater {
             if (!project.isDisposed && ticket == generation.get()) {
                 LspClientManager.getInstance(project).stopClients(LitIntegrationProvider::class.java)

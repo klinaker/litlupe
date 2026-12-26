@@ -1,3 +1,4 @@
+import type { PerfTracer } from '@litlupe/analyzer';
 import type { ProjectOptions } from '@litlupe/analyzer/config';
 import type { FileEvent } from 'vscode-languageserver/node';
 
@@ -38,6 +39,8 @@ interface Job {
 	priority: number;
 	due: number;
 	queuedAt: number;
+	queuedAtUs?: number;
+	dueUs?: number;
 	resolve?: (value: unknown) => void;
 	reject?: (error: Error) => void;
 }
@@ -49,6 +52,7 @@ interface Running {
 	version?: number;
 	repeat?: boolean;
 	fileChanges: FileEvent[];
+	cancelledAtUs?: number;
 }
 
 export interface SchedulerCallbacks {
@@ -59,10 +63,14 @@ export interface SchedulerCallbacks {
 	idle(): void;
 	fallback?(reason: string): void;
 	paused?(reason: string): void;
+	tracer?: PerfTracer;
+	projectLabel?: string;
 }
 
 const WORKER_FAILURE_WINDOW_MS = 120_000;
 const BACKEND_FAILURE_WINDOW_MS = 300_000;
+let nextJobId = 1;
+let nextFlowId = 1;
 
 /** One queue and persistent analyzer per tsconfig; the queue never lives in a blocked worker. */
 export class ProjectScheduler {
@@ -76,7 +84,6 @@ export class ProjectScheduler {
 	private sent: DocumentSnapshot[] = [];
 	private readonly disposals = new Set<Promise<void>>();
 	private revision = 0;
-	private nextId = 1;
 	private pending: Job[] = [];
 	private running?: Running;
 	private transport?: Transport;
@@ -87,11 +94,21 @@ export class ProjectScheduler {
 	private timer?: ReturnType<typeof setTimeout>;
 	private idleTimer?: ReturnType<typeof setTimeout>;
 	private diskTimer?: ReturnType<typeof setTimeout>;
+	private transportStartUs?: number;
 
 	constructor(
 		private readonly factory: TransportFactory,
 		private readonly callbacks: SchedulerCallbacks,
 	) {}
+
+	get queueDepth(): number {
+		return this.pending.length;
+	}
+
+	private activeTracer(): PerfTracer | undefined {
+		const tracer = this.callbacks.tracer;
+		return tracer?.isActive ? tracer : undefined;
+	}
 
 	update(document: DocumentSnapshot): void {
 		if (this.disposed) {
@@ -174,14 +191,19 @@ export class ProjectScheduler {
 		uri: string,
 		params: unknown,
 	): { promise: Promise<unknown>; cancel: () => void } {
+		const now = Date.now();
+		const tracer = this.activeTracer();
+		const nowUs = tracer?.nowUs();
 		const job: Job = {
-			id: this.nextId++,
+			id: nextJobId++,
 			operation,
 			uri,
 			params,
 			priority: 0,
-			due: Date.now(),
-			queuedAt: Date.now(),
+			due: now,
+			queuedAt: now,
+			queuedAtUs: nowUs,
+			dueUs: nowUs,
 		};
 		const promise = new Promise<unknown>((resolve, reject) => {
 			job.resolve = resolve;
@@ -228,6 +250,12 @@ export class ProjectScheduler {
 	private cancelRunning(): void {
 		if (this.running) {
 			Atomics.store(this.running.cancellation, 0, 1);
+			if (this.running.cancelledAtUs == null) {
+				const tracer = this.activeTracer();
+				if (tracer) {
+					this.running.cancelledAtUs = tracer.nowUs();
+				}
+			}
 		}
 	}
 
@@ -247,19 +275,25 @@ export class ProjectScheduler {
 			return;
 		}
 		this.pending = this.pending.filter((job) => job.operation !== 'diagnostics' || job.uri !== uri);
+		const now = Date.now();
+		const tracer = this.activeTracer();
+		const nowUs = tracer?.nowUs();
 		this.pending.push({
-			id: this.nextId++,
+			id: nextJobId++,
 			operation: 'diagnostics',
 			uri,
 			params: { uri },
 			priority,
 			due,
-			queuedAt: Date.now(),
+			queuedAt: now,
+			queuedAtUs: nowUs,
+			dueUs: nowUs != null ? nowUs + Math.max(0, due - now) * 1000 : undefined,
 		});
 	}
 
 	private startTransport(): void {
 		const generation = ++this.transportGeneration;
+		this.transportStartUs = this.activeTracer()?.nowUs();
 		// A synchronous startup callback must only act on the returned transport.
 		const deliver = (action: () => void) => {
 			if (generation !== this.transportGeneration) {
@@ -352,13 +386,20 @@ export class ProjectScheduler {
 				'Lit queue ' + JSON.stringify({ operation: job.operation, delay: now - job.queuedAt }),
 			);
 		}
+		const batch = this.documentBatch();
+		const tracer = this.activeTracer();
+		const flowId = tracer ? nextFlowId++ : undefined;
+		if (tracer && flowId != null) {
+			this.traceDispatch(tracer, job, flowId, batch, fileChanges.length, this.running.version);
+		}
 		try {
 			this.transport.post({
 				id: job.id,
+				...(flowId != null ? { flowId } : {}),
 				revision: this.revision,
 				operation: job.operation,
 				params: job.params,
-				...this.documentBatch(),
+				...batch,
 				config: this.config,
 				fileChanges,
 				cancellation: cancellation.buffer as SharedArrayBuffer,
@@ -368,66 +409,200 @@ export class ProjectScheduler {
 		}
 	}
 
+	private traceDispatch(
+		tracer: PerfTracer,
+		job: Job,
+		flowId: number,
+		batch: { documents: DocumentSnapshot[]; incremental: boolean },
+		fileChangeCount: number,
+		documentVersion: number | undefined,
+	): void {
+		const dispatchUs = tracer.nowUs();
+		const project = this.callbacks.projectLabel;
+		if (job.queuedAtUs != null && job.dueUs != null) {
+			if (job.dueUs > job.queuedAtUs) {
+				tracer.complete(
+					'scheduler.debounce',
+					'scheduler',
+					job.queuedAtUs,
+					{ jobId: job.id, operation: job.operation, project },
+					Math.min(job.dueUs, dispatchUs),
+				);
+			}
+			const waitStart = Math.max(job.queuedAtUs, job.dueUs);
+			if (dispatchUs > waitStart) {
+				tracer.complete(
+					'scheduler.queueWait',
+					'scheduler',
+					waitStart,
+					{ jobId: job.id, operation: job.operation, project },
+					dispatchUs,
+				);
+			}
+		}
+		let payloadBytes = 0;
+		for (const doc of batch.documents) {
+			payloadBytes += doc.text.length;
+		}
+		tracer.flowStart('job', 'flow', flowId, {
+			jobId: job.id,
+			operation: job.operation,
+			documentVersion,
+			revision: this.revision,
+			incremental: batch.incremental,
+			docCount: batch.documents.length,
+			payloadBytes,
+			fileChangeCount,
+			queueDepth: this.queueDepth,
+			project,
+		});
+	}
+
 	private receive(event: WorkerEvent): void {
 		if (this.disposed) {
 			return;
 		}
-		if (event.type === 'fallback') {
-			this.forcedTypeScript6 = true;
-			this.notifyFallback(event.reason);
+		if (event.type === 'result') {
+			this.handleResult(event);
 			return;
 		}
-		if (event.type === 'backendFailure') {
-			this.fail(new CompilerBackendFailure(event.reason));
+		this.handleLifecycleEvent(event);
+	}
+
+	private handleLifecycleEvent(event: Exclude<WorkerEvent, { type: 'result' }>): void {
+		switch (event.type) {
+			case 'fallback':
+				this.forcedTypeScript6 = true;
+				this.notifyFallback(event.reason);
+				return;
+			case 'backendFailure':
+				this.fail(new CompilerBackendFailure(event.reason));
+				return;
+			case 'ready':
+				this.ready = true;
+				this.traceWorkerReady(event.backend, event.nativeChildPid);
+				this.pump();
+				return;
+			case 'log':
+				this.callbacks.log(event.message);
+				return;
+			case 'inputs':
+			case 'traceAck':
+				return;
+			case 'changed':
+				this.scheduleDiskChange();
+				return;
+		}
+	}
+
+	private traceWorkerReady(
+		backend: 'typescript6' | 'typescript71' | undefined,
+		nativeChildPid: number | undefined,
+	): void {
+		const startUs = this.transportStartUs;
+		this.transportStartUs = undefined;
+		const tracer = this.activeTracer();
+		if (tracer && startUs != null) {
+			tracer.complete('worker.startup', 'worker', startUs, {
+				project: this.callbacks.projectLabel,
+				backend,
+				nativeChildPid,
+			});
+		}
+	}
+
+	private scheduleDiskChange(): void {
+		if (this.diskTimer != null) {
 			return;
 		}
-		if (event.type === 'ready') {
-			this.ready = true;
+		this.invalidate();
+		this.diskTimer = setTimeout(() => {
+			this.diskTimer = undefined;
+			this.scheduleDocuments();
 			this.pump();
-			return;
-		}
-		if (event.type === 'log') {
-			this.callbacks.log(event.message);
-			return;
-		}
-		if (event.type === 'inputs') {
-			return;
-		}
-		if (event.type === 'changed') {
-			if (this.diskTimer == null) {
-				this.invalidate();
-				this.diskTimer = setTimeout(() => {
-					this.diskTimer = undefined;
-					this.scheduleDocuments();
-					this.pump();
-				}, 50);
-			}
-			return;
-		}
+		}, 50);
+	}
+
+	private handleResult(event: Extract<WorkerEvent, { type: 'result' }>): void {
 		const running = this.running;
 		if (!running || running.job.id !== event.id) {
 			return;
 		}
-		const document = this.documents.get(running.job.uri);
+		const tracer = this.activeTracer();
+		if (tracer && running.cancelledAtUs != null) {
+			tracer.complete('scheduler.cancelDrain', 'scheduler', running.cancelledAtUs, {
+				jobId: running.job.id,
+				operation: running.job.operation,
+				project: this.callbacks.projectLabel,
+			});
+		}
 		const stale = event.cancelled || this.isStale(running, event.revision);
 		if (!stale && event.error) {
+			this.traceJobOutcome(tracer, running, 'error');
 			this.fail(new Error(event.error.replace(/^(?:Error:\s*)+/, '')));
 			return;
 		}
 		this.running = undefined;
+		this.traceJobOutcome(tracer, running, event.cancelled ? 'cancelled' : stale ? 'stale' : 'ok');
+		this.settleCompletedJob(running, event.result, stale, tracer);
+		this.pump();
+	}
+
+	private traceJobOutcome(
+		tracer: PerfTracer | undefined,
+		running: Running,
+		outcome: 'ok' | 'cancelled' | 'stale' | 'error',
+	): void {
+		tracer?.instant('scheduler.jobOutcome', 'scheduler', {
+			jobId: running.job.id,
+			operation: running.job.operation,
+			documentVersion: running.version,
+			revision: running.revision,
+			outcome,
+			project: this.callbacks.projectLabel,
+		});
+	}
+
+	private requeueFront(job: Job): void {
+		const now = Date.now();
+		const nowUs = this.activeTracer()?.nowUs();
+		this.pending.unshift({
+			...job,
+			due: now,
+			queuedAt: now,
+			queuedAtUs: nowUs,
+			dueUs: nowUs,
+		});
+	}
+
+	private settleCompletedJob(
+		running: Running,
+		result: unknown,
+		stale: boolean,
+		tracer: PerfTracer | undefined,
+	): void {
 		if (stale) {
 			running.job.reject?.(new AnalysisCancelled(-32801, 'Analysis superseded'));
-		} else if (running.repeat) {
-			this.pending.unshift(running.job);
-		} else if (running.job.operation === 'diagnostics') {
+			return;
+		}
+		if (running.repeat) {
+			tracer?.instant('scheduler.repeat', 'scheduler', {
+				jobId: running.job.id,
+				operation: running.job.operation,
+				project: this.callbacks.projectLabel,
+			});
+			this.requeueFront(running.job);
+			return;
+		}
+		if (running.job.operation === 'diagnostics') {
+			const document = this.documents.get(running.job.uri);
 			if (document) {
 				this.editedDocuments.delete(document.uri);
-				this.callbacks.diagnostics(document, event.result);
+				this.callbacks.diagnostics(document, result);
 			}
-		} else {
-			running.job.resolve?.(event.result);
+			return;
 		}
-		this.pump();
+		running.job.resolve?.(result);
 	}
 
 	private isStale(running: Running, revision = running.revision): boolean {
@@ -456,7 +631,7 @@ export class ProjectScheduler {
 		if (recoverable) {
 			// The replacement backend (a restarted TypeScript 7.1 process, then TypeScript 6) answers these instead.
 			if (retryRunning) {
-				this.pending.unshift(running.job);
+				this.requeueFront(running.job);
 			}
 		}
 		this.callbacks.error(error);
@@ -518,6 +693,7 @@ export class ProjectScheduler {
 		this.transportGeneration++;
 		this.sent = [];
 		this.ready = false;
+		this.transportStartUs = undefined;
 		if (this.transport) {
 			const transport = this.transport;
 			this.transport = undefined;
