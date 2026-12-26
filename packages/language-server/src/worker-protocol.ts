@@ -32,8 +32,21 @@ export interface RenamePlan {
 	sources: EditSources;
 }
 
+export interface TraceControlConfig {
+	dir?: string;
+	rollingWindowMs?: number;
+	rootDir?: string;
+	hashPaths?: boolean;
+}
+
+export type WorkerControl =
+	| { type: 'dispose' }
+	| { type: 'tracing'; action: 'configure'; config: TraceControlConfig; requestId?: number }
+	| { type: 'tracing'; action: 'dump'; dir: string; requestId: number };
+
 export interface Work {
 	id: number;
+	flowId?: number;
 	revision: number;
 	operation: Operation;
 	params: unknown;
@@ -46,11 +59,12 @@ export interface Work {
 }
 
 export type WorkerEvent =
-	| { type: 'ready'; backend?: 'typescript6' | 'typescript71' }
+	| { type: 'ready'; backend?: 'typescript6' | 'typescript71'; nativeChildPid?: number }
 	| { type: 'changed'; file?: string }
 	| { type: 'inputs'; files: Map<string, string[]> }
 	| { type: 'fallback'; reason: string }
 	| { type: 'backendFailure'; reason: string }
+	| { type: 'traceAck'; requestId: number; error?: string }
 	| {
 			type: 'result';
 			id: number;

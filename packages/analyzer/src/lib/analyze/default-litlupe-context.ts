@@ -27,6 +27,7 @@ import {
 	invalidateDependencies,
 	parseDependencies,
 } from './parse/parse-dependencies/parse-dependencies.js';
+import { type PerfTracer, wrapCompilerOperation } from './perf-tracer.js';
 import { RuleCollection } from './rule-collection.js';
 import { DefaultAnalyzerDefinitionStore } from './store/definition-store/default-analyzer-definition-store.js';
 import { DefaultAnalyzerDependencyStore } from './store/dependency-store/default-analyzer-dependency-store.js';
@@ -112,7 +113,8 @@ export class DefaultLitLupeContext implements LitLupeContext {
 			if (this.activeOperation != null) {
 				throw new Error('Nested analyzer operation');
 			}
-			this.activeOperation = operation;
+			const tracer = this.tracer;
+			this.activeOperation = tracer ? wrapCompilerOperation(operation, tracer) : operation;
 			try {
 				this.setContextBase({ fileName });
 				return callback();
@@ -133,6 +135,10 @@ export class DefaultLitLupeContext implements LitLupeContext {
 
 	get recordTiming(): ((phase: string, milliseconds: number) => void) | undefined {
 		return this.handler.recordTiming;
+	}
+
+	get tracer(): PerfTracer | undefined {
+		return this.handler.tracer?.isActive ? this.handler.tracer : undefined;
 	}
 
 	private _currentStartTime = Date.now();
@@ -259,13 +265,30 @@ export class DefaultLitLupeContext implements LitLupeContext {
 	}
 
 	updateDependencies(fileName: string): void {
-		this.findDependenciesInFile(fileName);
+		const tracer = this.tracer;
+		if (!tracer) {
+			this.findDependenciesInFile(fileName);
+			return;
+		}
+		tracer.span('updateDependencies', 'analyzer', () => this.findDependenciesInFile(fileName), {
+			file: tracer.sanitizePath(fileName),
+		});
 	}
 
 	updateComponents(_fileName: string): void {
-		this.findInvalidatedComponents();
-		this.definitionStore.refreshDeclarations();
-		this.analyzeSubclassExtensions();
+		const tracer = this.tracer;
+		this.findInvalidatedComponents(tracer);
+		if (!tracer) {
+			this.definitionStore.refreshDeclarations();
+			this.analyzeSubclassExtensions();
+			return;
+		}
+		tracer.span('updateComponents.refreshDeclarations', 'analyzer', () =>
+			this.definitionStore.refreshDeclarations(),
+		);
+		tracer.span('updateComponents.analyzeSubclassExtensions', 'analyzer', () =>
+			this.analyzeSubclassExtensions(),
+		);
 	}
 
 	constructor(protected readonly handler: LitLupePluginContextHandler) {
@@ -276,44 +299,115 @@ export class DefaultLitLupeContext implements LitLupeContext {
 
 	private readonly pendingInvalidatedFiles = new Set<string>();
 
-	private findInvalidatedComponents() {
-		if (
+	private hasPendingComponentWork(): boolean {
+		return !(
 			this.incremental &&
 			!this.forceComponentRefresh &&
 			this.changedFiles.size === 0 &&
 			this.pendingInvalidatedFiles.size === 0
-		) {
+		);
+	}
+
+	private findInvalidatedComponents(tracer?: PerfTracer) {
+		if (!this.hasPendingComponentWork()) {
 			return;
 		}
 		const startTime = Date.now();
-
-		const reexportsChanged = this.collectComponentChanges();
+		const reexportsChanged = this.collectComponentChangesPhase(tracer);
 		const pending = this.pendingInvalidatedFiles;
 		// During an edit the referenced export can disappear, leaving no declaration
 		// edge to follow. Retry just the unresolved sites on the next source change.
 		if (!pending.size && !reexportsChanged) {
 			return;
 		}
+		this.queueRecheckFiles(reexportsChanged, tracer);
+		const count = pending.size;
+		this.analyzePendingComponents(count, tracer);
+		this.logger.verbose(`Analyzed ${count - pending.size} files in ${Date.now() - startTime}ms`);
+	}
+
+	private collectComponentChangesPhase(tracer?: PerfTracer): boolean {
+		const startUs = tracer?.nowUs();
+		const reexportsChanged = this.collectComponentChanges();
+		if (tracer && startUs != null) {
+			tracer.complete('updateComponents.collectComponentChanges', 'analyzer', startUs, {
+				queuedFiles: this.pendingInvalidatedFiles.size,
+				reexportsChanged,
+			});
+		}
+		return reexportsChanged;
+	}
+
+	private queueRecheckFiles(reexportsChanged: boolean, tracer?: PerfTracer): void {
+		const pending = this.pendingInvalidatedFiles;
+		const startUs = tracer?.nowUs();
+		let recheckCount = 0;
 		for (const file of this.definitionStore.filesToRecheck(reexportsChanged, this.domLibrary)) {
+			if (!pending.has(file)) {
+				recheckCount++;
+			}
 			pending.add(file);
 		}
-		const count = pending.size;
+		if (tracer && startUs != null) {
+			tracer.complete('updateComponents.filesToRecheck', 'analyzer', startUs, {
+				recheckFiles: recheckCount,
+				totalPending: pending.size,
+			});
+		}
+	}
+
+	private analyzePendingComponents(scannedFiles: number, tracer?: PerfTracer): void {
+		const pending = this.pendingInvalidatedFiles;
+		const startUs = tracer?.nowUs();
+		let analyzed = 0;
+		let cancelled = false;
 		for (const fileName of pending) {
 			if (this.isCancellationRequested) {
+				cancelled = true;
 				break;
 			}
 			const node = this.operation.sourceFile(fileName);
 			if (node) {
-				const file = this.operation.fileInfo(node);
-				this.logger.debug(`Analyzing components in ${fileName}`);
-				this.findComponentsInFile(file);
+				this.analyzeSingleComponentFile(fileName, this.operation.fileInfo(node), tracer);
+				analyzed++;
 				if (this.isCancellationRequested) {
+					cancelled = true;
 					break;
 				}
 			}
 			pending.delete(fileName);
 		}
-		this.logger.verbose(`Analyzed ${count - pending.size} files in ${Date.now() - startTime}ms`);
+		if (tracer && startUs != null) {
+			tracer.complete('updateComponents.findComponentsInFile', 'analyzer', startUs, {
+				scannedFiles,
+				reanalyzedFiles: analyzed,
+				cancelled,
+			});
+		}
+	}
+
+	private analyzeSingleComponentFile(
+		fileName: string,
+		file: CompilerFileInfo,
+		tracer?: PerfTracer,
+	): void {
+		this.logger.debug(`Analyzing components in ${fileName}`);
+		if (!tracer) {
+			this.findComponentsInFile(file);
+			return;
+		}
+		const fileStart = tracer.nowUs();
+		this.findComponentsInFile(file);
+		const fileEnd = tracer.nowUs();
+		if ((fileEnd - fileStart) / 1000 >= tracer.slowFileAnalysisMs) {
+			tracer.complete(
+				'findComponentsInFile',
+				'analyzer.file',
+				fileStart,
+				{ file: tracer.sanitizePath(fileName) },
+				fileEnd,
+			);
+		}
 	}
 
 	// Collect dependencies against the previous snapshot before replacing any contributions.

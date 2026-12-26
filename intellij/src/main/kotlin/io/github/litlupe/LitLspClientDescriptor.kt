@@ -14,6 +14,7 @@ import com.intellij.xml.util.XmlStringUtil
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.ConfigurationItem
 import org.eclipse.lsp4j.Diagnostic
+import org.eclipse.lsp4j.services.LanguageServer
 
 internal object LitDiagnosticsSupport : LspDiagnosticsSupport() {
     override fun getTooltip(diagnostic: Diagnostic): String =
@@ -62,6 +63,9 @@ internal class LitLspClientDescriptor(
                 // Delegate watched files to the server, including dotfiles outside IDE indexing.
                 workspace?.didChangeWatchedFiles = null
             }
+
+    override val lsp4jServerClass: Class<out LanguageServer>
+        get() = LitLsp4jServer::class.java
 
     override fun createLsp4jClient(handler: LspServerNotificationsHandler): Lsp4jClient =
         LitLsp4jClient(

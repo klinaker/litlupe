@@ -9,6 +9,7 @@ import type { FormatterFormat, LitLupeCliConfig } from './litlupe-cli-config.js'
 import { makeConfig, mergeConfig, readConfig } from '../../config.js';
 import { DefaultLitLupeContext } from '../analyze/default-litlupe-context.js';
 import { LitLupe } from '../analyze/litlupe.js';
+import { PerfTracer } from '../analyze/perf-tracer.js';
 import { expandGlobs } from './analyze-globs.js';
 import { withCliProject } from './cli-project.js';
 import { CodeDiagnosticFormatter } from './format/code-diagnostic-formatter.js';
@@ -65,17 +66,111 @@ function analyzeFiles(
 	tsPluginConfig: LitLupeConfig,
 	cliConfig: LitLupeCliConfig,
 ): boolean {
-	const context = new DefaultLitLupeContext({ compiler: project.compiler });
+	const traceDir = process.env.LITLUPE_TRACE?.trim();
+	const tracer = traceDir
+		? new PerfTracer({ dir: traceDir, rootDir: process.cwd(), observeRuntime: true })
+		: undefined;
+	if (tracer) {
+		tracer.metadata('process_name', { name: 'litlupe-cli' });
+		tracer.metadata('thread_name', { name: 'main' });
+	}
+	try {
+		return runAnalyzeFiles(project, tsPluginConfig, cliConfig, tracer);
+	} finally {
+		tracer?.dispose();
+	}
+}
+
+function getDiagnosticsForCliFile(
+	analyzer: LitLupe,
+	fileName: string,
+	tracer: PerfTracer | undefined,
+) {
+	if (!tracer) {
+		return analyzer.getDiagnosticsInFile(fileName);
+	}
+	tracer.beginJobScope();
+	const startUs = tracer.nowUs();
+	let diagnosticCount = 0;
+	try {
+		const diagnostics = analyzer.getDiagnosticsInFile(fileName);
+		diagnosticCount = diagnostics.length;
+		return diagnostics;
+	} finally {
+		const { rules, compilerRpc } = tracer.endJobScope();
+		tracer.complete('cli.diagnostics', 'cli', startUs, {
+			file: tracer.sanitizePath(fileName),
+			diagnosticCount,
+			rules,
+			compilerRpc,
+		});
+	}
+}
+
+function recordCliDiagnostics(
+	project: CliProject,
+	fileName: string,
+	diagnostics: ReturnType<LitLupe['getDiagnosticsInFile']>,
+	formatter: DiagnosticFormatter,
+	cliConfig: LitLupeCliConfig,
+	stats: AnalysisStats,
+): void {
+	const file = project.compiler.withOperation((operation) =>
+		operation.fileInfo(operation.sourceFile(fileName)!),
+	);
+	const text = formatter.diagnosticTextForFile(file, diagnostics, cliConfig);
+	if (text != null) {
+		printText(text, cliConfig);
+	}
+	stats.errors += diagnostics.reduce((sum, d) => (d.severity === 'error' ? sum + 1 : sum), 0);
+	stats.warnings += diagnostics.reduce((sum, d) => (d.severity === 'warning' ? sum + 1 : sum), 0);
+	stats.filesWithProblems += 1;
+}
+
+function printCliDebugTimings(timeMap: Map<string, number>) {
+	const sorted = Array.from(timeMap.entries()).sort(([, a], [, b]) => (a > b ? 1 : -1));
+	console.log(sorted.map(([fileName, time]) => `${fileName}: ${time}ms`).join('\n'));
+}
+
+function processCliFile(
+	project: CliProject,
+	analyzer: LitLupe,
+	fileName: string,
+	formatter: DiagnosticFormatter,
+	cliConfig: LitLupeCliConfig,
+	stats: AnalysisStats,
+	timeMap: Map<string, number>,
+	tracer: PerfTracer | undefined,
+): boolean {
+	if (cliConfig.debug) {
+		console.log(`Analyzing ${fileName}...`);
+	}
+	const timeStart = Date.now();
+	const raw = getDiagnosticsForCliFile(analyzer, fileName, tracer);
+	timeMap.set(fileName, Date.now() - timeStart);
+	const diagnostics = cliConfig.quiet ? raw.filter((d) => d.severity === 'error') : raw;
+	stats.diagnostics += diagnostics.length;
+	stats.totalFiles += 1;
+	if (diagnostics.length > 0) {
+		recordCliDiagnostics(project, fileName, diagnostics, formatter, cliConfig, stats);
+		return !(cliConfig.failFast && !isSuccessful(stats, cliConfig));
+	}
+	return true;
+}
+
+function runAnalyzeFiles(
+	project: CliProject,
+	tsPluginConfig: LitLupeConfig,
+	cliConfig: LitLupeCliConfig,
+	tracer: PerfTracer | undefined,
+): boolean {
+	const context = new DefaultLitLupeContext({ compiler: project.compiler, tracer });
 	// All input files share one immutable program for the duration of this run.
 	context.invalidateFiles([]);
-	// Set the config on the context
 	context.updateConfig(tsPluginConfig);
-
-	// Debug config
 	context.logger.verbose('LitLupe Configuration', tsPluginConfig);
 
 	const analyzer = new LitLupe(context);
-
 	const stats: AnalysisStats = {
 		errors: 0,
 		warnings: 0,
@@ -83,9 +178,7 @@ function analyzeFiles(
 		totalFiles: 0,
 		diagnostics: 0,
 	};
-
 	const formatter = getFormatter(cliConfig.format || 'code');
-
 	const timeMap = new Map<string, number>();
 
 	const { files } = project;
@@ -95,64 +188,20 @@ function analyzeFiles(
 	}
 
 	for (const fileName of files) {
-		if (cliConfig.debug) {
-			console.log(`Analyzing ${fileName}...`);
-		}
-
-		const timeStart = Date.now();
-
-		// Get all diagnostics in the source file (errors and warnings)
-		let diagnostics = analyzer.getDiagnosticsInFile(fileName);
-
-		const time = Date.now() - timeStart;
-		timeMap.set(fileName, time);
-
-		// Filter all diagnostics by "error" if "quiet" option is active
-		diagnostics = cliConfig.quiet ? diagnostics.filter((d) => d.severity === 'error') : diagnostics;
-
-		// Calculate stats
-		stats.diagnostics += diagnostics.length;
-		stats.totalFiles += 1;
-
-		// Add stats if there are more than 0 diagnostics
-		if (diagnostics.length > 0) {
-			const file = project.compiler.withOperation((operation) =>
-				operation.fileInfo(operation.sourceFile(fileName)!),
-			);
-			const text = formatter.diagnosticTextForFile(file, diagnostics, cliConfig);
-			if (text != null) {
-				printText(text, cliConfig);
-			}
-
-			stats.errors += diagnostics.reduce((sum, d) => (d.severity === 'error' ? sum + 1 : sum), 0);
-			stats.warnings += diagnostics.reduce(
-				(sum, d) => (d.severity === 'warning' ? sum + 1 : sum),
-				0,
-			);
-			stats.filesWithProblems += 1;
-
-			// Fail fast if "failFast" is true and the command is not successful
-			if (cliConfig.failFast && !isSuccessful(stats, cliConfig)) {
-				break;
-			}
+		if (
+			!processCliFile(project, analyzer, fileName, formatter, cliConfig, stats, timeMap, tracer)
+		) {
+			break;
 		}
 	}
 
-	// Print summary text
 	const statsText = formatter.report(stats, cliConfig);
 	if (statsText != null) {
 		printText(statsText, cliConfig);
 	}
-
-	// Print debugging
 	if (cliConfig.debug) {
-		const sortedTimeArray = Array.from(timeMap.entries()).sort(([, timeA], [, timeB]) =>
-			timeA > timeB ? 1 : -1,
-		);
-		console.log(sortedTimeArray.map(([fileName, time]) => `${fileName}: ${time}ms`).join('\n'));
+		printCliDebugTimings(timeMap);
 	}
-
-	// Return if this command was successful or not
 	return isSuccessful(stats, cliConfig);
 }
 

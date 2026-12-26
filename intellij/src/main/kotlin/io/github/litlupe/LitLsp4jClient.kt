@@ -40,4 +40,9 @@ internal class LitLsp4jClient(
     fun compilerBackendFallback(params: CompilerBackendFallbackParams) {
         project.service<Projects>().showFallback(params)
     }
+
+    @JsonNotification("litlupe/tracingStatus")
+    fun tracingStatus(params: TracingStatusParams) {
+        project.service<Projects>().tracing.onStatus(params)
+    }
 }

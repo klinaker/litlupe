@@ -47,7 +47,12 @@ export class LitCssDocumentAnalyzer {
 		offset: DocumentOffset,
 		context: LitLupeContext,
 	): LitCompletion[] {
-		return this.vscodeCssService.getCompletions(document, offset, context);
+		const tracer = context.tracer;
+		return tracer
+			? tracer.span('cssService.getCompletions', 'service.css', () =>
+					this.vscodeCssService.getCompletions(document, offset, context),
+				)
+			: this.vscodeCssService.getCompletions(document, offset, context);
 	}
 
 	getQuickInfoAtOffset(
@@ -55,11 +60,21 @@ export class LitCssDocumentAnalyzer {
 		offset: DocumentOffset,
 		context: LitLupeContext,
 	): LitQuickInfo | undefined {
-		return this.vscodeCssService.getQuickInfo(document, offset, context);
+		const tracer = context.tracer;
+		return tracer
+			? tracer.span('cssService.getQuickInfo', 'service.css', () =>
+					this.vscodeCssService.getQuickInfo(document, offset, context),
+				)
+			: this.vscodeCssService.getQuickInfo(document, offset, context);
 	}
 
 	getDiagnostics(document: CssDocument, context: LitLupeContext): LitDiagnostic[] {
-		return this.vscodeCssService.getDiagnostics(document, context);
+		const tracer = context.tracer;
+		return tracer
+			? tracer.span('cssService.getDiagnostics', 'service.css', () =>
+					this.vscodeCssService.getDiagnostics(document, context),
+				)
+			: this.vscodeCssService.getDiagnostics(document, context);
 	}
 
 	getDefinitionAtOffset(

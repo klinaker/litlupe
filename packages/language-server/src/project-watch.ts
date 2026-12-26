@@ -24,6 +24,7 @@ export class ProjectWatch {
 	constructor(
 		private readonly notify: (project: string, event: FileEvent) => void,
 		private readonly warn: (message: string) => void,
+		private readonly onPollFallback?: (dir: string) => void,
 	) {}
 
 	update(project: string, files: readonly string[], clientRoot?: string) {
@@ -98,6 +99,7 @@ export class ProjectWatch {
 		};
 		const fallback = (error: unknown) => {
 			this.warn('Polling ' + dir + ': ' + String(error));
+			this.onPollFallback?.(dir);
 			return pollFiles((file) => changed(path.basename(file)));
 		};
 		try {

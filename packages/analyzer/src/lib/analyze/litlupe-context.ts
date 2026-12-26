@@ -1,6 +1,7 @@
 import type { LitCompiler, LitCompilerOperation, CompilerFileInfo } from './compiler-interface.js';
 import type { LitLupeConfig } from './litlupe-config.js';
 import type { LitLupeLogger } from './litlupe-logger.js';
+import type { PerfTracer } from './perf-tracer.js';
 import type { RuleCollection } from './rule-collection.js';
 import type { AnalyzerDefinitionStore } from './store/analyzer-definition-store.js';
 import type { AnalyzerDependencyStore } from './store/analyzer-dependency-store.js';
@@ -28,6 +29,7 @@ export interface LitLupeContext {
 	readonly currentRunningTime: number;
 	readonly isCancellationRequested: boolean;
 	readonly recordTiming?: (phase: string, milliseconds: number) => void;
+	readonly tracer?: PerfTracer;
 
 	updateConfig(config: LitLupeConfig): void;
 	updateDependencies(fileName: string): void;
@@ -49,4 +51,6 @@ export interface LitLupePluginContextHandler extends NativeHostHandler {
 	isCancellationRequested?(): boolean;
 	/** Optional aggregate instrumentation; omitted by normal hosts. */
 	recordTiming?(phase: string, milliseconds: number): void;
+	/** Optional performance tracer; omitted or inactive on normal runs. */
+	tracer?: PerfTracer;
 }

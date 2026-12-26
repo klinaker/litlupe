@@ -1,5 +1,7 @@
 import type { ComponentDeclaration, ComponentDefinition } from '@litlupe/web-component-analyzer';
 
+import { performance } from 'node:perf_hooks';
+
 import type { LitLupeRuleId } from './litlupe-config.js';
 import type { LitLupeContext } from './litlupe-context.js';
 import type { HtmlDocument } from './parse/document/text-document/html-document/html-document.js';
@@ -61,6 +63,7 @@ export class RuleCollection {
 			},
 		};
 
+		const tracer = baseContext.tracer;
 		for (const rule of this.rules) {
 			if (baseContext.isCancellationRequested) {
 				return;
@@ -70,7 +73,16 @@ export class RuleCollection {
 				if (func != null) {
 					currentRuleId = rule.id;
 
-					func(parameter as any, context);
+					if (tracer) {
+						const start = performance.now();
+						try {
+							func(parameter as any, context);
+						} finally {
+							tracer.recordRuleTiming(rule.id, performance.now() - start);
+						}
+					} else {
+						func(parameter as any, context);
+					}
 				}
 			}
 
