@@ -169,10 +169,15 @@ export class Example extends Array<string> { method(a?: string) { return [a, ...
 declare global { interface HTMLElementTagNameMap { 'my-element': Example } }
 class Outer { inner = class Nested {}; }
 customElements.define('my-element', Example);
+import './data.json' with { type: 'json' };
 ;
 `);
+		let closedOp!: LitCompilerOperation;
+		let closedFile!: CompilerNode;
 		fixture.compiler.withOperation((op) => {
+			closedOp = op;
 			const file = op.sourceFile('/fixture.ts')!;
+			closedFile = file;
 			const nodes = walk(op, file);
 			for (const node of nodes) {
 				const visited: CompilerNode[] = [];
@@ -204,6 +209,13 @@ customElements.define('my-element', Example);
 			});
 			expect(all).toHaveLength(4);
 			expect(all.every((node, index) => node === matching[index])).toBe(true);
+			const aliases: CompilerNode[] = [];
+			op.visitNodes!(file, ['AssertClause', 'ImportAttributes'], (node) => {
+				aliases.push(node);
+				return false;
+			});
+			expect(aliases).toHaveLength(1);
+			expect(op.kind(aliases[0])).toBe('ImportAttributes');
 			let modules = 0;
 			op.visitNodes!(file, ['ModuleDeclaration', 'InterfaceDeclaration'], (node) => {
 				expect(op.kind(node)).toBe('ModuleDeclaration');
@@ -215,6 +227,9 @@ customElements.define('my-element', Example);
 				'Unsupported compiler syntax name in Typo',
 			);
 		});
+		expect(() => closedOp.visitNodes!(closedFile, ['Typo'], () => false)).toThrow(
+			'Compiler operation has ended',
+		);
 	});
 
 	test('[ts7.1] Overlay updates invalidate live handles and become visible next operation', () => {
