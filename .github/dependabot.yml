@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: daily
+      interval: weekly
     open-pull-requests-limit: 10
     groups:
       npm-routine:
@@ -12,7 +12,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       actions-routine:
         update-types: [minor, patch]
@@ -20,7 +20,7 @@ updates:
   - package-ecosystem: gradle
     directory: /intellij
     schedule:
-      interval: daily
+      interval: weekly
     groups:
       gradle-routine:
         update-types: [minor, patch]
