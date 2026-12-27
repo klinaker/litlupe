@@ -1,41 +1,36 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
-import { checkoutCommit, read, verifyStages } from './release-plan.mjs';
+import { checkoutCommit, read } from './release-plan.mjs';
+import { review } from './stage-review.mjs';
 
-function inspect({ stageId, name, version }) {
-	const cwd = mkdtempSync(join(tmpdir(), 'litlupe-stage-'));
-	const stage = (command) =>
-		execFileSync(
-			'npm',
-			['stage', command, stageId, '--json', '--registry=https://registry.npmjs.org/'],
-			{ cwd },
-		);
-	try {
-		const metadata = JSON.parse(stage('view'));
-		stage('download');
-		const filename = `${name.slice(1).replace('/', '-')}-${version}-${stageId}.tgz`;
-		return { metadata, archive: readFileSync(join(cwd, filename)) };
-	} finally {
-		rmSync(cwd, { recursive: true, force: true });
-	}
+const args = process.argv.slice(2);
+const login = args[0] === '--npm-login';
+if (login) {
+	args.shift();
 }
-
-const [planFile, ...files] = process.argv.slice(2);
+const [planFile, ...files] = args;
 const partial = files[0] === '--partial';
 if (partial) {
 	files.shift();
 }
-assert(
-	planFile && files.length === 1,
-	'Usage: node scripts/verify-staged.mjs PLAN.json [--partial] SUMMARY.json',
-);
-const plan = read(planFile);
-const evidence = read(files[0]);
-verifyStages(plan, evidence, checkoutCommit(), inspect, partial);
-for (const { name, version, stageId } of evidence.publishedPackages) {
-	process.stdout.write(`Verified ${name}@${version} latest ${stageId}\n`);
+const usage =
+	'Usage: node scripts/verify-staged.mjs [--npm-login] (--preflight | --view ID | PLAN.json [--partial] SUMMARY.json)';
+
+function request() {
+	if (planFile === '--preflight' && args.length === 1) {
+		return { login };
+	}
+	if (planFile === '--view' && args.length === 2) {
+		return { login, stageId: args[1] };
+	}
+	assert(planFile && !planFile.startsWith('-') && files.length === 1, usage);
+	return {
+		login,
+		plan: read(planFile),
+		evidence: read(files[0]),
+		commit: checkoutCommit(),
+		partial,
+	};
 }
+
+process.stdout.write(review(request()));

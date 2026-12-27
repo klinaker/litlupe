@@ -1,6 +1,6 @@
 # Stage once
 
-Confirm clean HEAD matches remote `main` and the approved manifest. Recheck public versions, pending stages, Actions runs, tags and GitHub releases. If the candidate changed, review the delta, repeat [preflight](preflight.md) and confirm authorization covers the new plan.
+Confirm clean HEAD matches remote `main` and the approved manifest. Run the [npm access check](preflight.md#npm-access) immediately before dispatch. Recheck public versions, Actions runs, tags and GitHub releases. If the candidate changed, review the delta, repeat [preflight](preflight.md) and confirm authorization covers the new plan.
 
 ## GitHub Actions
 
@@ -22,7 +22,7 @@ test -s "$summary"
 
 ## Review and approval
 
-From the reviewed checkout with an authenticated npm CLI (11.15+), use the independent original manifest. Never use hashes from Actions as the approval baseline.
+From the reviewed checkout use the same [verification access](preflight.md#npm-access) and independent original manifest. Never use hashes from Actions as the approval baseline.
 
 ```sh
 node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
@@ -30,15 +30,19 @@ node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
 
 The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
 
-Verify all four distinct IDs together before requesting any approval. Cross-check the publisher and Actions run using `npm stage view <id> --json` and the workflow logs. Stop on any discrepancy, additional candidate or missing evidence. Present the exact IDs, names, versions, tag and verified hashes.
+Verify all four distinct IDs together. The verifier compares the pending LitLupe list to the summary. Match each reported publisher to GitHub Actions and each ID to the run, logs and approved SHA. Stop on any discrepancy, additional candidate or missing evidence.
 
-Each approval publishes immediately. Ask the owner once to approve all four verified IDs on npm with 2FA in one session. Do not pause for confirmation or public checks between packages.
+Send **one owner handoff** with the run link, commit, common version, `latest` tag and publisher, then one row per package with its exact name, stage ID, npm SHASUM and verified SHA-512. Include these [owner instructions](https://docs.npmjs.com/staged-publishing/) in brief.
 
-After the owner confirms all four approvals, run [full public verification](../SKILL.md#public-verification). If approvals were interrupted, follow [partial approval recovery](#partial-approval).
+- Open [Staged Packages](https://www.npmjs.com/settings/klinaker/staged-packages). Match each row and choose **Add to batch** only for those versions. Check **Batched** contains exactly four. Cancel on any mismatch. Choose **Approve (4)**, review the confirmation, then **Approve packages** and complete one 2FA challenge.
+- If batch controls are unavailable, approve only those same IDs individually with 2FA in one session. Never approve for the owner.
+- Keep the page open and report the per-package results. Successes publish independently. On failure, interruption or uncertain status, stop before retrying and follow [partial approval recovery](#partial-approval).
+
+After the owner confirms all four approvals, run [full public verification](../SKILL.md#public-verification) and repeat `--preflight` to confirm no pending LitLupe stages remain.
 
 ## Interrupted uploads
 
-- Never rerun to recover a missing artifact. Reconcile `npm stage list`, `npm stage view <id>`, public metadata, logs and summaries. A timeout or stale `latest` can follow acceptance. Retry reads only until certain.
+- Never rerun to recover a missing artifact. Reconcile the pending IDs reported by `node scripts/verify-staged.mjs --preflight` (fails while stages remain), `node scripts/verify-staged.mjs --view <id>`, public metadata, logs and summaries. A view alone cannot verify a download. A timeout or stale `latest` can follow acceptance. Retry reads only until certain.
 - Never start approvals with an incomplete set. Recursive staging can resubmit pending versions. For incomplete or unverifiable stages, arrange owner rejection of the affected pending IDs before restaging. Confirm removal and repeat preflight. Redispatch only with authorization, unchanged `main` and the complete original four-package plan. If any version is public, follow [partial approval](#partial-approval) below. Stop for a recovery decision if the remaining stages cannot be verified.
 
 ### Partial approval
@@ -66,7 +70,7 @@ When recovering from an interruption, save only the remaining pending summary en
 node scripts/verify-staged.mjs "$out/release-manifest.json" --partial "$pending"
 ```
 
-Require the accepted and pending sets together to cover the plan exactly. Ask the owner once to approve all remaining verified IDs with 2FA in one session. Never resubmit accepted versions. A bad public version needs a corrective release.
+Require the accepted and pending sets together to cover the plan exactly. Repeat the [owner handoff](#review-and-approval) for only the verified pending IDs, adjusting the batch count to the remaining set. Use individual approval for a single ID. Never resubmit accepted versions. A bad public version needs a corrective release.
 
 After approval, update each accepted file from its raw summary. Run [full verification](../SKILL.md#public-verification) with the original manifest and all accepted files, **without** `--partial`. Every planned version must occur exactly once. Require fresh consumer tests before tagging.
 
