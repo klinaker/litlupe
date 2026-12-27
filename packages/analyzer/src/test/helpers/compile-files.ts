@@ -14,6 +14,9 @@ export interface ITestFile {
 
 export type TestFile = ITestFile | string;
 
+/** Default library ASTs shared by every test in a worker, as TypeScript's DocumentRegistry does. */
+const libraryFiles = new Map<string, SourceFile>();
+
 export function normalizeTestFiles(inputFiles: TestFile[] | TestFile = []): {
 	files: Array<ITestFile & { fileName: string }>;
 	entryFile: ITestFile & { fileName: string };
@@ -77,13 +80,25 @@ export function compileFiles(
 		writeFile: () => {},
 		readFile,
 		fileExists,
-		getSourceFile(fileName: string, languageVersion: ScriptTarget): SourceFile | undefined {
+		getSourceFile(fileName, languageVersion): SourceFile | undefined {
+			const isLibrary =
+				/^lib\.[\w.]+\.d\.ts$/.test(fileName) && !files.some((file) => file.fileName === fileName);
+			const key = `${JSON.stringify(languageVersion)} ${fileName}`;
+			const cached = isLibrary ? libraryFiles.get(key) : undefined;
+			if (cached != null) {
+				return cached;
+			}
+
 			const sourceText = this.readFile(fileName);
 			if (sourceText == null) {
 				return undefined;
 			}
 
-			return ts.createSourceFile(fileName, sourceText, languageVersion, true);
+			const sourceFile = ts.createSourceFile(fileName, sourceText, languageVersion, true);
+			if (isLibrary) {
+				libraryFiles.set(key, sourceFile);
+			}
+			return sourceFile;
 		},
 
 		getCurrentDirectory() {
