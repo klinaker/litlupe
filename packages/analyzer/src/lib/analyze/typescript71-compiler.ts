@@ -1,7 +1,6 @@
 import type * as Ast from 'typescript-7.1/ast';
 import type * as Sync from 'typescript-7.1/sync';
 
-import { findNodeAtLocation } from '@litlupe/web-component-analyzer';
 import { createRequire } from 'module';
 import { dirname, join } from 'node:path';
 
@@ -168,6 +167,7 @@ interface TypeScript71Runtime {
 	readonly sync: typeof Sync;
 	readonly ast: typeof Ast;
 	readonly kinds: ReadonlyMap<number, string>;
+	readonly kindByName: ReadonlyMap<string, number>;
 	readonly dispatch: ReadonlyMap<string, (node: Ast.Node) => boolean>;
 }
 
@@ -180,6 +180,7 @@ function getTypeScript71Runtime(): TypeScript71Runtime {
 	const sync: typeof Sync = lazyRequire('typescript-7.1/sync');
 	const ast: typeof Ast = lazyRequire('typescript-7.1/ast');
 	const kinds = new Map<number, string>();
+	const kindByName = new Map<string, number>();
 	const dispatch = new Map<string, (node: Ast.Node) => boolean>();
 	for (const [name, value] of Object.entries(ast.SyntaxKind)) {
 		if (typeof value !== 'number' || /^(First|Last|Count)/.test(name)) {
@@ -187,10 +188,13 @@ function getTypeScript71Runtime(): TypeScript71Runtime {
 		}
 		const normalized = ts71NormalizedKindNames[name] ?? name;
 		kinds.set(value, normalized);
+		kindByName.set(name, value);
+		kindByName.set(normalized, value);
 		dispatch.set(normalized, (node) => node.kind === value);
 	}
 	for (const [name, alias] of Object.entries(typescript71KindAliases)) {
 		const value = ast.SyntaxKind[alias as keyof typeof Ast.SyntaxKind];
+		kindByName.set(name, value);
 		dispatch.set(name, (node) => node.kind === value);
 	}
 	for (const [key, value] of Object.entries(ast)) {
@@ -211,7 +215,7 @@ function getTypeScript71Runtime(): TypeScript71Runtime {
 			throw new Error(`TypeScript 7.1 has no ${name} syntax`);
 		});
 	}
-	ts71Runtime = { sync, ast, kinds, dispatch };
+	ts71Runtime = { sync, ast, kinds, kindByName, dispatch };
 	return ts71Runtime;
 }
 
@@ -313,6 +317,7 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 	private readonly checker;
 	private readonly program;
 	private readonly kinds: ReadonlyMap<number, string>;
+	private readonly kindByName: ReadonlyMap<string, number>;
 	private readonly dispatch: ReadonlyMap<string, (node: Ast.Node) => boolean>;
 
 	constructor(
@@ -325,6 +330,7 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		this.sync = runtime.sync;
 		this.ast = runtime.ast;
 		this.kinds = runtime.kinds;
+		this.kindByName = runtime.kindByName;
 		this.dispatch = runtime.dispatch;
 		this.checker = project.checker;
 		this.program = project.program;
@@ -407,7 +413,25 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 		this.check();
 		const key = JSON.stringify(location);
 		if (!this.resolvedLocations.has(key)) {
-			this.resolvedLocations.set(key, findNodeAtLocation(location, this));
+			const source = this.sourceFile(location.fileName);
+			const file = source == null ? undefined : (this.nativeNode(source) as Ast.SourceFile);
+			// Do not wrap every sibling just to discard it after a range check.
+			const contains = (node: Ast.Node): boolean =>
+				node.pos <= location.start && node.end >= location.end;
+			const matches = (node: Ast.Node): boolean =>
+				node.end === location.end && node.getStart(file) === location.start;
+			const findNode = (node: Ast.Node): Ast.Node | undefined => {
+				if (!contains(node)) {
+					return undefined;
+				}
+				if (matches(node) && !this.ast.isSourceFile(node)) {
+					return node;
+				}
+				const jsDoc = node.jsDoc?.map(findNode).find((result) => result != null);
+				return jsDoc ?? node.forEachChild(findNode) ?? (matches(node) ? node : undefined);
+			};
+			const node = file == null ? undefined : findNode(file);
+			this.resolvedLocations.set(key, node == null ? undefined : this.wrapNode(node));
 		}
 		return this.resolvedLocations.get(key);
 	}
@@ -507,6 +531,36 @@ export class TypeScript71CompilerOperation implements LitCompilerOperation {
 
 	children(node: CompilerNode): readonly CompilerNode[] {
 		return [...this.nativeNode(node).childrenIter()].map((child) => this.wrapNode(child));
+	}
+
+	forEachChild<T>(
+		node: CompilerNode,
+		visit: (child: CompilerNode) => T | undefined | void,
+	): T | undefined {
+		return this.nativeNode(node).forEachChild((child) => visit(this.wrapNode(child)) || undefined);
+	}
+
+	visitNodes(
+		node: CompilerNode,
+		kinds: readonly string[],
+		visit: (node: CompilerNode) => boolean,
+	): void {
+		const root = this.nativeNode(node);
+		const syntaxKinds = new Set<number>();
+		for (const name of kinds) {
+			const kind = this.kindByName.get(name);
+			if (kind == null) {
+				throw new Error(`Unsupported compiler syntax name in ${kinds.join(', ')}`);
+			}
+			syntaxKinds.add(kind);
+		}
+		const walk = (current: Ast.Node): void => {
+			if (syntaxKinds.has(current.kind) && visit(this.wrapNode(current))) {
+				return;
+			}
+			current.forEachChild(walk);
+		};
+		walk(root);
 	}
 
 	private field(node: CompilerNode, field: string): unknown {
