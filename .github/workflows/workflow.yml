@@ -23,20 +23,59 @@ jobs:
         include:
           - os: ubuntu-latest
             node: 24
-            command: build
           - os: ubuntu-latest
             node: 26
-            command: check
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
+      - &setup-pnpm
+        uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm ${{ matrix.command }}
+      - &install
+        run: pnpm install --frozen-lockfile
+      - &build
+        run: pnpm build
       - name: Test packed npm consumers
         run: pnpm test:packed
+
+  # Together these jobs run everything in `pnpm check`. Keep them in step with package.json.
+  test:
+    name: Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: analyzer (TypeScript 6)
+            backend: typescript6
+            command: pnpm --filter @litlupe/analyzer test
+          - name: analyzer (TypeScript 7.1, 1/2)
+            backend: typescript71
+            command: pnpm --filter @litlupe/analyzer test --shard=1/2
+          - name: analyzer (TypeScript 7.1, 2/2)
+            backend: typescript71
+            command: pnpm --filter @litlupe/analyzer test --shard=2/2
+          - name: other packages and lint
+            command: >-
+              node --test scripts/release.test.mjs &&
+              pnpm -r --filter '!@litlupe/analyzer' run test &&
+              pnpm lint && pnpm fallow:check && pnpm check:complexity
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - *install
+      - *build
+      - run: ${{ matrix.command }}
+        env:
+          # Empty runs both backends.
+          COMPILER_BACKEND: ${{ matrix.backend }}
