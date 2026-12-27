@@ -158,12 +158,26 @@ Record changes with `pnpm change` for the affected packages. Preview with `pnpm 
 Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for each package using `klinaker/litlupe`, workflow `release_npm.yml` and the GitHub environment `npm` restricted to `main`. Leave both **Allow npm publish** and **Allow npm dist-tag** unchecked. Require 2FA and disallow tokens in publishing access.
 
 1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, all four packages at the shared version and their SHA-512 hashes against the locally packed archives.
-2. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
-3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With an authenticated npm CLI (11.15+), run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires npm status `staged` for every package and checks the IDs, package metadata, `latest` tags and downloaded bytes against the original plan.
-4. Verify the publisher and all four IDs. Ask the owner once to approve all four verified packages in one session using [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and 2FA. Each approval publishes immediately. No intermediate checks are needed.
+2. Check [local verification access](#npm-verification-access) with `node scripts/verify-staged.mjs --preflight`. Stop on any pending LitLupe stage. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
+3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With npm CLI 11.15+, run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires exactly the expected LitLupe stages, checks IDs, names, versions, `staged` status and `latest` tags, and verifies each download against the original SHA-512.
+4. Match the publisher and IDs to the Actions run. Give the owner the four verified rows. In npmjs.com account settings → Staged Packages, the owner can [batch approve](https://docs.npmjs.com/staged-publishing/) just those four versions with one 2FA challenge. If unavailable, the owner approves those IDs individually with 2FA. Each can succeed independently.
 5. Verify public downloads, tags and fresh installs for the whole suite. Compare the registry’s provenance metadata with the release repository, workflow and commit. Skip signature audits. Then create one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
 
 If interrupted, verify public and pending packages against the original manifest. Stop if any package is missing or mismatched. Ask the owner to approve only the remaining verified packages together, then repeat the full release verification.
+
+### npm verification access
+
+On macOS, the owner can [create a granular npm token](https://docs.npmjs.com/creating-and-viewing-access-tokens/) for `klinaker` with a longer expiration and **Read-only** access to exactly `@litlupe/web-component-analyzer`, `@litlupe/analyzer`, `@litlupe/ts-plugin` and `@litlupe/language-server`. Select individual packages, leave organization access at **No access** and 2FA bypass off. Review the permissions before generating and record the expiration.
+
+For setup or rotation, run this yourself in a private local terminal. Keep `-w` last and enter the token only at the hidden Keychain prompt. Never put it in a command, chat, shell profile, npm config or CI.
+
+```sh
+/usr/bin/security add-generic-password -U -a klinaker -s litlupe.npm.verify -w
+```
+
+From the reviewed checkout run `node scripts/verify-staged.mjs --preflight`. It checks the account and lists stages, blocking on any pending LitLupe version. On rotation, confirm the new credential works and revoke the previous token on npm. For removal, revoke it on npm and delete the `litlupe.npm.verify` item in Keychain Access.
+
+The verifier uses the npm CLI beside Node with a temporary home, cache and registry-specific credential placeholder. Only its npm read processes receive the token. If Keychain is unavailable or the token expired, rotate it or use an existing authenticated `klinaker` npm session explicitly. Put `--npm-login` first on each verifier invocation, e.g. `node scripts/verify-staged.mjs --npm-login --preflight`. This skips Keychain and reads normal npm configuration. The owner handles any sign-in separately. GitHub Actions still stages via OIDC.
 
 ## License
 

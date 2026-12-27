@@ -7,6 +7,12 @@ Read `AGENTS.md`, `scripts/check-release.mjs` and `.github/workflows/release_npm
 - Use one `v<version>` tag and the same stable `latest` version for all four packages in `@litlupe/{web-component-analyzer,analyzer,ts-plugin,language-server}`. Exclude prereleases and the private root. Check public npm versions, local and remote tags and GitHub releases for conflicts.
 - Confirm `origin` is `klinaker/litlupe`. Fetch and fast-forward a clean `main` or clone afresh. Compare the tested PR tree with the merge. Check CI on the release SHA for Node, Kotlin, verifiers and both advisory IDE steps. Distinguish manual skips from failures. Run `pnpm test:ide` only on explicit request.
 
+## npm access
+
+Before dispatch, run `node scripts/verify-staged.mjs --preflight` with npm 11.15+ from the reviewed checkout. Require `klinaker` and no pending LitLupe stages. Stop and reconcile any extras, including test prereleases. Leave rejection to the owner. Never include a test upload in an approval request.
+
+The default uses the owner's read-only macOS Keychain token. For missing or expired access, point the owner to [setup and rotation](../../../../README.md#npm-verification-access). Alternatively, use `node scripts/verify-staged.mjs --npm-login --preflight` with the owner's existing npm session. Keep `--npm-login` first for all subsequent verifier commands in that mode. Never extract the token yourself or pass it to builds, Actions or public verification. A dry run alone needs no private access.
+
 ## Final dry run
 
 Use the repo's Node and pinned pnpm. Keep Git checks enabled.

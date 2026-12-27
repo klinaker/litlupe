@@ -58,16 +58,18 @@ export function checkPlan(plan, entries, commit, partial = false) {
 	return packages;
 }
 
+export const stageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export function verifyStages(plan, { publishedPackages }, commit, inspectStage, partial = false) {
 	// pnpm uses publishedPackages for both staged and public uploads.
 	checkPlan(plan, publishedPackages, commit, partial);
 	const ids = new Set();
 	for (const { stageId } of publishedPackages) {
-		assert.match(stageId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+		assert.match(stageId, stageIdPattern);
 		assert(!ids.has(stageId), 'Duplicate stage ID');
 		ids.add(stageId);
 	}
-	for (const pkg of publishedPackages) {
+	return publishedPackages.map((pkg) => {
 		const { name, version, stageId, integrity } = pkg;
 		const { metadata, archive } = inspectStage(pkg);
 		assert.equal(metadata.status, 'staged', `${name} is not awaiting approval`);
@@ -77,7 +79,8 @@ export function verifyStages(plan, { publishedPackages }, commit, inspectStage, 
 		assert.equal(metadata.tag, 'latest', 'Wrong staged tag');
 		const hash = createHash('sha512').update(archive).digest('base64');
 		assert.equal(`sha512-${hash}`, integrity, `${name} staged bytes differ from plan`);
-	}
+		return { metadata, integrity };
+	});
 }
 
 export async function verifyPublication({ plan, commit, summaries, partial, verify, smoke }) {
