@@ -247,7 +247,9 @@ val verifyArchives =
         archiveFile.set(archives.getValue(host))
         verificationReportsDirectory.set(layout.buildDirectory.dir("reports/verifier"))
     }
-tasks.named("verifyPlugin") {
+tasks.named<VerifyPluginTask>("verifyPlugin") {
+    // Point away from the unused base buildPlugin task, whose dependencies still run when disabled.
+    archiveFile.set(archives.getValue(host))
     enabled = false
     dependsOn(verifyArchives)
 }
