@@ -1,5 +1,28 @@
 # @litlupe/analyzer
 
+## 1.1.0
+
+### Minor Changes
+
+- Record opt-in performance traces with `LITLUPE_TRACE` to investigate slow analysis in large projects.
+
+### Patch Changes
+
+- Correct a misspelled attribute and its binding modifier in a single edit so editors keep the modifier and replace the entire name.
+
+- Name the attribute in invalid boolean binding diagnostics and suggest a regular binding. Deprecate the unused `no-invalid-boolean-binding` setting. The existing `no-incompatible-type-binding` rule controls these diagnostics.
+
+- Check imported and inherited property types and generic callbacks with optional, rest and tuple parameters. Keep component declarations up to date across edits.
+
+- Avoid a crash when a binding name is incomplete. Read inherited plugin settings in the CLI.
+
+- Remove duplicate quotes from the quick fix for a missing `slot` attribute. Only suggest slot names that can be inserted safely into the template.
+
+- Reduce startup time and memory use with TypeScript 7.1 by walking its syntax trees directly.
+
+- Updated dependencies:
+  - @litlupe/web-component-analyzer@1.1.0
+
 ## 1.0.4
 
 ### Patch Changes

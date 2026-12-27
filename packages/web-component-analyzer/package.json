@@ -1,6 +1,6 @@
 {
 	"name": "@litlupe/web-component-analyzer",
-	"version": "1.0.4",
+	"version": "1.1.0",
 	"description": "Analysis engine for web components (maintained fork of the abandoned web-component-analyzer)",
 	"keywords": [
 		"components",

@@ -21,6 +21,15 @@
     - nullable-slot-bindings
     - property-accessors
     - typescript-7-1-stable
+'@litlupe/analyzer@1.1.0':
+  dir: packages/analyzer
+  intents:
+    - attribute-modifier-fix
+    - boolean-binding-diagnostic
+    - cross-project-analysis
+    - missing-slot-quick-fix
+    - native-traversal
+    - performance-tracing
 '@litlupe/language-server@1.0.2':
   dir: packages/language-server
   intents:
@@ -30,11 +39,24 @@
   intents:
     - native-compiler-startup
     - typescript-7-1-stable
+'@litlupe/language-server@1.1.0':
+  dir: packages/language-server
+  intents:
+    - cross-project-analysis
+    - performance-tracing
 '@litlupe/ts-plugin@1.0.2':
   dir: packages/ts-plugin
   intents:
     - coupled-releases
+'@litlupe/ts-plugin@1.1.0':
+  dir: packages/ts-plugin
+  intents:
+    - cross-project-analysis
 '@litlupe/web-component-analyzer@1.0.3':
   dir: packages/web-component-analyzer
   intents:
     - young-olives-explain
+'@litlupe/web-component-analyzer@1.1.0':
+  dir: packages/web-component-analyzer
+  intents:
+    - cross-project-analysis

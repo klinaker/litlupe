@@ -1,5 +1,22 @@
 # @litlupe/language-server
 
+## 1.1.0
+
+### Minor Changes
+
+- Record opt-in performance traces with `LITLUPE_TRACE` to investigate slow analysis in large projects.
+
+### Patch Changes
+
+- Use unsaved changes across projects for definitions, renames and quick fixes. Validate edit targets against the current document, including files opened through symbolic links.
+
+- Reload inherited settings, recover from worker startup failures and send only changed documents to workers when project inputs stay the same.
+
+- Let IntelliJ keep the original completion item when the document changes during completion.
+
+- Updated dependencies:
+  - @litlupe/analyzer@1.1.0
+
 ## 1.0.4
 
 ### Patch Changes

@@ -40,6 +40,8 @@ For optional team onboarding, merge the following into a versioned `.idea/extern
 </project>
 ```
 
+To investigate slow edits, use [performance tracing](./intellij/README.md#performance-tracing) under **Tools → LitLupe** in plugin 1.2.0 or later. Projects that pin the language server need version 1.1.0 or later for tracing.
+
 ### Other editors & LSP clients
 
 - **Generic LSP clients** (including manual registration in IDEA 2026.3+, after disabling automatic startup in LitLupe settings): install `@litlupe/language-server` and register `node_modules/.bin/litlupe-lsp --stdio`. See [`@litlupe/language-server`](./packages/language-server/README.md) for file extensions, configuration section, and backend options.

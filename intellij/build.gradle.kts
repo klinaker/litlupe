@@ -18,7 +18,7 @@ plugins {
 }
 
 group = "io.github.litlupe"
-version = "1.1.0"
+version = "1.2.0"
 
 kotlin {
     jvmToolchain(21)
@@ -68,6 +68,15 @@ intellijPlatform {
         }
         changeNotes =
             """
+            <h3>1.2.0</h3>
+            <ul>
+                <li>Record slow operations from Tools &gt; LitLupe or save the last 60 seconds with the optional rolling buffer.</li>
+                <li>Check quick fixes against unsaved changes before applying them, including edits in other projects.</li>
+                <li>Complete closing tags without duplicating the closing bracket and accept suggestions while details are still loading.</li>
+                <li>Bundle language server 1.1.0 with improved type checks for inherited properties and generic callbacks. Update a project-pinned server to 1.1.0 to use tracing.</li>
+                <li>Supported platforms are macOS on Apple Silicon, Linux ARM64 and Linux x64.</li>
+            </ul>
+
             <h3>1.1.0</h3>
             <ul>
                 <li>Start the bundled LitLupe language server in trusted TypeScript and JavaScript projects. No project installation is required.</li>

@@ -1,5 +1,14 @@
 # LitLupe changelog
 
+## 1.1.0 — 2026-12-27
+
+- **Analyzer and CLI** — Check imported and inherited properties and generic callbacks more accurately. Avoid a crash when typing an incomplete binding, preserve binding modifiers in attribute corrections and insert missing slots without duplicate quotes. The TypeScript 7.1 backend walks syntax trees directly to reduce startup time.
+- **Language server** — Use unsaved changes across TypeScript projects for definitions, renames and quick fixes. Recheck edit targets when files change, reload inherited settings and recover from worker startup failures.
+- **TypeScript plugin and Web Component Analyzer** — Respect changes to inherited plugin settings and refresh component information when previously unresolved declarations become available.
+- **Performance tracing** — Set `LITLUPE_TRACE` to an output directory in the CLI or language server. IntelliJ plugin 1.2.0 bundles server 1.1.0 and adds recording controls under **Tools → LitLupe**. It also guards against stale quick fixes and corrects closing-tag completion.
+
+**Platform support** — LitLupe supports Node.js 24 or 26 on Linux and Apple Silicon Macs. Intel Macs are no longer supported.
+
 ## 1.0.4 — 2026-12-18
 
 - **Analyzer** — A new quick fix can add a getter, setter and private field for an unknown property binding on a plain `HTMLElement`. Native `slot` bindings now accept `null` and `undefined` when the parent accepts the default slot or declares no slots.
