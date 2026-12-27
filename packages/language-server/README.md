@@ -33,6 +33,12 @@ The `compilerBackend` option is specific to `@litlupe/language-server` and never
 - `"automatic"` (default) — runs the server's bundled TypeScript 7.1 compiler even in TypeScript 6 projects. Startup failure, unsupported compiler options, or a repeated native compiler crash triggers per-project fallback to TypeScript 6.
 - `"typescript6"` — uses a compatible pre-7 project TypeScript compiler if present, or the server's bundled TypeScript 6 otherwise.
 
+## Performance tracing
+
+Set `LITLUPE_TRACE` to a fresh output directory in the server environment to record newline-delimited JSON (`.ndjson`) from the server and its workers. Set `LITLUPE_TRACE_HASH_PATHS=1` to hash file paths. Review traces before sharing them.
+
+LSP clients can send `litlupe/tracing` notifications with `{"action":"start"}` and `{"action":"stop"}` to record a specific interaction. The stop response arrives as a `litlupe/tracingStatus` notification with the merged Perfetto trace path in `traceFile`. For intermittent slowdowns, send `{"action":"rolling","enabled":true}` and then `{"action":"dump"}` to save up to the last 60 seconds. Send `{"action":"rolling","enabled":false}` to disable the buffer.
+
 ## Benchmarks
 
 In the monorepo, after running `pnpm build`, run from `packages/language-server` (set `LITLUPE_SERVER_SCRIPT` to compare against another build's CLI):

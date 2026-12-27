@@ -1,5 +1,11 @@
 # @litlupe/web-component-analyzer
 
+## 1.1.0
+
+### Patch Changes
+
+- Expose `hasUnresolvedDefinitions` on analysis results so callers can retry component discovery when a registration or base class becomes available after an edit.
+
 ## 1.0.4
 
 - Align the package version with the rest of LitLupe. No changes to component analysis.

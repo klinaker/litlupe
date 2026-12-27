@@ -8,6 +8,14 @@ The plugin is versioned independently from the npm packages. Starting with plugi
 
 Trusted projects with a `tsconfig.json` or `jsconfig.json` use the bundle unless a package explicitly declares `@litlupe/language-server`. The nearest declaration wins, including in monorepos. A missing or mismatched installation produces a warning and keeps the pin in effect.
 
+## Performance tracing
+
+With a LitLupe server running, choose **Tools → LitLupe → Start Performance Recording**, reproduce the slowdown and select **Stop Performance Recording**. The notification shows where to find `trace.json`. Open it in Perfetto to inspect the timeline.
+
+For intermittent delays, select **Enable 60s Rolling Trace Buffer** before the problem occurs, then **Save Last 60s Trace** immediately afterwards. The buffer is bounded and may contain less than a minute of activity. Review file paths before sharing a trace.
+
+These actions require plugin 1.2.0 and server 1.1.0 or later. If your project pins an older server, update it or remove the pin to use the bundle.
+
 ## Development
 
 Run `pnpm install --frozen-lockfile` at the repository root first. Gradle builds the workspace server and stages a separate production install from the lockfile for the supported platforms. Run from this directory using JDK 25 (Gradle resolves the Java 21 compilation toolchain and the 2026.1.4 SDK):
@@ -28,11 +36,11 @@ From the repository root, run `pnpm build && LITLUPE_TEST_BRIDGE=1 pnpm test:pac
 
 `./gradlew inspectZip` builds and checks unsigned archives under `build/distributions/`. For **Install Plugin from Disk**, choose the supported build matching the IDE.
 
-| IDE         | Gradle task for a single build     | ZIP for 1.1.0                    |
+| IDE         | Gradle task for a single build     | ZIP for 1.2.0                    |
 | ----------- | ---------------------------------- | -------------------------------- |
-| macOS ARM64 | `buildPluginVariants_mac_arm64`    | `litlupe-1.1.0-mac-arm64.zip`    |
-| Linux ARM64 | `buildPluginVariants_linux_arm64`  | `litlupe-1.1.0-linux-arm64.zip`  |
-| Linux x64   | `buildPluginVariants_linux_x86_64` | `litlupe-1.1.0-linux-x86_64.zip` |
+| macOS ARM64 | `buildPluginVariants_mac_arm64`    | `litlupe-1.2.0-mac-arm64.zip`    |
+| Linux ARM64 | `buildPluginVariants_linux_arm64`  | `litlupe-1.2.0-linux-arm64.zip`  |
+| Linux x64   | `buildPluginVariants_linux_x86_64` | `litlupe-1.2.0-linux-x86_64.zip` |
 
 Only the three builds listed above are release candidates. Use `buildPluginVariants` to build all three. The base `buildPlugin` archive lacks a native compiler.
 
@@ -112,7 +120,7 @@ Use a clean checkout of the intended release commit. Update the independent vers
 ```sh
 git rev-parse HEAD
 ./gradlew check inspectZip
-unsigned=build/distributions/litlupe-1.1.0-mac-arm64.zip
+unsigned=build/distributions/litlupe-1.2.0-mac-arm64.zip
 shasum -a 256 "$unsigned"
 ```
 
@@ -129,8 +137,8 @@ The signer checks the SHA-256 of the certificate, the input archive and JetBrain
 Return each signed ZIP to its original build host with the [editor test prerequisites](#editor-end-to-end-tests). Verification requires only the public certificate, which can also be supplied via `LITLUPE_CERTIFICATE`. The script downloads the signer from Maven Central unless `LITLUPE_ZIP_SIGNER` points to a local copy. The same pinned hashes apply in both cases.
 
 ```sh
-signed=build/distributions/litlupe-1.1.0-mac-arm64-signed.zip
-./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.0.4
+signed=build/distributions/litlupe-1.2.0-mac-arm64-signed.zip
+./gradlew testLitLupeUi "-PreleaseZip=$signed" -PserverVersion=1.1.0
 ./release.sh verify "$signed"
 ```
 

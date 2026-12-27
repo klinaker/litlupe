@@ -1,5 +1,14 @@
 # @litlupe/ts-plugin
 
+## 1.1.0
+
+### Patch Changes
+
+- Refresh inherited LitLupe settings when the TypeScript project changes. Stop applying project-specific checks when the project removes the plugin.
+
+- Updated dependencies:
+  - @litlupe/analyzer@1.1.0
+
 ## 1.0.4
 
 ### Patch Changes

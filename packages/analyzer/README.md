@@ -24,6 +24,10 @@ npx litlupe --format markdown --outFile result.md
 npx litlupe --strict --rules.no-unknown-tag-name off
 ```
 
+### Performance tracing
+
+Set `LITLUPE_TRACE` to a fresh directory to record analysis timings in newline-delimited JSON (`.ndjson`). For example, run `LITLUPE_TRACE="$PWD/traces" npx litlupe src`. Set `LITLUPE_TRACE_HASH_PATHS=1` to hash file paths and review the trace before sharing it.
+
 ### Configuration
 
 Share rule settings across the CLI, TS6 plugin, and language server with [`.litluperc.json`](https://github.com/klinaker/litlupe#shared-configuration) (see [config.schema.json](https://github.com/klinaker/litlupe/blob/main/packages/analyzer/src/config.schema.json)). Legacy `tsconfig.json` `compilerOptions.plugins` settings are still read as a fallback; `.litluperc.json` overrides `tsconfig.json`, and CLI flags take highest priority.
