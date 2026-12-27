@@ -189,11 +189,6 @@ YAML
   node -e "const pub=require('./$installed/package.json').publishConfig;require('node:assert/strict').deepEqual(pub,{access:'public',registry:'https://registry.npmjs.org/'})"
   echo "Checking both installed workers and real stdio requests in $mode"
   export LITLUPE_SERVER_SCRIPT="$(node -p "require('fs').realpathSync('$installed/lib/cli.js')")"
-  if [[ ${LITLUPE_TEST_BRIDGE:-} == 1 ]]; then
-    echo "Resolving the installed bin through IntelliJ package discovery"
-    "$bridge/gradlew" -p "$bridge" resolvePackedServer "-PpackedRoot=$PWD"
-    test "$(cat resolved-server.txt)" = "$LITLUPE_SERVER_SCRIPT"
-  fi
   export LITLUPE_FIXTURE_DIR="$(node -p 'process.cwd()')"
   (cd "$server" && node_modules/.bin/vitest run test/stdio.test.ts -t 'serves Lit operations')
 }
@@ -210,4 +205,18 @@ for i in "${!modes[@]}"; do
   wait "${pids[$i]}" || { echo "The ${modes[$i]} consumer failed" >&2; failed=1; }
   cat "$consumer/${modes[$i]}.log"
 done
-exit "$failed"
+if [[ $failed -ne 0 ]]; then
+  exit "$failed"
+fi
+if [[ ${LITLUPE_TEST_BRIDGE:-} == 1 ]]; then
+  # Keep Gradle discovery serial so it reuses a single daemon instead of contending on intellij/.
+  for mode in "${modes[@]}"; do
+    echo "Resolving the installed bin through IntelliJ package discovery in $mode"
+    (
+      cd "$consumer/$mode"
+      expected="$(node -p "require('fs').realpathSync('node_modules/@litlupe/language-server/lib/cli.js')")"
+      "$bridge/gradlew" -p "$bridge" resolvePackedServer "-PpackedRoot=$PWD"
+      test "$(cat resolved-server.txt)" = "$expected"
+    )
+  done
+fi
