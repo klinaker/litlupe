@@ -1,0 +1,84 @@
+name: IntelliJ signed acceptance
+run-name: Signed acceptance at ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Verified main commit (full SHA)
+        required: true
+        type: string
+      manifest:
+        description: Original verified public npm release manifest (JSON)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: release-intellij
+
+jobs:
+  plan:
+    if: github.repository == 'klinaker/litlupe' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.matrix.outputs.targets }}
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &pin
+        name: Require a verified main commit
+        env:
+          SHA: ${{ inputs.commit }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$SHA" "$GITHUB_SHA"
+          git checkout --detach "$SHA"
+      - id: matrix
+        run: echo "targets=$(python3 scripts/release_intellij.py matrix)" >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    runs-on: ${{ matrix.target == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 75
+    env:
+      RELEASE: ${{ inputs.commit }}
+      PLAN: ${{ inputs.manifest }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - *checkout
+      - *pin
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+      - run: python3 scripts/release_intellij.py build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/transfer/build.json
+            ${{ runner.temp }}/transfer/litlupe-*-${{ matrix.target }}.zip
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Receive signed ZIP and test on this build host
+        run: python3 scripts/release_intellij.py accept
+      - uses: actions/upload-artifact@v7
+        with:
+          name: accepted-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/transfer/${{ matrix.target }}.json
+          retention-days: 1
+          if-no-files-found: error

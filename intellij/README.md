@@ -113,6 +113,35 @@ Derived from the archived `lit-intellij` project (including the Gradle wrapper a
 
 Gradle publishing is blocked because it can fall back to an unsigned build. Manually upload each of the three verified, signed ZIPs as a separate update under the same plugin ID, `io.github.litlupe`.
 
+### Coordinated native release
+
+Use the [manual workflow](../.github/workflows/release_intellij.yml) and [coordinator](../scripts/release_intellij.py) from the repository root on the configured Apple Silicon signing Mac. Use Python 3.11+, GitHub CLI, JDK 25, OpenSSL 3 and the project pnpm version. Start with a clean checkout of the verified commit on main. Set `manifest` to the verified public npm release manifest. For a plugin-only release the server manifest may come from an earlier commit.
+
+```sh
+python3 scripts/release_intellij.py prepare
+gh workflow run release_intellij.yml --repo klinaker/litlupe --ref main \
+  -f commit="$(git rev-parse HEAD)" -f manifest="$(cat "$manifest")"
+```
+
+Set `attempt` to the returned run ID and attempt number separated by a slash, e.g. `12345/1`. Linux hosts wait about 33 minutes after uploading. Once both unsigned artifacts are available, compare the review output to the host digests and set `reviewed` to the SHA-256 of the entire reviewed JSON file.
+
+```sh
+python3 scripts/release_intellij.py status "$attempt"
+python3 scripts/release_intellij.py review "$attempt" --manifest "$manifest"
+python3 scripts/release_intellij.py sign "$attempt" --reviewed "$reviewed"
+```
+
+Review compares file paths, modes and contents, ignoring ZIP container metadata and only the main JAR manifest’s host-specific `Build-OS` and `Build-JVM` lines. Signing calls the pinned local signer. The public certificate and signed Linux archives travel in a temporary Git tree at `refs/litlupe/signed/<run>/<attempt>` without any commit. Treat the files as public even after cleanup. The same runners verify signatures and installed files and run signed acceptance against the manifest’s exact public server. The Mac tests its own signed build locally.
+
+Use `status` to inspect the attempt. Repeat `sign` with the same review hash for interrupted signing while the hosts are running. It verifies existing files. After transfer, `resume` repeats only Mac acceptance. Wait for both Linux jobs and local acceptance before delivery. Use `cleanup` after handoff or a failed run to delete only that attempt’s matching transfer ref and workflow artifacts.
+
+```sh
+python3 scripts/release_intellij.py deliver "$attempt"
+python3 scripts/release_intellij.py cleanup "$attempt"
+```
+
+Delivery verifies each host’s evidence and copies matching signed ZIPs to `~/Downloads` without overwriting different files. Retain the local reports under `~/.local/state/litlupe/intellij/<plugin-version>/`. The owner submits the ZIPs to Marketplace.
+
 ### Build on each target and sign on macOS
 
 Use a clean checkout of the intended release commit. Update the independent version and change notes in `build.gradle.kts` before committing. Set `JAVA_HOME` to JDK 25. For signed editor tests, build each variant on its test host because the JAR records the build OS, CPU and JDK. From this directory, select the host ZIP as in this Apple Silicon example.

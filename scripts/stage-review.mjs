@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { debuglog } from 'node:util';
 
-import { stageIdPattern, verifyStages } from './release-plan.mjs';
+import { checkArchive, checkStage, checkSummary, stageIdPattern } from './release-plan.mjs';
 
 const fallback =
 	'Set up or rotate the LitLupe read-only token, or use --npm-login with an authenticated npm CLI.';
@@ -49,7 +49,7 @@ function reader(cwd, login, run, platform) {
 				'--no-update-notifier',
 				`--cache=${join(cwd, 'cache')}`,
 			],
-			{ cwd, env, encoding: 'utf8' },
+			{ cwd, env, timeout: 30000, encoding: 'utf8' },
 		);
 		if (status !== 0 || (!login && stdout.includes(env.LITLUPE_NPM_TOKEN))) {
 			throw new Error(
@@ -68,11 +68,10 @@ function reader(cwd, login, run, platform) {
 		whoami: () => read('whoami').trim(),
 		list: () => JSON.parse(read('stage', 'list', '--json')),
 		view,
-		inspect({ stageId, name, version }) {
-			const metadata = view(stageId);
+		download({ stageId, name, version }) {
 			read('stage', 'download', stageId, '--json');
 			const filename = `${name.slice(1).replace('/', '-')}-${version}-${stageId}.tgz`;
-			return { metadata, archive: readFileSync(join(cwd, filename)) };
+			return readFileSync(join(cwd, filename));
 		},
 	};
 }
@@ -96,10 +95,55 @@ function describe({ packageName, version, tag, id, status, actor, actorType, sha
 	return `${packageName}@${version} ${tag} ${id} ${status} ${JSON.stringify({ actor, actorType, shasum })}`;
 }
 
+function waitForStages(npm, entries, clock) {
+	const deadline = clock.now() + 10 * 60_000;
+	for (let delay = 2000; ; delay = Math.min(30000, delay * 2)) {
+		const stages = entries.map((pkg) => {
+			const metadata = npm.view(pkg.stageId);
+			checkStage(pkg, metadata);
+			assert(
+				['staged', 'validating'].includes(metadata.status),
+				`${pkg.name} is ${metadata.status}, not awaiting approval. Reconcile partial approvals or validation errors.`,
+			);
+			return { pkg, metadata };
+		});
+		const waiting = stages.filter(({ metadata }) => metadata.status === 'validating');
+		if (!waiting.length) {
+			return stages;
+		}
+		const status = `${stages.length - waiting.length}/${stages.length} staged, validating ${waiting.map(({ metadata }) => metadata.id).join(', ')}`;
+		assert(
+			clock.now() + delay <= deadline,
+			`Validation timed out. ${status}. Retry verification only.`,
+		);
+		process.stderr.write(`${status}. Checking again in ${delay / 1000}s.\n`);
+		clock.sleep(delay);
+	}
+}
+
+function inventory(npm) {
+	return JSON.stringify(
+		npm
+			.list()
+			.filter((s) => s.packageName.startsWith('@litlupe/'))
+			.map(({ id, packageName, version, tag, status }) => ({
+				id,
+				packageName,
+				version,
+				tag,
+				status,
+			})),
+	);
+}
+
 export function review(
-	{ login, stageId, plan, evidence, commit, partial },
+	{ login, stageId, plan, evidence, commit, partial, list },
 	run = spawnSync,
 	platform = process.platform,
+	clock = {
+		now: Date.now,
+		sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+	},
 ) {
 	assert(!debuglog('child_process').enabled, 'Unset NODE_DEBUG before reading credentials.');
 	const cwd = mkdtempSync(join(tmpdir(), 'litlupe-stage-'));
@@ -107,6 +151,9 @@ export function review(
 		const npm = reader(cwd, login, run, platform);
 		const account = npm.whoami();
 		assert.equal(account, 'klinaker', 'Unexpected npm verification account');
+		if (list) {
+			return inventory(npm);
+		}
 		if (stageId !== undefined) {
 			return describe(npm.view(stageId)) + '\n';
 		}
@@ -114,10 +161,16 @@ export function review(
 			checkInventory(npm.list(), []);
 			return `Authenticated as ${account}. No pending LitLupe stages.\n`;
 		}
-		const verified = verifyStages(plan, evidence, commit, npm.inspect, partial);
-		checkInventory(npm.list(), evidence.publishedPackages);
-		return verified
-			.map(({ metadata, integrity }) => `Verified ${describe(metadata)} ${integrity}\n`)
+		checkSummary(plan, evidence, commit, partial);
+		const entries = evidence.publishedPackages;
+		checkInventory(npm.list(), entries);
+		const stages = waitForStages(npm, entries, clock);
+		for (const { pkg } of stages) {
+			checkArchive(pkg, npm.download(pkg));
+		}
+		checkInventory(npm.list(), entries);
+		return stages
+			.map(({ metadata, pkg }) => `Verified ${describe(metadata)} ${pkg.integrity}\n`)
 			.join('');
 	} finally {
 		rmSync(cwd, { recursive: true, force: true });

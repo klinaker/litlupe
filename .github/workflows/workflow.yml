@@ -63,7 +63,7 @@ jobs:
             command: pnpm --filter @litlupe/analyzer test --shard=2/2
           - name: other packages and lint
             command: >-
-              node --test scripts/release.test.mjs &&
+              pnpm test:release &&
               pnpm -r --filter '!@litlupe/analyzer' run test &&
               pnpm lint && pnpm fallow:check && pnpm check:complexity
     steps:

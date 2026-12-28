@@ -6,29 +6,23 @@ Confirm clean HEAD matches remote `main` and the approved manifest. Run the [npm
 
 Use `gh api` to confirm that the GitHub environment `npm` restricts deployment to `main` and required reviewers are available. Confirm `release_npm.yml` uses `id-token: write` and stages packages with provenance. Fix gaps if authorized or stop and report.
 
-Dispatch once. Confirm the new run's `headSha` against the plan before environment approval. Monitor through completion and inspect logs. Download the summary by run ID and attempt into a fresh directory, even after failure.
+From the verified checkout, save the reviewed manifest and dispatch once. `init` requires the original candidate directory with all four tarballs. The coordinator blocks existing release activity and records dispatch intent before the network call.
 
 ```sh
-gh workflow run release_npm.yml --repo klinaker/litlupe --ref main -f manifest="$(jq -c . "$out/release-manifest.json")"
+python3 scripts/release_npm.py init --out "$out"
+python3 scripts/release_npm.py dispatch
+python3 scripts/release_npm.py status
 ```
 
-```sh
-set -e
-artifact=$(mktemp -d)
-gh run download "$run" -n "npm-staging-$attempt" -D "$artifact"
-summary="$artifact/pnpm-publish-summary.json"
-test -s "$summary"
-```
+Confirm the new run's SHA before environment approval. Monitor through completion and inspect logs. Run `status` again, even after failure. It records each available attempt’s validated package entries and IDs separately, excluding unrelated fields. Never use Actions hashes as the approval baseline.
 
 ## Review and approval
 
-From the reviewed checkout use the same [verification access](preflight.md#npm-access) and independent original manifest. Never use hashes from Actions as the approval baseline.
-
 ```sh
-node scripts/verify-staged.mjs "$out/release-manifest.json" "$summary"
+python3 scripts/release_npm.py resume
 ```
 
-The verifier requires npm status `staged` for every ID. If npm reports `validating`, wait for validation to finish and retry verification of the same IDs. Never repeat the upload to resolve a validation delay.
+Use the same [verification access](preflight.md#npm-access). The verifier requires `staged` for every ID. It polls `validating` with backoff for up to ten minutes. Errors, a timeout or inconsistent results require reconciliation. Retry only reads.
 
 Verify all four distinct IDs together. The verifier compares the pending LitLupe list to the summary. Match each reported publisher to GitHub Actions and each ID to the run, logs and approved SHA. Stop on any discrepancy, additional candidate or missing evidence.
 
@@ -42,54 +36,37 @@ After the owner confirms all four approvals, run [full public verification](../S
 
 ## Interrupted uploads
 
-- Never rerun to recover a missing artifact. Reconcile the pending IDs reported by `node scripts/verify-staged.mjs --preflight` (fails while stages remain), `node scripts/verify-staged.mjs --view <id>`, public metadata, logs and summaries. A view alone cannot verify a download. A timeout or stale `latest` can follow acceptance. Retry reads only until certain.
-- Never start approvals with an incomplete set. Recursive staging can resubmit pending versions. For incomplete or unverifiable stages, arrange owner rejection of the affected pending IDs before restaging. Confirm removal and repeat preflight. Redispatch only with authorization, unchanged `main` and the complete original four-package plan. If any version is public, follow [partial approval](#partial-approval) below. Stop for a recovery decision if the remaining stages cannot be verified.
+Run `status` and reconcile pending IDs with `node scripts/verify-staged.mjs --view <id>`, public metadata, logs and summaries. A view alone cannot verify a download. A timeout or stale `latest` can follow acceptance. Retry reads only until certain. Never repeat an upload to recover a missing artifact or resolve a delay.
+
+Never approve an incomplete batch. If any version is public, follow [partial approval](#partial-approval). Stop for a recovery decision if the remaining stages cannot be verified.
+
+### One authorized replacement run
+
+Only for a confirmed failed upload with **nothing published**, have the owner reject every remaining ID from that upload. Keep the dispatch marker and all attempt files. The coordinator deliberately blocks a second `dispatch`.
+
+1. Run `python3 scripts/release_npm.py status` again. Require all runs completed, all four versions unpublished, no pending stages, no tag or release, and the original manifest intact. Stop on any uncertainty.
+2. Obtain explicit authorization for one replacement upload. Repeat the [environment checks](#github-actions). Set `state` to the directory printed by `status`. From the same clean checkout, run this once using the original four-package manifest.
+
+```sh
+set -e
+test "$(git branch --show-current)" = main
+test -z "$(git status --porcelain)"
+test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+manifest=$(cat "$state/release-manifest.json")
+node scripts/verify-staged.mjs --preflight
+gh workflow run release_npm.yml --repo klinaker/litlupe --ref main -f "manifest=$manifest"
+```
+
+Confirm the new run's SHA before environment approval. Even if dispatch times out, use only `status` to discover the new run by commit and save its summary separately. Once complete, run `resume` and match every pending ID to the replacement run before [owner handoff](#review-and-approval). Retain those IDs for [ambiguous public attempts](#partial-approval).
 
 ### Partial approval
 
-Keep the original manifest and raw summaries unchanged. Record each attempt's directory. Reconcile results by stage ID with npm. Stop on uncertainty. For each attempt, set `acceptedIds` to a JSON array of confirmed published IDs and save only their original entries in a separate file. Omit attempts with no accepted IDs.
+Run `status` then `resume` without `--approved`. The script checks published and pending subsets separately against the original plan and requires their union to cover it exactly. It skips consumer tests until everything is public. If more than one attempt contains a now-public version, match the accepted stage ID against owner results and the run in provenance. Supply `--accepted-id ID` for each ambiguous package on subsequent verification and publication commands. Stop on uncertainty.
 
-```sh
-set -e
-accepted=$(mktemp)
-jq -e --argjson ids "$acceptedIds" '
-  {publishedPackages: [.publishedPackages[] | select(.stageId as $id | $ids | index($id))]}
-  | select((.publishedPackages | map(.stageId) | sort) == ($ids | sort) and ($ids | length) > 0)
-' "$summary" > "$accepted"
-```
-
-While versions remain pending, check public metadata, `latest` and downloaded hashes for the accepted subset. Include every accepted file after `--partial`. This skips installs and cannot complete the release.
-
-```sh
-node .agents/skills/litlupe-release/scripts/verify-public.mjs "$out/release-manifest.json" --partial "$accepted"
-```
-
-When recovering from an interruption, save only the remaining pending summary entries in the same summary format in `$pending`. Recheck those IDs against the unmodified manifest.
-
-```sh
-node scripts/verify-staged.mjs "$out/release-manifest.json" --partial "$pending"
-```
-
-Require the accepted and pending sets together to cover the plan exactly. Repeat the [owner handoff](#review-and-approval) for only the verified pending IDs, adjusting the batch count to the remaining set. Use individual approval for a single ID. Never resubmit accepted versions. A bad public version needs a corrective release.
-
-After approval, update each accepted file from its raw summary. Run [full verification](../SKILL.md#public-verification) with the original manifest and all accepted files, **without** `--partial`. Every planned version must occur exactly once. Require fresh consumer tests before tagging.
+Repeat the [owner handoff](#review-and-approval) for only the verified pending IDs, adjusting the batch count. Use individual approval for a single ID. Never resubmit accepted versions. A bad public version needs a corrective release. After owner confirmation run [full verification](../SKILL.md#public-verification).
 
 ## GitHub release
 
-After public verification and authorization, check local and remote tags, releases and partial drafts. Skip matching completed steps. Stop on conflicts. Never move a tag or overwrite an asset. Use the root changelog entry grouped by component. Include verification results and any Actions run URLs in the reviewed `$out/notes.md`. Attach only the approved manifest.
+After authorization and review of the generated notes, run `python3 scripts/release_npm.py publish`. It repeats public checks and consumer tests, then reconciles the annotated tag, changelog notes, Actions links and any matching draft. It verifies the original manifest byte for byte before making a draft public and checks the public latest release. Resume with the same command after an interruption. Stop on conflicts. Never move a tag or overwrite an asset.
 
-```sh
-set -e
-sha=$(jq -er .commit "$out/release-manifest.json")
-version=$(jq -er '[.packages[].version] | unique | select(length == 1) | .[0]' "$out/release-manifest.json")
-tag="v$version"
-git tag -a "$tag" "$sha" -m "LitLupe $version"
-git push origin "refs/tags/$tag"
-test "$(git ls-remote origin "refs/tags/$tag^{}" | cut -f1)" = "$sha"
-echo "Creating release $tag"
-gh release create "$tag" "$out/release-manifest.json" --verify-tag --title "LitLupe $version" --notes-file "$out/notes.md"
-echo "Checking published manifest"
-gh release download "$tag" -p release-manifest.json -O - | cmp - "$out/release-manifest.json"
-```
-
-Confirm the public latest release via `gh api repos/klinaker/litlupe/releases/latest`. Check the package links against registry metadata and the tagged changelog with `git show "$tag:CHANGELOG.md"`. Report the release URL and remaining work. Discard temporary files only after verification and handoff.
+Check the package links against registry metadata and the tagged changelog. Report the URL and remaining work. Discard temporary files after handoff and retain the original state directory.

@@ -108,6 +108,8 @@ All four npm packages emit to `lib/`. Run `pnpm watch` inside a package director
 
 ### Run & test
 
+The offline release checks in `pnpm test:release` and `pnpm check` require Python 3.11+ and Git.
+
 Run the CLI locally from `packages/analyzer` after `pnpm build`:
 
 ```sh
@@ -157,13 +159,15 @@ Record changes with `pnpm change` for the affected packages. Preview with `pnpm 
 
 Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for each package using `klinaker/litlupe`, workflow `release_npm.yml` and the GitHub environment `npm` restricted to `main`. Leave both **Allow npm publish** and **Allow npm dist-tag** unchecked. Require 2FA and disallow tokens in publishing access.
 
-1. From clean, up-to-date `main`, run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Create a temporary directory with `out=$(mktemp -d)` and save the dry run with `node scripts/check-release.mjs > "$out/release-manifest.json"`. Review the commit, all four packages at the shared version and their SHA-512 hashes against the locally packed archives.
-2. Check [local verification access](#npm-verification-access) with `node scripts/verify-staged.mjs --preflight`. Stop on any pending LitLupe stage. Run [**Release NPM**](./.github/workflows/release_npm.yml) on `main` with that JSON as the `manifest` input. Actions repeats the checks, matches the manifest and stages packages with OIDC and provenance. The versions stay pending until approval.
-3. Download each `npm-staging-<attempt>` artifact into a fresh directory, separate from the manifest. With npm CLI 11.15+, run `node scripts/verify-staged.mjs "$out/release-manifest.json" /path/to/pnpm-publish-summary.json` from the reviewed commit. It requires exactly the expected LitLupe stages, checks IDs, names, versions, `staged` status and `latest` tags, and verifies each download against the original SHA-512.
-4. Match the publisher and IDs to the Actions run. Give the owner the four verified rows. In npmjs.com account settings → Staged Packages, the owner can [batch approve](https://docs.npmjs.com/staged-publishing/) just those four versions with one 2FA challenge. If unavailable, the owner approves those IDs individually with 2FA. Each can succeed independently.
-5. Verify public downloads, tags and fresh installs for the whole suite. Compare the registry’s provenance metadata with the release repository, workflow and commit. Skip signature audits. Then create one `v<version>` tag and one GitHub release with the unified notes and reviewed manifest.
+Run the [coordinator](./scripts/release_npm.py) from the repo root with Python 3.11+, GitHub CLI and npm 11.15+. Keep its private state under `~/.local/state/litlupe/npm/<version>/`. Use a clean, up-to-date `main`.
 
-If interrupted, verify public and pending packages against the original manifest. Stop if any package is missing or mismatched. Ask the owner to approve only the remaining verified packages together, then repeat the full release verification.
+1. Run `pnpm install --frozen-lockfile`, `pnpm check` and `pnpm test:packed`. Set `out=$(mktemp -d)`, then run `node scripts/check-release.mjs > "$out/release-manifest.json"`, `pnpm -r pack --pack-destination "$out"` and `python3 scripts/release_npm.py inspect --out "$out"`. Review the commit, package contents, pins and SHA-512 values.
+2. Save the approved original with `python3 scripts/release_npm.py init --out "$out"`. Check [verification access](#npm-verification-access) and the GitHub npm environment, then run `python3 scripts/release_npm.py dispatch` once. [Release NPM](./.github/workflows/release_npm.yml) repeats the checks and stages via OIDC with provenance.
+3. Run `python3 scripts/release_npm.py status` to reconcile attempts, npm versions, pending IDs, tags and releases. After staging, `python3 scripts/release_npm.py resume` checks IDs, names, versions, `latest` tags and all downloaded bytes against the original. It waits for validation with bounded backoff.
+4. Match the publisher and IDs to the Actions run. Give the owner the four verified rows. In npmjs.com account settings → Staged Packages, the owner can [batch approve](https://docs.npmjs.com/staged-publishing/) just those four versions with one 2FA challenge. If unavailable, the owner approves those IDs individually with 2FA. Each can succeed independently.
+5. After owner confirmation, run `python3 scripts/release_npm.py resume --approved`. Check public hashes, SLSA metadata, fresh installs and generated changelog notes. Skip signature audits. When authorized, `python3 scripts/release_npm.py publish` repeats verification, publishes the annotated tag and GitHub release and checks the manifest asset byte for byte.
+
+If interrupted, use `status` and `resume`. Verify only the remaining batch after checking the public subset. Never dispatch again to resolve delays. See [recovery and owner handoff](./.agents/skills/litlupe-release/references/publish.md#interrupted-uploads).
 
 ### npm verification access
 
