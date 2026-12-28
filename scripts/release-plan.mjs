@@ -60,7 +60,7 @@ export function checkPlan(plan, entries, commit, partial = false) {
 
 export const stageIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-export function verifyStages(plan, { publishedPackages }, commit, inspectStage, partial = false) {
+export function checkSummary(plan, { publishedPackages }, commit, partial = false) {
 	// pnpm uses publishedPackages for both staged and public uploads.
 	checkPlan(plan, publishedPackages, commit, partial);
 	const ids = new Set();
@@ -69,18 +69,18 @@ export function verifyStages(plan, { publishedPackages }, commit, inspectStage, 
 		assert(!ids.has(stageId), 'Duplicate stage ID');
 		ids.add(stageId);
 	}
-	return publishedPackages.map((pkg) => {
-		const { name, version, stageId, integrity } = pkg;
-		const { metadata, archive } = inspectStage(pkg);
-		assert.equal(metadata.status, 'staged', `${name} is not awaiting approval`);
-		assert.equal(metadata.id, stageId, 'Wrong stage ID');
-		assert.equal(metadata.packageName, name, 'Wrong staged package');
-		assert.equal(metadata.version, version, 'Wrong staged version');
-		assert.equal(metadata.tag, 'latest', 'Wrong staged tag');
-		const hash = createHash('sha512').update(archive).digest('base64');
-		assert.equal(`sha512-${hash}`, integrity, `${name} staged bytes differ from plan`);
-		return { metadata, integrity };
-	});
+}
+
+export function checkStage({ name, version, stageId }, metadata) {
+	assert.equal(metadata.id, stageId, 'Wrong stage ID');
+	assert.equal(metadata.packageName, name, 'Wrong staged package');
+	assert.equal(metadata.version, version, 'Wrong staged version');
+	assert.equal(metadata.tag, 'latest', 'Wrong staged tag');
+}
+
+export function checkArchive({ name, integrity }, archive) {
+	const hash = createHash('sha512').update(archive).digest('base64');
+	assert.equal(`sha512-${hash}`, integrity, `${name} staged bytes differ from plan`);
 }
 
 export async function verifyPublication({ plan, commit, summaries, partial, verify, smoke }) {

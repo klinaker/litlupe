@@ -15,16 +15,14 @@ Follow the requested phases. A full IntelliJ release includes native builds, loc
 
 ## Build and sign
 
-Follow [Distribution](../../../intellij/README.md#distribution) from that SHA. Build only for macOS ARM64 (Apple Silicon), Linux ARM64 and Linux x64 on matching hosts. Keep the original unsigned build on each host for comparison.
+Follow [Coordinated native release](../../../intellij/README.md#coordinated-native-release) from the verified checkout. Use the independent npm manifest for the selected public server. If necessary, recover the verified manifest asset for its npm tag. Check the server’s public version and integrity before dispatch.
 
-Use local hosts where available. For missing targets, use standard GitHub-hosted runners on a temporary workflow branch. Check out the exact release SHA and keep each hosted job running through local signing and acceptance testing. Ask before incurring charges.
+Use `prepare` on the configured signing Mac, then dispatch [the workflow](../../../.github/workflows/release_intellij.yml) once on main. Ask before incurring charges. Check the run, attempt, SHA and native host digests. Both Linux hosts must stay alive through signing and acceptance. Treat the unsigned and signed archives and public certificate as public. Keep logs, screenshots, local paths and credentials out of transfers.
 
-The workflow and ZIPs may be public before launch. Limit artifacts to inspected unsigned and signed ZIPs, checksums and the public certificate. Check archive contents and certificate identity before sharing. Exclude secrets, local paths, logs and screenshots.
-
-Compare each incoming ZIP with the corresponding local build. Account for host-specific JAR metadata and stop on unexplained differences. Sign only on the configured Mac using the reviewed build-host SHA-256. Keep signing credentials off runners and out of Gradle.
+Use `review` to compare with the local references and stop on unexplained differences. Review all unsigned digests before passing the review file’s SHA-256 to `sign`. Keep signing credentials off runners and out of Gradle. Check `status` after interruption. Resume only on the same hosts and attempt.
 
 ## Verify and deliver
 
-Return each signed ZIP to its build host. Run [signed editor tests](../../../intellij/README.md#test-a-signed-zip-with-a-public-npm-release) with the exact public server. Require every [CI scenario](../../../scripts/ide_e2e_summary.py), byte-identical installed files and the verified signed digest in every `versions.txt`. Stop on any mismatch.
+Require [signed editor tests](../../../intellij/README.md#test-a-signed-zip-with-a-public-npm-release) on all original build hosts. Require every [CI scenario](../../../scripts/ide_e2e_summary.py), byte-identical installed files and the signed digest and public server integrity in every fresh `versions.txt`.
 
-Deliver the verified ZIPs and report the commit, exact public server version, per-target unsigned and signed SHA-256 digests, test results and run links. If the requested release issue calls for evidence, post these verified results there. After handoff, remove temporary branches and transfer artifacts.
+Run `deliver` after success. Report commit, exact server version, per-target unsigned and signed SHA-256, test results, delivery paths and run links. Post evidence to the release issue only when requested. After handoff use `cleanup` for that attempt. Never submit to Marketplace.

@@ -11,7 +11,7 @@ Read `AGENTS.md`, `scripts/check-release.mjs` and `.github/workflows/release_npm
 
 Before dispatch, run `node scripts/verify-staged.mjs --preflight` with npm 11.15+ from the reviewed checkout. Require `klinaker` and no pending LitLupe stages. Stop and reconcile any extras, including test prereleases. Leave rejection to the owner. Never include a test upload in an approval request.
 
-The default uses the owner's read-only macOS Keychain token. For missing or expired access, point the owner to [setup and rotation](../../../../README.md#npm-verification-access). Alternatively, use `node scripts/verify-staged.mjs --npm-login --preflight` with the owner's existing npm session. Keep `--npm-login` first for all subsequent verifier commands in that mode. Never extract the token yourself or pass it to builds, Actions or public verification. A dry run alone needs no private access.
+The default uses the owner's read-only macOS Keychain token. For missing or expired access, point the owner to [setup and rotation](../../../../README.md#npm-verification-access). Alternatively, use `node scripts/verify-staged.mjs --npm-login --preflight` with the owner's existing npm session. Keep `--npm-login` first for all subsequent Node verifier commands in that mode. Append it to the Python coordinator commands that read npm. Never extract the token yourself or pass it to builds, Actions or public verification. A dry run alone needs no private access.
 
 ## Final dry run
 
@@ -32,8 +32,9 @@ echo "Saving dry run to $out"
 node scripts/check-release.mjs > "$out/release-manifest.json"
 echo "Packing archives for independent verification"
 pnpm -r pack --pack-destination "$out"
+python3 scripts/release_npm.py inspect --out "$out"
 test -z "$(git status --porcelain)"
 test "$sha" = "$(git rev-parse HEAD)"
 ```
 
-Require all four names exactly once at the shared version. Check that internal `workspace:*` references packed as that exact version. Compare each archive’s SHA-512 against the manifest and inspect its file list with `tar -tzf`. Check registry, repo URL, resolved dependencies, README, license, built entry points, schema, workers and plugin bridge. Reject stray source, tests, fixtures and unresolved `workspace:` or `catalog:` ranges. Show the exact manifest in the dry-run response or pre-upload update for recovery.
+[Archive inspection](../../../../scripts/release_archives.py) checks the original plan against all four tarballs, including SHA-512, registry, repository, resolved dependencies, exact pins, required files and unexpected contents. Review any discrepancy. Show the exact manifest in the dry-run response or pre-upload update for recovery. Only initialize durable state for the approved release.

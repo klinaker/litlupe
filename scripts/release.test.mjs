@@ -5,7 +5,8 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
-import { checkPlan, verifyPublication, verifyStages, versions } from './release-plan.mjs';
+import { checkProvenance } from './provenance.mjs';
+import { checkPlan, verifyPublication, versions } from './release-plan.mjs';
 import { review } from './stage-review.mjs';
 
 const commit = 'a'.repeat(40);
@@ -21,34 +22,30 @@ const plan = { commit, packages };
 const [first, second, ...rest] = packages.map((pkg) => ({ ...pkg, stageId: randomUUID() }));
 const summary = { publishedPackages: [second, first, ...rest] };
 
-function staged({ name, version, stageId }) {
-	return {
-		metadata: {
-			id: stageId,
-			packageName: name,
-			version,
-			tag: 'latest',
-			status: 'staged',
-		},
-		archive: Buffer.from(name),
-	};
-}
+const full = { plan, evidence: summary, commit };
+const pending = summary.publishedPackages.map(({ name, version, stageId }) => ({
+	id: stageId,
+	packageName: name,
+	version,
+	tag: 'latest',
+	status: 'staged',
+	actor: 'GitHub Actions',
+	actorType: 'automation',
+}));
 
-test('checks every staged archive independently of summary order', () => {
-	const inspected = [];
-	verifyStages(plan, summary, commit, (pkg) => {
-		inspected.push(pkg.name);
-		return staged(pkg);
-	});
+test('checks every staged archive independently of summary order', (t) => {
+	const { run, downloads } = fakeNpm(t, pending.toReversed());
+	review(full, run, 'darwin');
 	assert.deepEqual(
-		inspected.sort(),
+		downloads.sort(),
 		packages.map((pkg) => pkg.name),
 	);
 });
 
-test('rejects a manifest from another commit', () => {
+test('rejects a manifest from another commit', (t) => {
 	assert.throws(
-		() => verifyStages({ ...plan, commit: 'other' }, summary, commit, staged),
+		() =>
+			review({ ...full, plan: { ...plan, commit: 'other' } }, fakeNpm(t, pending).run, 'darwin'),
 		/approved release commit/,
 	);
 });
@@ -67,37 +64,25 @@ for (const [reason, entries, message] of [
 	['duplicate ID', [first, { ...second, stageId: first.stageId }, ...rest], /Duplicate stage ID/],
 ]) {
 	test(`rejects ${reason} before downloading`, (t) => {
-		const inspect = t.mock.fn(staged);
-		assert.throws(
-			() => verifyStages(plan, { publishedPackages: entries }, commit, inspect),
-			message,
-		);
-		assert.equal(inspect.mock.callCount(), 0);
+		const { run, commands } = fakeNpm(t, pending);
+		const evidence = { publishedPackages: entries };
+		assert.throws(() => review({ ...full, evidence }, run, 'darwin'), message);
+		assert.deepEqual(commands, ['whoami']);
 	});
 }
 
-test('rejects altered bytes even with a matching summary', () => {
-	assert.throws(
-		() =>
-			verifyStages(plan, summary, commit, (pkg) => ({
-				...staged(pkg),
-				archive: Buffer.from(second.name),
-			})),
-		/staged bytes differ/,
-	);
+test('rejects altered bytes even with a matching summary', (t) => {
+	const { run, archives } = fakeNpm(t, pending);
+	archives.set(first.stageId, second.name);
+	assert.throws(() => review(full, run, 'darwin'), /staged bytes differ/);
 });
 
 for (const field of ['id', 'packageName', 'version', 'tag']) {
-	test(`rejects mismatched npm ${field}`, () => {
-		assert.throws(
-			() =>
-				verifyStages(plan, summary, commit, (pkg) => {
-					const result = staged(pkg);
-					result.metadata[field] = 'other';
-					return result;
-				}),
-			/Wrong/,
-		);
+	test(`rejects mismatched npm ${field}`, (t) => {
+		const { run, views, downloads } = fakeNpm(t, pending);
+		views.get(first.stageId)[field] = 'other';
+		assert.throws(() => review(full, run, 'darwin'), /Wrong/);
+		assert.deepEqual(downloads, []);
 	});
 }
 
@@ -111,16 +96,23 @@ test('staging CLI fails on invalid arguments without a Git checkout', () => {
 });
 
 for (const status of [undefined, 'validating', 'pending', 'approved', 'rejected', 'expired']) {
-	test(`rejects npm status ${status}`, () => {
+	test(`rejects npm status ${status}`, (t) => {
+		const { run, views, downloads } = fakeNpm(t, pending);
+		for (const stage of views.values()) {
+			stage.status = status;
+		}
+		let elapsed = 0;
+		const clock = {
+			now: () => elapsed,
+			sleep: (ms) => {
+				elapsed += ms;
+			},
+		};
 		assert.throws(
-			() =>
-				verifyStages(plan, summary, commit, (pkg) => {
-					const result = staged(pkg);
-					result.metadata.status = status;
-					return result;
-				}),
-			/awaiting approval/,
+			() => review(full, run, 'darwin', clock),
+			status === 'validating' ? /timed out.*0\/4 staged/ : /awaiting approval/,
 		);
+		assert.deepEqual(downloads, []);
 	});
 }
 
@@ -193,29 +185,19 @@ test('the release manifest must cover all four npm packages at one version', () 
 	);
 });
 
-test('pending stages are checked against the original plan after partial approval', () => {
-	verifyStages(plan, retry, commit, staged, true);
-	assert.throws(() => verifyStages(plan, summary, commit, staged, true), /full verification/);
-	assert.throws(
-		() =>
-			verifyStages(
-				plan,
-				{ publishedPackages: [{ ...second, integrity: first.integrity }] },
-				commit,
-				staged,
-				true,
-			),
-		/differ from plan/,
+test('pending stages are checked against the original plan after partial approval', (t) => {
+	const { run } = fakeNpm(
+		t,
+		pending.filter((s) => s.id !== first.stageId),
 	);
+	const request = { ...full, partial: true };
+	review({ ...request, evidence: retry }, run, 'darwin');
+	assert.throws(() => review(request, run, 'darwin'), /full verification/);
+	const evidence = { publishedPackages: [{ ...second, integrity: first.integrity }] };
+	assert.throws(() => review({ ...request, evidence }, run, 'darwin'), /differ from plan/);
 });
 
 const credential = 'npm_' + randomUUID().replaceAll('-', '');
-const full = { plan, evidence: summary, commit };
-const pending = summary.publishedPackages.map((pkg) => ({
-	...staged(pkg).metadata,
-	actor: 'GitHub Actions',
-	actorType: 'automation',
-}));
 const experiment = {
 	...pending[0],
 	version: '1.0.1-token-test',
@@ -225,6 +207,9 @@ const experiment = {
 
 function fakeNpm(t, inventory = [], login = false) {
 	const commands = [];
+	const downloads = [];
+	const views = new Map(pending.map((item) => [item.id, { ...item }]));
+	const archives = new Map(pending.map((item) => [item.id, item.packageName]));
 	const run = (file, args, { cwd, env }) => {
 		t.after(() => assert(!existsSync(cwd)));
 		assert(!args.join(' ').includes(credential));
@@ -269,16 +254,20 @@ function fakeNpm(t, inventory = [], login = false) {
 		if (subcommand === 'list') {
 			return { status: 0, stdout: JSON.stringify(inventory) };
 		}
-		const item = pending.find((stage) => stage.id === id);
+		const item = views.get(id);
 		if (subcommand === 'view') {
 			return { status: 0, stdout: JSON.stringify(item) };
 		}
 		assert.equal(subcommand, 'download');
 		const name = item.packageName;
-		writeFileSync(join(cwd, `${name.slice(1).replace('/', '-')}-${item.version}-${id}.tgz`), name);
+		downloads.push(name);
+		writeFileSync(
+			join(cwd, `${name.slice(1).replace('/', '-')}-${item.version}-${id}.tgz`),
+			archives.get(id),
+		);
 		return { status: 0, stdout: '' };
 	};
-	return { run, commands };
+	return { run, commands, views, archives, downloads };
 }
 
 test('preflight isolates npm authentication and refuses any pending LitLupe version', (t) => {
@@ -354,8 +343,22 @@ test('handoff reports every verified identity, publisher and independent digest 
 
 test('additional, missing or substituted stages block handoff even if all four downloads match', (t) => {
 	for (const stages of [[...pending, experiment], pending.slice(1), pending.with(0, experiment)]) {
-		assert.throws(() => review(full, fakeNpm(t, stages).run, 'darwin'), /Unexpected or missing/);
+		const { run, downloads } = fakeNpm(t, stages);
+		assert.throws(() => review(full, run, 'darwin'), /Unexpected or missing/);
+		assert.deepEqual(downloads, []);
 	}
+});
+
+test('a stage appearing during download blocks the handoff', (t) => {
+	const inventory = [...pending];
+	const { run } = fakeNpm(t, inventory);
+	const changing = (file, args, opts) => {
+		if (args[1] === 'download' && inventory.length === pending.length) {
+			inventory.push(experiment);
+		}
+		return run(file, args, opts);
+	};
+	assert.throws(() => review(full, changing, 'darwin'), /Unexpected or missing/);
 });
 
 test('partial review hands off only the verified pending IDs', (t) => {
@@ -374,4 +377,121 @@ test('recovery view accepts only a stage ID and never reports verification', (t)
 	assert(!result.includes('Verified'));
 	assert.throws(() => review({ stageId: '--registry=other' }, run, 'darwin'));
 	assert.deepEqual(commands, ['whoami', 'stage view', 'whoami']);
+});
+
+test('polls the same IDs with capped backoff and downloads only once after validation', (t) => {
+	const { run, commands, views } = fakeNpm(t, pending);
+	const delays = [];
+	const viewed = [];
+	const stage = views.get(first.stageId);
+	stage.status = 'validating';
+	const poll = (file, args, opts) => {
+		if (args[1] === 'view') {
+			viewed.push(args[2]);
+		}
+		return run(file, args, opts);
+	};
+	const clock = {
+		now: () => 0,
+		sleep: (ms) => {
+			assert(!commands.includes('stage download'));
+			delays.push(ms);
+			if (delays.length === 6) {
+				stage.status = 'staged';
+			}
+		},
+	};
+	assert.match(review(full, poll, 'darwin', clock), /Verified/);
+	assert.deepEqual(delays, [2000, 4000, 8000, 16000, 30000, 30000]);
+	assert.deepEqual(viewed, Array.from({ length: 7 }, () => pending.map((s) => s.id)).flat());
+	assert.equal(commands.filter((c) => c === 'stage download').length, 4);
+});
+
+for (const status of ['validating', 'rejected', 'approved', 'failed']) {
+	test(`partial staging with one ${status} ID never yields a handoff`, (t) => {
+		const { run, commands, views } = fakeNpm(t, pending);
+		views.get(first.stageId).status = status;
+		let elapsed = 0;
+		const clock = {
+			now: () => elapsed,
+			sleep: (ms) => {
+				elapsed += ms;
+				assert(elapsed <= 600000);
+			},
+		};
+		assert.throws(
+			() => review(full, run, 'darwin', clock),
+			status === 'validating' ? /timed out.*3\/4 staged/ : /partial approvals/,
+		);
+		assert.equal(elapsed > 0, status === 'validating');
+		assert(!commands.includes('stage download'));
+	});
+}
+
+test('SLSA binds the exact package bytes, checkout, trusted workflow and accepted run attempt', () => {
+	const repository = 'https://github.com/klinaker/litlupe';
+	const ref = 'refs/heads/main';
+	const predicateType = 'https://slsa.dev/provenance/v1';
+	const statement = {
+		_type: 'https://in-toto.io/Statement/v1',
+		predicateType,
+		subject: [
+			{
+				name: `pkg:npm/%40litlupe/analyzer@${first.version}`,
+				digest: { sha512: createHash('sha512').update(first.name).digest('hex') },
+			},
+		],
+		predicate: {
+			buildDefinition: {
+				buildType: 'https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1',
+				externalParameters: {
+					workflow: { ref, repository, path: '.github/workflows/release_npm.yml' },
+				},
+				internalParameters: { github: { event_name: 'workflow_dispatch' } },
+				resolvedDependencies: [{ uri: `git+${repository}@${ref}`, digest: { gitCommit: commit } }],
+			},
+			runDetails: {
+				builder: { id: 'https://github.com/actions/runner/github-hosted' },
+				metadata: { invocationId: `${repository}/actions/runs/123/attempts/2` },
+			},
+		},
+	};
+	const check = (value) => {
+		const dsseEnvelope = {
+			payloadType: 'application/vnd.in-toto+json',
+			payload: Buffer.from(JSON.stringify(value)).toString('base64'),
+		};
+		checkProvenance(
+			{ attestations: [{ predicateType, bundle: { dsseEnvelope } }] },
+			first,
+			commit,
+			'123/2',
+		);
+	};
+	check(statement);
+	for (const mutate of [
+		(s) => s.subject.push(s.subject[0]),
+		(s) => {
+			s.subject[0].digest.sha512 = 'abc';
+		},
+		(s) => {
+			s.subject[0].name = 'other';
+		},
+		(s) => {
+			s.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = 'b'.repeat(40);
+		},
+		(s) => {
+			s.predicate.runDetails.metadata.invocationId = `${repository}/actions/runs/124/attempts/2`;
+		},
+		(s) => {
+			s.predicate.runDetails.metadata.invocationId = `${repository}/actions/runs/123/attempts/1`;
+		},
+		...['ref', 'path', 'repository'].map((key) => (s) => {
+			s.predicate.buildDefinition.externalParameters.workflow[key] = 'other';
+		}),
+	]) {
+		const changed = structuredClone(statement);
+		mutate(changed);
+		assert.throws(() => check(changed));
+	}
 });

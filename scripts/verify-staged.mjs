@@ -14,9 +14,12 @@ if (partial) {
 	files.shift();
 }
 const usage =
-	'Usage: node scripts/verify-staged.mjs [--npm-login] (--preflight | --view ID | PLAN.json [--partial] SUMMARY.json)';
+	'Usage: node scripts/verify-staged.mjs [--npm-login] (--preflight | --list | --view ID | PLAN.json [--partial] SUMMARY.json)';
 
 function request() {
+	if (planFile === '--list' && args.length === 1) {
+		return { login, list: true };
+	}
 	if (planFile === '--preflight' && args.length === 1) {
 		return { login };
 	}
